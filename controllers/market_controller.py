@@ -1,0 +1,178 @@
+from binance.client import Client
+from config.settings import Config
+from data.market_data import MarketData
+from utils.logger import logger
+from threading import Lock
+
+class MarketController:
+    def __init__(self, client):
+        self.client = client
+        self.lock = Lock()
+        self.current_price = 0
+        self.market_data_dict = {}
+        self.market_data_obj = MarketData(client)
+    
+    def update_market_data(self):
+        """Cập nhật dữ liệu thị trường 24h"""
+        try:
+            if not self.client:
+                return
+            
+            ticker_24h = self.client.get_ticker(symbol=Config.TRADING_SYMBOL)
+            if ticker_24h:
+                with self.lock:
+                    old_price = self.market_data_dict.get('price', 0)
+                    new_price = float(ticker_24h['lastPrice']) if 'lastPrice' in ticker_24h else 0
+                    
+                    # Cập nhật dữ liệu
+                    self.market_data_dict.update({
+                        'symbol': Config.TRADING_SYMBOL,
+                        'price': new_price,
+                        'high': float(ticker_24h['highPrice']),
+                        'low': float(ticker_24h['lowPrice']),
+                        'volume': float(ticker_24h['volume']),
+                        'price_change': float(ticker_24h['priceChange']),
+                        'price_change_percent': float(ticker_24h['priceChangePercent'])
+                    })
+                    self.current_price = new_price
+                    
+                    # Log biến động giá lớn
+                    if old_price > 0 and new_price > 0:
+                        percent_change = abs((new_price - old_price) / old_price * 100)
+                        if percent_change > 1.0:  # Biến động trên 1%
+                            direction = "TĂNG" if new_price > old_price else "GIẢM"
+                            logger.important(f"⚠️ Giá {Config.TRADING_SYMBOL} {direction} {percent_change:.2f}% từ {old_price} lên {new_price}")
+        except Exception as e:
+            logger.error(f"Lỗi cập nhật dữ liệu thị trường: {e}")
+    
+    def update_from_kline(self, symbol, close, high, low, volume):
+        """Cập nhật thông tin thị trường từ kline websocket"""
+        with self.lock:
+            self.current_price = close
+            self.market_data_dict = {
+                'symbol': symbol,
+                'price': close,
+                'high': high,
+                'low': low,
+                'volume': volume
+            }
+    
+    def get_market_data(self):
+        """Lấy dữ liệu thị trường"""
+        with self.lock:
+            return self.market_data_dict.copy()
+    
+    def get_current_price(self):
+        """Lấy giá hiện tại"""
+        with self.lock:
+            return self.current_price
+    
+    def get_chart_data(self, timeframe="1m", candle_count=100, include_ohlc=False):
+        """Lấy dữ liệu biểu đồ"""
+        try:
+            # Chuyển candle_count thành string để truyền vào hàm get_historical_klines
+            klines = self.market_data_obj.get_historical_klines(
+                Config.TRADING_SYMBOL, timeframe, f"{candle_count} candles"
+            )
+            
+            if not klines or len(klines) == 0:
+                return {
+                    'timestamps': [],
+                    'prices': [],
+                    'short_mas': [],
+                    'long_mas': [],
+                    'ohlc_data': []
+                }
+                
+            # Xử lý dữ liệu klines thành định dạng cho biểu đồ
+            timestamps = []
+            prices = []
+            ohlc_data = []
+            
+            for kline in klines:
+                try:
+                    # Lấy thời gian và giá từ klines
+                    timestamp = int(kline[0])  # Thời gian mở nến
+                    open_price = float(kline[1])  # Giá mở
+                    high_price = float(kline[2])  # Giá cao
+                    low_price = float(kline[3])   # Giá thấp
+                    close_price = float(kline[4])  # Giá đóng
+                    
+                    # Format thời gian theo định dạng giờ:phút
+                    from datetime import datetime
+                    time_str = datetime.fromtimestamp(timestamp / 1000).strftime('%H:%M')
+                    
+                    timestamps.append(time_str)
+                    prices.append(close_price)
+                    
+                    if include_ohlc:
+                        ohlc_data.append((open_price, high_price, low_price, close_price))
+                except (IndexError, ValueError):
+                    continue
+            
+            # Tính MA
+            short_mas = []
+            long_mas = []
+            
+            if len(prices) >= Config.SHORT_MA_PERIOD:
+                for i in range(Config.SHORT_MA_PERIOD - 1, len(prices)):
+                    short_mas.append(sum(prices[i - Config.SHORT_MA_PERIOD + 1:i + 1]) / Config.SHORT_MA_PERIOD)
+            
+            if len(prices) >= Config.LONG_MA_PERIOD:
+                for i in range(Config.LONG_MA_PERIOD - 1, len(prices)):
+                    long_mas.append(sum(prices[i - Config.LONG_MA_PERIOD + 1:i + 1]) / Config.LONG_MA_PERIOD)
+            
+            result = {
+                'timestamps': timestamps,
+                'prices': prices,
+                'short_mas': short_mas,
+                'long_mas': long_mas
+            }
+            
+            if include_ohlc:
+                result['ohlc_data'] = ohlc_data
+                
+            return result
+        except Exception as e:
+            logger.error(f"Lỗi lấy dữ liệu biểu đồ: {e}")
+            return {
+                'timestamps': [],
+                'prices': [],
+                'short_mas': [],
+                'long_mas': [],
+                'ohlc_data': []
+            }
+
+    def get_analysis_data(self):
+        """Lấy dữ liệu phân tích hiện tại"""
+        return self.analysis_result if hasattr(self, 'analysis_result') else None
+
+    def set_analysis_result(self, analysis):
+        """Cập nhật kết quả phân tích"""
+        self.analysis_result = analysis
+
+    def get_signal_data(self, timeframe="1m", candle_count=100):
+        """Lấy dữ liệu tín hiệu cho biểu đồ"""
+        try:
+            chart_data = self.get_chart_data(timeframe, candle_count)
+            if not chart_data:
+                return None
+                
+            prices = chart_data['prices']
+            timestamps = chart_data['timestamps']
+            
+            # Tạo mảng cho tín hiệu mua/bán
+            buys = [0] * len(prices)
+            sells = [0] * len(prices)
+            
+            # Kết quả trống do không có tín hiệu từ controller này
+            # Tín hiệu sẽ được BotController thêm vào sau
+            
+            return {
+                'timestamps': timestamps,
+                'buys': buys,
+                'sells': sells
+            }
+        except Exception as e:
+            logger.error(f"Lỗi lấy dữ liệu tín hiệu: {e}")
+            return None

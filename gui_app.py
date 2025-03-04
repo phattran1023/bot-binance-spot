@@ -1,43 +1,73 @@
 import sys
-from PyQt5.QtWidgets import QApplication, QMainWindow, QLabel, QVBoxLayout, QWidget
-from bot_controller import BotController
-from gui.main_window import MainWindow
+import os
+from PyQt5.QtWidgets import QApplication, QMainWindow, QMessageBox, QSplashScreen
+from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtGui import QPixmap, QIcon
 
-def main():
-    # Khởi tạo ứng dụng PyQt5
-    app = QApplication(sys.argv)
-    app.setStyle('Fusion')  # Sử dụng style Fusion cho giao diện đồng nhất
+from gui.main_window import MainWindow
+from bot_controller import BotController
+from utils.logger import logger
+
+class TradingBotApp(QApplication):
+    def __init__(self, args):
+        super().__init__(args)
+        self.setApplicationName("Trading Bot")
+        
+        # Check if data directory exists
+        self._check_directory_structure()
+        
+        # Show splash screen
+        splash_img = QPixmap('resources/splash.png')
+        if not splash_img.isNull():
+            self.splash = QSplashScreen(splash_img)
+            self.splash.show()
+        else:
+            self.splash = None
+            
+        # Initialize bot controller
+        self.bot_controller = BotController()
+        
+        # Create main window with delay to show splash screen
+        QTimer.singleShot(2000, self._show_main_window)
+        
+    def _check_directory_structure(self):
+        """Ensure required directories exist"""
+        required_dirs = [
+            'data',
+            'logs',
+            'resources'
+        ]
+        
+        for d in required_dirs:
+            os.makedirs(d, exist_ok=True)
+    
+    def _show_main_window(self):
+        """Create and show main window"""
+        self.main_window = MainWindow(self.bot_controller)
+        self.main_window.show()
+        
+        if self.splash:
+            self.splash.finish(self.main_window)
+        
+    def exit_app(self):
+        """Clean exit of the application"""
+        # Stop the bot before exiting
+        if hasattr(self, 'bot_controller'):
+            self.bot_controller.stop()
+            
+        # Exit the application
+        self.quit()
+
+if __name__ == '__main__':
+    # Enable high DPI support
+    QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
+    
+    # Create and run the app
+    app = TradingBotApp(sys.argv)
     
     try:
-        # Khởi tạo controller
-        bot_controller = BotController()
-        
-        # Khởi tạo giao diện
-        main_window = MainWindow(bot_controller)
-        main_window.show()
-        
-        # Cập nhật trạng thái kết nối
-        connection_status = bot_controller.test_connection()
-        main_window.update_connection_status(connection_status)
-        
-        # Thoát ứng dụng khi đóng cửa sổ
         sys.exit(app.exec_())
     except Exception as e:
-        # Hiển thị lỗi nếu có
-        error_window = QMainWindow()
-        error_window.setWindowTitle("Lỗi khởi động")
-        error_window.setGeometry(300, 300, 600, 200)
-        
-        layout = QVBoxLayout()
-        layout.addWidget(QLabel(f"Có lỗi xảy ra khi khởi động ứng dụng: {e}"))
-        layout.addWidget(QLabel("Vui lòng kiểm tra đã cài đặt đầy đủ thư viện: PyQt5 và pyqtgraph"))
-        
-        central_widget = QWidget()
-        central_widget.setLayout(layout)
-        error_window.setCentralWidget(central_widget)
-        
-        error_window.show()
-        sys.exit(app.exec_())
-
-if __name__ == "__main__":
-    main()
+        logger.critical(f"Unexpected error: {e}")
+        QMessageBox.critical(None, "Critical Error", f"An unexpected error occurred: {e}")
