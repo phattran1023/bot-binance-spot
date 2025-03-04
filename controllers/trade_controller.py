@@ -83,3 +83,7 @@ class TradeController:
     def reset_trades(self):
         """Reset lịch sử giao dịch"""
         return self.trade_tracker.reset_trades()
+
+    def reset_trade_history(self):
+        """Alias cho reset_trades để giữ tính nhất quán API"""
+        return self.reset_trades()

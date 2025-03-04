@@ -358,7 +358,8 @@ class BotController:
 
     def reset_trade_history(self):
         """Reset trade history"""
-        return self.trade_controller.reset_trade_history()
+        # Sửa từ reset_trade_history thành reset_trades
+        return self.trade_controller.reset_trades()
 
     def reset_positions(self):
         """Reset all positions"""
