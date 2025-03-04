@@ -1,0 +1,172 @@
+from PyQt5.QtWidgets import (QMainWindow, QTabWidget, QApplication, QWidget, 
+                             QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
+                             QComboBox, QStatusBar, QMessageBox)
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QThread
+from PyQt5.QtGui import QIcon, QFont
+
+from gui.market_tab import MarketTab
+from gui.chart_tab import ChartTab
+from gui.signals_tab import SignalsTab
+from gui.settings_tab import SettingsTab
+from gui.utils import create_label, StyleSheet
+
+import sys
+import time
+from datetime import datetime
+
+class MainWindow(QMainWindow):
+    def __init__(self, bot_controller):
+        super().__init__()
+        self.bot_controller = bot_controller
+        self.initUI()
+        
+        # Kiểm tra trạng thái API key khi khởi động
+        self.check_api_key_status()
+        
+    def initUI(self):
+        # Thiết lập cửa sổ chính
+        self.setWindowTitle('Bot Trading - Binance')
+        self.setGeometry(100, 100, 1200, 800)
+        self.setWindowIcon(QIcon('gui/resources/logo.png'))
+        
+        # Tạo thanh trạng thái
+        self.status_bar = QStatusBar()
+        self.setStatusBar(self.status_bar)
+        
+        self.status_connection = QLabel("Trạng thái kết nối: Chưa kết nối")
+        self.status_mode = QLabel("Chế độ: DEMO")
+        self.status_time = QLabel(f"Thời gian: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        
+        self.status_bar.addPermanentWidget(self.status_connection)
+        self.status_bar.addPermanentWidget(self.status_mode)
+        self.status_bar.addPermanentWidget(self.status_time)
+        
+        # Tạo widget trung tâm và layout
+        central_widget = QWidget()
+        self.setCentralWidget(central_widget)
+        
+        main_layout = QVBoxLayout(central_widget)
+        
+        # Tạo header
+        header_layout = QHBoxLayout()
+        
+        logo_label = QLabel("Binance Trading Bot")
+        logo_label.setFont(QFont("Arial", 16, QFont.Bold))
+        header_layout.addWidget(logo_label)
+        
+        header_layout.addStretch(1)
+        
+        # Tạo các nút điều khiển
+        self.btn_start = QPushButton("Bắt đầu")
+        self.btn_start.clicked.connect(self.start_bot)
+        header_layout.addWidget(self.btn_start)
+        
+        self.btn_stop = QPushButton("Dừng")
+        self.btn_stop.clicked.connect(self.stop_bot)
+        self.btn_stop.setEnabled(False)
+        header_layout.addWidget(self.btn_stop)
+        
+        self.btn_toggle_mode = QPushButton("Chuyển chế độ")
+        self.btn_toggle_mode.clicked.connect(self.toggle_mode)
+        header_layout.addWidget(self.btn_toggle_mode)
+        
+        main_layout.addLayout(header_layout)
+        
+        # Tạo tabwidget
+        self.tabs = QTabWidget()
+        self.market_tab = MarketTab(self.bot_controller)
+        self.chart_tab = ChartTab(self.bot_controller)
+        self.signals_tab = SignalsTab(self.bot_controller)
+        self.settings_tab = SettingsTab(self.bot_controller)
+        
+        self.tabs.addTab(self.market_tab, "Thông tin thị trường")
+        self.tabs.addTab(self.chart_tab, "Biểu đồ")
+        self.tabs.addTab(self.signals_tab, "Tín hiệu & Giao dịch")
+        self.tabs.addTab(self.settings_tab, "Cài đặt")
+        
+        main_layout.addWidget(self.tabs)
+        
+        # Thiết lập bộ định thời để cập nhật thời gian
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update_time)
+        self.timer.start(1000)  # Cập nhật mỗi giây
+        
+        # Áp dụng stylesheet
+        self.setStyleSheet(StyleSheet.MAIN_STYLE)
+        
+    def update_time(self):
+        self.status_time.setText(f"Thời gian: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+        
+    def update_connection_status(self, connected):
+        if connected:
+            self.status_connection.setText("Trạng thái kết nối: Đã kết nối")
+            self.status_connection.setStyleSheet("color: green;")
+        else:
+            self.status_connection.setText("Trạng thái kết nối: Mất kết nối")
+            self.status_connection.setStyleSheet("color: red;")
+            
+    def update_mode(self, is_demo):
+        if is_demo:
+            self.status_mode.setText("Chế độ: DEMO")
+        else:
+            self.status_mode.setText("Chế độ: LIVE")
+            
+    def start_bot(self):
+        reply = QMessageBox.question(self, "Xác nhận", 
+                                    "Bạn có chắc chắn muốn bắt đầu bot?",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        
+        if reply == QMessageBox.Yes:
+            self.btn_start.setEnabled(False)
+            self.btn_stop.setEnabled(True)
+            self.bot_controller.start()
+            
+    def stop_bot(self):
+        reply = QMessageBox.question(self, "Xác nhận", 
+                                    "Bạn có chắc chắn muốn dừng bot?",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        
+        if reply == QMessageBox.Yes:
+            self.btn_start.setEnabled(True)
+            self.btn_stop.setEnabled(False)
+            self.bot_controller.stop()
+            
+    def toggle_mode(self):
+        current_mode = self.bot_controller.get_mode()
+        if current_mode:  # Nếu đang ở chế độ DEMO
+            reply = QMessageBox.warning(self, "Chuyển sang LIVE", 
+                                     "Bạn sắp chuyển sang chế độ LIVE với giao dịch thật. Bạn có chắc chắn?",
+                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            
+            if reply == QMessageBox.Yes:
+                self.bot_controller.set_mode(False)
+                self.update_mode(False)
+        else:  # Nếu đang ở chế độ LIVE
+            self.bot_controller.set_mode(True)
+            self.update_mode(True)
+            QMessageBox.information(self, "Chuyển sang DEMO", "Đã chuyển sang chế độ DEMO an toàn.")
+            
+    def closeEvent(self, event):
+        reply = QMessageBox.question(self, "Xác nhận thoát", 
+                                    "Bạn có chắc chắn muốn thoát? Bot sẽ dừng hoạt động.",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        
+        if reply == QMessageBox.Yes:
+            self.bot_controller.stop()
+            event.accept()
+        else:
+            event.ignore()
+            
+    def check_api_key_status(self):
+        """Kiểm tra và hiển thị thông báo về trạng thái API key"""
+        api_config = self.bot_controller.get_api_config()
+        
+        if not api_config.get('api_key') or len(api_config.get('api_key', '')) < 10:
+            from PyQt5.QtWidgets import QMessageBox
+            msg = QMessageBox()
+            msg.setIcon(QMessageBox.Warning)
+            msg.setText("Chưa cấu hình API key")
+            msg.setInformativeText("API key không hợp lệ hoặc chưa được cấu hình. Bot sẽ chạy ở chế độ DEMO.\n\nVui lòng vào tab Cài đặt -> API để cấu hình API key.")
+            msg.setWindowTitle("Cảnh báo")
+            msg.setStandardButtons(QMessageBox.Ok)
+            msg.exec_()

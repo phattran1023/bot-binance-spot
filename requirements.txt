@@ -1,0 +1,9 @@
+python-binance==1.0.17
+pandas==1.5.3
+numpy==1.24.2
+python-dotenv==1.0.0
+websocket-client==1.6.4
+PyQt5==5.15.9
+pyqtgraph==0.13.3
+mplfinance==0.12.9b0
+matplotlib==3.7.1
