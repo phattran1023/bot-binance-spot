@@ -11,7 +11,7 @@ class Config:
     
     # Trading Parameters
     TRADING_SYMBOL = 'DOGEUSDT'
-    QUANTITY = 0.001
+    QUANTITY = 1000  # DOGE
     
     # Strategy Parameters
     SHORT_MA_PERIOD = 9
@@ -22,6 +22,7 @@ class Config:
     RISK_PERCENT_PER_TRADE = 1.0  # Risk 1% of account per trade
     STOP_LOSS_PERCENT = 0.02  # 2% stop loss
     TAKE_PROFIT_PERCENT = 0.04  # 4% take profit
+    USE_TRAILING_STOP = True  # Sử dụng trailing stop
     
     # Mode settings
     DEMO_MODE = True  # Set to False for real trading

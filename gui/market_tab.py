@@ -1,5 +1,5 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
-                            QTableWidget, QTableWidgetItem, QHeaderView, QGroupBox)
+                            QTableWidget, QTableWidgetItem, QHeaderView, QGroupBox, QPushButton, QMessageBox, QDialog)
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QFont
 
@@ -218,6 +218,17 @@ class MarketTab(QWidget):
         self.trade_history = TradeHistoryWidget("Lịch sử giao dịch gần đây")
         layout.addWidget(self.trade_history)
         
+        # Thêm nút Reset
+        reset_layout = QHBoxLayout()
+        reset_layout.addStretch(1)
+        
+        self.reset_btn = QPushButton("Reset Lịch Sử Giao Dịch")
+        self.reset_btn.setToolTip("Xóa lịch sử giao dịch, vị thế và tín hiệu")
+        self.reset_btn.clicked.connect(self.show_reset_dialog)
+        reset_layout.addWidget(self.reset_btn)
+        
+        layout.addLayout(reset_layout)
+        
     def update_data(self):
         # Lấy dữ liệu từ bot controller và cập nhật UI
         market_data = self.bot_controller.get_market_data()
@@ -231,3 +242,28 @@ class MarketTab(QWidget):
         
         pnl_data = self.bot_controller.get_pnl_data()
         self.pnl.update_pnl(pnl_data)
+        
+    def show_reset_dialog(self):
+        from gui.dialogs.confirm_reset_dialog import ConfirmResetDialog
+        
+        dialog = ConfirmResetDialog(self)
+        result = dialog.exec_()
+        
+        if result == QDialog.Accepted:
+            selections = dialog.get_selections()
+            
+            # Perform reset based on selections
+            if selections['trades']:
+                self.bot_controller.reset_trade_history()
+            
+            if selections['positions']:
+                self.bot_controller.reset_positions()
+            
+            if selections['signals']:
+                self.bot_controller.reset_signals()
+            
+            # Update UI immediately
+            self.update_data()
+            
+            QMessageBox.information(self, "Reset hoàn tất", 
+                                "Dữ liệu giao dịch đã được reset thành công!")

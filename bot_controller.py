@@ -11,6 +11,7 @@ from trading.executor import TradeExecutor
 from trading.trade_tracker import TradeTracker
 from strategies.moving_average_strategy import MovingAverageStrategy
 from risk.risk_manager import RiskManager
+from trading.position_manager import PositionManager
 from utils.logger import logger
 from collections import deque
 
@@ -31,6 +32,9 @@ class BotController:
         self.analysis_result = None
         self.open_orders = []
         self.ws_client = None
+        
+        # Quản lý vị thế
+        self.position_manager = PositionManager()
         
         # Khởi tạo các thành phần bot
         self.connect()
@@ -168,6 +172,9 @@ class BotController:
                         'volume': volume
                     }
                 
+                # Cập nhật trạng thái các vị thế mở
+                self.position_manager.update_positions(symbol, close)
+                
                 # Nếu nến đóng, phân tích và tạo tín hiệu
                 if is_closed:
                     self._analyze_and_trade(symbol)
@@ -195,33 +202,91 @@ class BotController:
                 }
                 self.recent_signals.append(signal_info)
                 
-                # Log tín hiệu quan trọng
+                # Log tín hiệu quan trọng với mức IMPORTANT
                 if analysis['signal'] in ['BUY', 'SELL']:
-                    logger.info(f"Phát hiện tín hiệu {analysis['signal']} cho {symbol} tại giá {self.current_price}")
-                    logger.info(f"MA ngắn: {analysis['short_ma']:.2f}, MA dài: {analysis['long_ma']:.2f}")
+                    logger.important(f"📊 PHÁT HIỆN TÍN HIỆU {analysis['signal']} cho {symbol} tại giá {self.current_price}")
+                    logger.important(f"📈 MA ngắn: {analysis['short_ma']:.2f}, MA dài: {analysis['long_ma']:.2f}")
                 
                 # Thực hiện giao dịch nếu có tín hiệu và đang ở chế độ LIVE
                 if analysis['signal'] in ['BUY', 'SELL'] and not Config.DEMO_MODE:
-                    position_size = self.risk_manager.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
-                    
-                    if analysis['signal'] == 'BUY':
-                        order = self.trade_executor.place_market_buy(symbol, position_size)
-                        if order:
-                            self.trade_tracker.add_trade(symbol, 'BUY', position_size, self.current_price, order['orderId'])
-                    
-                    elif analysis['signal'] == 'SELL':
-                        order = self.trade_executor.place_market_sell(symbol, position_size)
-                        if order:
-                            self.trade_tracker.add_trade(symbol, 'SELL', position_size, self.current_price, order['orderId'])
+                    try:
+                        position_size = self.risk_manager.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
+                        
+                        if position_size and analysis['signal'] == 'BUY':
+                            order = self.trade_executor.place_market_buy(symbol, position_size)
+                            if order:
+                                entry_price = float(order['fills'][0]['price'])
+                                
+                                # Tính stop loss và take profit
+                                stop_loss_price = self.risk_manager.set_stop_loss(symbol, entry_price, Config.STOP_LOSS_PERCENT)
+                                take_profit_price = self.risk_manager.set_take_profit(symbol, entry_price, Config.TAKE_PROFIT_PERCENT)
+                                
+                                # Tạo vị thế mới với trailing stop
+                                position = self.position_manager.create_position(
+                                    symbol,
+                                    entry_price,
+                                    position_size,
+                                    stop_loss=stop_loss_price,
+                                    take_profit=take_profit_price,
+                                    trailing_stop=Config.USE_TRAILING_STOP
+                                )
+                                
+                                # Ghi lại giao dịch
+                                self.trade_tracker.add_trade(symbol, 'BUY', position_size, self.current_price, order['orderId'])
+                                
+                                logger.important(f"Giá vào lệnh: {entry_price}, Stop Loss: {stop_loss_price}, Take Profit: {take_profit_price}")
+                        
+                        elif position_size and analysis['signal'] == 'SELL':
+                            # Đóng tất cả vị thế mở
+                            closed_count = self.position_manager.close_all_positions(symbol, self.current_price)
+                            
+                            if closed_count == 0:  # Nếu không có vị thế nào được đóng, tạo lệnh bán mới
+                                order = self.trade_executor.place_market_sell(symbol, position_size)
+                                if order:
+                                    self.trade_tracker.add_trade(symbol, 'SELL', position_size, self.current_price, order['orderId'])
+                                    logger.important(f"💰 [LIVE] ĐÃ BÁN {position_size} {symbol} tại giá {self.current_price}")
+                    except Exception as e:
+                        logger.error(f"Error executing trade: {e}")
                 
                 # Trong chế độ DEMO, chỉ ghi lại giao dịch
                 elif analysis['signal'] in ['BUY', 'SELL'] and Config.DEMO_MODE:
-                    position_size = self.risk_manager.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
-                    self.trade_tracker.add_trade(symbol, analysis['signal'], position_size, self.current_price)
-                    logger.info(f"[DEMO] Thực hiện {analysis['signal']} cho {position_size} {symbol} tại giá {self.current_price}")
-        
+                    try:
+                        position_size = self.risk_manager.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
+                        
+                        if position_size and analysis['signal'] == 'BUY':
+                            entry_price = self.current_price
+                            
+                            # Tính stop loss và take profit
+                            stop_loss_price = self.risk_manager.set_stop_loss(symbol, entry_price, Config.STOP_LOSS_PERCENT)
+                            take_profit_price = self.risk_manager.set_take_profit(symbol, entry_price, Config.TAKE_PROFIT_PERCENT)
+                            
+                            # Tạo vị thế mới với trailing stop
+                            position = self.position_manager.create_position(
+                                symbol,
+                                entry_price,
+                                position_size,
+                                stop_loss=stop_loss_price,
+                                take_profit=take_profit_price,
+                                trailing_stop=Config.USE_TRAILING_STOP
+                            )
+                            
+                            # Ghi lại giao dịch
+                            self.trade_tracker.add_trade(symbol, 'BUY', position_size, self.current_price)
+                            logger.important(f"🔄 [DEMO] BUY {position_size} {symbol} tại giá {entry_price}")
+                            
+                        elif position_size and analysis['signal'] == 'SELL':
+                            # Đóng tất cả vị thế mở
+                            closed_count = self.position_manager.close_all_positions(symbol, self.current_price)
+                            
+                            if closed_count == 0:  # Nếu không có vị thế nào được đóng, tạo lệnh bán mới
+                                self.trade_tracker.add_trade(symbol, 'SELL', position_size, self.current_price)
+                                logger.important(f"🔄 [DEMO] SELL {position_size} {symbol} tại giá {self.current_price}")
+                                
+                    except Exception as e:
+                        logger.error(f"Error recording demo trade: {e}")
+    
         except Exception as e:
-            logger.error(f"Lỗi phân tích và giao dịch: {e}")
+            logger.error(f"Error in analyze_and_trade: {e}")
     
     def _update_market_data(self):
         """Cập nhật dữ liệu thị trường 24h"""
@@ -232,13 +297,24 @@ class BotController:
             ticker_24h = self.client.get_ticker(symbol=Config.TRADING_SYMBOL)
             if ticker_24h:
                 with self.lock:
+                    old_price = self.market_data_dict.get('price', 0)
+                    new_price = float(ticker_24h['lastPrice']) if 'lastPrice' in ticker_24h else 0
+                    
+                    # Cập nhật dữ liệu
                     self.market_data_dict.update({
                         'high': float(ticker_24h['highPrice']),
                         'low': float(ticker_24h['lowPrice']),
                         'volume': float(ticker_24h['volume']),
-                        'price_change': float(ticker_24h['priceChangePercent']),
+                        'price_change': float(ticker_24h['priceChange']),
                         'price_change_percent': float(ticker_24h['priceChangePercent'])
                     })
+                    
+                    # Log biến động giá lớn
+                    if old_price > 0 and new_price > 0:
+                        percent_change = abs((new_price - old_price) / old_price * 100)
+                        if percent_change > 1.0:  # Biến động trên 1%
+                            direction = "TĂNG" if new_price > old_price else "GIẢM"
+                            logger.important(f"⚠️ Giá {Config.TRADING_SYMBOL} {direction} {percent_change:.2f}% từ {old_price} lên {new_price}")
         except Exception as e:
             logger.error(f"Lỗi cập nhật dữ liệu thị trường: {e}")
     
@@ -289,7 +365,7 @@ class BotController:
         with self.lock:
             return self.open_orders
     
-    def get_chart_data(self, timeframe="1m", candle_count=100):
+    def get_chart_data(self, timeframe="1m", candle_count=100, include_ohlc=False):
         """Lấy dữ liệu biểu đồ cho UI"""
         try:
             if not self.client or not self.market_data_obj:
@@ -305,17 +381,22 @@ class BotController:
                     'timestamps': [],
                     'prices': [],
                     'short_mas': [],
-                    'long_mas': []
+                    'long_mas': [],
+                    'ohlc_data': []
                 }
                 
             timestamps = []
             prices = []
+            ohlc_data = []  # Dữ liệu OHLC cho biểu đồ nến
             
             for kline in klines:
                 try:
                     # Lấy thời gian và giá từ klines
                     timestamp = int(kline[0])  # Thời gian mở nến
-                    close_price = float(kline[4])  # Giá đóng cửa
+                    open_price = float(kline[1])  # Giá mở
+                    high_price = float(kline[2])  # Giá cao
+                    low_price = float(kline[3])   # Giá thấp
+                    close_price = float(kline[4])  # Giá đóng
                     
                     # Format thời gian theo định dạng giờ:phút
                     from datetime import datetime
@@ -323,6 +404,9 @@ class BotController:
                     
                     timestamps.append(time_str)
                     prices.append(close_price)
+                    
+                    if include_ohlc:
+                        ohlc_data.append((open_price, high_price, low_price, close_price))
                 except (IndexError, ValueError):
                     continue
             
@@ -338,19 +422,25 @@ class BotController:
                 for i in range(Config.LONG_MA_PERIOD - 1, len(prices)):
                     long_mas.append(sum(prices[i - Config.LONG_MA_PERIOD + 1:i + 1]) / Config.LONG_MA_PERIOD)
             
-            return {
+            result = {
                 'timestamps': timestamps,
                 'prices': prices,
                 'short_mas': short_mas,
                 'long_mas': long_mas
             }
+            
+            if include_ohlc:
+                result['ohlc_data'] = ohlc_data
+                
+            return result
         except Exception as e:
             logger.error(f"Lỗi lấy dữ liệu biểu đồ: {e}")
             return {
                 'timestamps': [],
                 'prices': [],
                 'short_mas': [],
-                'long_mas': []
+                'long_mas': [],
+                'ohlc_data': []
             }
     
     def get_signal_data(self, timeframe="1m", candle_count=100):
@@ -598,3 +688,57 @@ class BotController:
         except Exception as e:
             logger.error(f"Lỗi thực hiện lệnh bán: {e}")
             return None
+    
+    # --- Thêm các phương thức liên quan đến vị thế ---
+    
+    def get_open_positions(self, symbol=None):
+        """Lấy danh sách các vị thế đang mở"""
+        return self.position_manager.get_open_positions(symbol)
+
+    def get_closed_positions(self, symbol=None):
+        """Lấy danh sách các vị thế đã đóng"""
+        return self.position_manager.get_closed_positions(symbol)
+
+    def get_position_data(self):
+        """Lấy dữ liệu vị thế cho GUI"""
+        open_positions = self.position_manager.get_open_positions()
+        total_value = self.position_manager.get_total_value()
+        total_pnl = self.position_manager.get_total_pnl()
+        
+        return {
+            'open_positions': [p.to_dict() for p in open_positions],
+            'open_count': len(open_positions),
+            'total_value': total_value,
+            'total_pnl': total_pnl,
+            'total_pnl_percent': (total_pnl / total_value * 100) if total_value else 0
+        }
+
+    # --- Reset methods ---
+
+    def reset_trade_history(self):
+        """Reset trade history"""
+        if self.trade_tracker:
+            return self.trade_tracker.reset_trades()
+        return False
+
+    def reset_positions(self):
+        """Reset all positions"""
+        if self.position_manager:
+            return self.position_manager.reset_positions()
+        return False
+
+    def reset_signals(self):
+        """Reset signal history"""
+        with self.lock:
+            self.recent_signals.clear()
+        logger.important("Signal history has been reset")
+        return True
+
+    def reset_all_history(self):
+        """Reset all trading history, positions and signals"""
+        results = [
+            self.reset_trade_history(),
+            self.reset_positions(),
+            self.reset_signals()
+        ]
+        return all(results)

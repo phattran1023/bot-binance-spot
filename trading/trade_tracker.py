@@ -72,3 +72,23 @@ class TradeTracker:
             'pnl': round(pnl, 2),
             'pnl_percent': round((pnl / buy_value * 100) if buy_value else 0, 2)
         }
+
+    def reset_trades(self):
+        """Reset all trades history"""
+        self.trades = []
+        
+        # Backup old file if exists
+        if os.path.exists(self.trades_file):
+            backup_file = self.trades_file.replace('.json', f'_backup_{datetime.now().strftime("%Y%m%d%H%M%S")}.json')
+            try:
+                # Copy current file to backup
+                with open(self.trades_file, 'r') as src, open(backup_file, 'w') as dst:
+                    dst.write(src.read())
+                logger.info(f"Backed up trades to {backup_file}")
+            except Exception as e:
+                logger.error(f"Failed to backup trades: {e}")
+        
+        # Save empty trades list
+        self.save_trades()
+        logger.important("Trade history has been reset")
+        return True

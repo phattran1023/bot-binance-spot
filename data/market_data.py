@@ -1,9 +1,12 @@
 from binance.client import Client
 from utils.logger import logger
+import pandas as pd
 
 class MarketData:
     def __init__(self, client):
         self.client = client
+        # Cache để lưu tạm kết quả
+        self.klines_cache = {}
     
     def get_current_price(self, symbol):
         try:
@@ -14,30 +17,77 @@ class MarketData:
             return None
     
     def get_historical_klines(self, symbol, interval, lookback):
+        """Get historical klines/candlesticks"""
         try:
+            # Tạo cache key
+            cache_key = f"{symbol}_{interval}_{lookback}"
+            
+            # Kiểm tra cache
+            if cache_key in self.klines_cache:
+                # Nếu yêu cầu giống lần trước, trả về kết quả từ cache
+                result = self.klines_cache[cache_key]
+                logger.debug(f"Returning cached klines data for {symbol} {interval}")
+                return result
+                
+            logger.debug(f"Fetching klines data for {symbol} {interval} {lookback}")
+            
             # Xử lý định dạng tham số lookback đúng cách
             if isinstance(lookback, str) and "candles" in lookback:
                 # Trường hợp định dạng "X candles"
                 candles = int(lookback.split()[0])
                 # Lấy nhiều hơn một chút để đảm bảo đủ dữ liệu
-                limit = candles + 10
+                limit = min(1000, candles + 10)  # Binance API giới hạn 1000 klines
+                
                 klines = self.client.get_klines(
                     symbol=symbol,
                     interval=interval,
                     limit=limit
                 )
+                
+                # Lưu vào cache
+                self.klines_cache[cache_key] = klines
+                
                 return klines
             else:
                 # Định dạng thời gian (ví dụ: "1 day ago UTC")
-                lookback = lookback.replace(" ago UTC", "")
+                lookback_clean = lookback.replace(" ago UTC", "")
                 klines = self.client.get_historical_klines(
                     symbol, 
                     interval, 
-                    f"{lookback} ago UTC"
+                    f"{lookback_clean} ago UTC"
                 )
+                
+                # Lưu vào cache
+                self.klines_cache[cache_key] = klines
+                
                 return klines
         except Exception as e:
             logger.error(f"Error getting klines: {e}")
+            return []
+    
+    def get_klines_as_dataframe(self, symbol, interval, lookback):
+        """Get klines as pandas DataFrame"""
+        try:
+            klines = self.get_historical_klines(symbol, interval, lookback)
+            if not klines:
+                return None
+                
+            df = pd.DataFrame(klines, columns=[
+                'timestamp', 'open', 'high', 'low', 'close', 'volume',
+                'close_time', 'quote_volume', 'trades', 'taker_buy_base',
+                'taker_buy_quote', 'ignored'
+            ])
+            
+            # Chuyển đổi kiểu dữ liệu
+            numeric_columns = ['open', 'high', 'low', 'close', 'volume', 'quote_volume']
+            df[numeric_columns] = df[numeric_columns].apply(pd.to_numeric)
+            
+            # Chuyển đổi timestamp
+            df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
+            
+            return df
+        except Exception as e:
+            logger.error(f"Error converting klines to dataframe: {e}")
             return None
             
     def get_24h_stats(self, symbol):

@@ -9,9 +9,8 @@ from gui.chart_tab import ChartTab
 from gui.signals_tab import SignalsTab
 from gui.settings_tab import SettingsTab
 from gui.utils import create_label, StyleSheet
+from gui.positions_tab import PositionsTab
 
-import sys
-import time
 from datetime import datetime
 
 class MainWindow(QMainWindow):
@@ -83,7 +82,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.chart_tab, "Biểu đồ")
         self.tabs.addTab(self.signals_tab, "Tín hiệu & Giao dịch")
         self.tabs.addTab(self.settings_tab, "Cài đặt")
-        
+        self.positions_tab = PositionsTab(self.bot_controller)
+        self.tabs.addTab(self.positions_tab, "Vị thế")
         main_layout.addWidget(self.tabs)
         
         # Thiết lập bộ định thời để cập nhật thời gian

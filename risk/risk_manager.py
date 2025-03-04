@@ -8,10 +8,9 @@ class RiskManager:
     def calculate_position_size(self, symbol, risk_percent):
         """Calculate position size based on risk percentage of account"""
         try:
-            # Nếu đang ở chế độ demo hoặc không có API key
-            if self.config.DEMO_MODE or not self.client.API_KEY:
-                # Trả về kích thước mặc định trong trường hợp demo
-                logger.info(f"Using default position size in demo mode: {self.config.QUANTITY}")
+            # Nếu đang ở chế độ demo hoặc không có API key hợp lệ thì sử dụng giá trị mặc định
+            if self.config.DEMO_MODE or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY:
+                logger.info(f"Sử dụng kích thước vị thế mặc định trong chế độ demo: {self.config.QUANTITY}")
                 return self.config.QUANTITY
                 
             # Lấy số dư tài khoản
@@ -35,7 +34,7 @@ class RiskManager:
             # Làm tròn đến số thập phân phù hợp
             position_size = round(position_size, 6)
             
-            logger.info(f"Position size calculated: {position_size} for risk {risk_percent}%")
+            logger.info(f"Kích thước vị thế: {position_size} cho rủi ro {risk_percent}%")
             return position_size
             
         except Exception as e:
@@ -45,10 +44,18 @@ class RiskManager:
             
     def set_stop_loss(self, symbol, entry_price, stop_loss_percent):
         """Calculate stop loss price"""
-        stop_loss_price = entry_price * (1 - stop_loss_percent)
-        return round(stop_loss_price, 2)
+        try:
+            stop_loss_price = entry_price * (1 - stop_loss_percent)
+            return round(stop_loss_price, 2)
+        except Exception as e:
+            logger.error(f"Error calculating stop loss: {e}")
+            return None
         
     def set_take_profit(self, symbol, entry_price, take_profit_percent):
         """Calculate take profit price"""
-        take_profit_price = entry_price * (1 + take_profit_percent)
-        return round(take_profit_price, 2)
+        try:
+            take_profit_price = entry_price * (1 + take_profit_percent)
+            return round(take_profit_price, 2)
+        except Exception as e:
+            logger.error(f"Error calculating take profit: {e}")
+            return None

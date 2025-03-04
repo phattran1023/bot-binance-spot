@@ -1,0 +1,295 @@
+from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget, 
+                            QTableWidgetItem, QPushButton, QGroupBox, QHeaderView,
+                            QDialog, QFormLayout, QDoubleSpinBox, QDialogButtonBox,
+                            QTabWidget, QCheckBox, QMessageBox)
+from PyQt5.QtCore import Qt, QTimer
+from PyQt5.QtGui import QColor, QBrush
+from gui.utils import create_label, StyleSheet
+
+class ModifyPositionDialog(QDialog):
+    def __init__(self, position, parent=None):
+        super().__init__(parent)
+        self.position = position
+        self.initUI()
+        
+    def initUI(self):
+        self.setWindowTitle(f"Điều chỉnh vị thế - {self.position.symbol}")
+        self.setMinimumWidth(400)
+        
+        layout = QFormLayout(self)
+        
+        # Stop Loss
+        self.sl_spinbox = QDoubleSpinBox()
+        self.sl_spinbox.setDecimals(8)
+        self.sl_spinbox.setRange(0, self.position.entry_price * 0.99)
+        self.sl_spinbox.setSingleStep(self.position.entry_price * 0.001)
+        if self.position.stop_loss:
+            self.sl_spinbox.setValue(self.position.stop_loss)
+        else:
+            self.sl_spinbox.setValue(self.position.entry_price * 0.98)  # Default 2%
+        layout.addRow("Stop Loss:", self.sl_spinbox)
+        
+        # Take Profit
+        self.tp_spinbox = QDoubleSpinBox()
+        self.tp_spinbox.setDecimals(8)
+        self.tp_spinbox.setRange(self.position.entry_price * 1.01, self.position.entry_price * 2)
+        self.tp_spinbox.setSingleStep(self.position.entry_price * 0.001)
+        if self.position.take_profit:
+            self.tp_spinbox.setValue(self.position.take_profit)
+        else:
+            self.tp_spinbox.setValue(self.position.entry_price * 1.04)  # Default 4%
+        layout.addRow("Take Profit:", self.tp_spinbox)
+        
+        # Trailing Stop
+        self.ts_checkbox = QCheckBox("Sử dụng Trailing Stop")
+        self.ts_checkbox.setChecked(self.position.trailing_stop)
+        layout.addRow("", self.ts_checkbox)
+        
+        # Buttons
+        self.button_box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.button_box.accepted.connect(self.accept)
+        self.button_box.rejected.connect(self.reject)
+        layout.addRow(self.button_box)
+        
+    def get_values(self):
+        """Trả về giá trị đã cập nhật"""
+        return {
+            'stop_loss': self.sl_spinbox.value(),
+            'take_profit': self.tp_spinbox.value(),
+            'trailing_stop': self.ts_checkbox.isChecked()
+        }
+
+class PositionsWidget(QGroupBox):
+    def __init__(self, title, bot_controller, parent=None):
+        super().__init__(title, parent)
+        self.bot_controller = bot_controller
+        self.initUI()
+        
+    def initUI(self):
+        layout = QVBoxLayout(self)
+        
+        # Tạo bảng vị thế
+        self.table = QTableWidget(0, 7)
+        self.table.setHorizontalHeaderLabels(["ID", "Symbol", "Entry Price", "Quantity", "Value", "Current P&L", "Status"])
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        
+        layout.addWidget(self.table)
+        
+        # Các nút chức năng
+        button_layout = QHBoxLayout()
+        
+        self.close_btn = QPushButton("Đóng vị thế đã chọn")
+        self.close_btn.clicked.connect(self.close_selected_position)
+        button_layout.addWidget(self.close_btn)
+        
+        self.modify_btn = QPushButton("Điều chỉnh SL/TP")
+        self.modify_btn.clicked.connect(self.modify_selected_position)
+        button_layout.addWidget(self.modify_btn)
+        
+        layout.addLayout(button_layout)
+        
+    def update_positions(self):
+        """Cập nhật thông tin vị thế"""
+        open_positions = self.bot_controller.get_open_positions()
+        
+        # Xóa dữ liệu cũ
+        self.table.setRowCount(0)
+        
+        # Đổ dữ liệu mới
+        for row, position in enumerate(open_positions):
+            self.table.insertRow(row)
+            
+            self.table.setItem(row, 0, QTableWidgetItem(position.position_id))
+            self.table.setItem(row, 1, QTableWidgetItem(position.symbol))
+            self.table.setItem(row, 2, QTableWidgetItem(str(position.entry_price)))
+            self.table.setItem(row, 3, QTableWidgetItem(str(position.quantity)))
+            self.table.setItem(row, 4, QTableWidgetItem(f"${position.value:.2f}"))
+            
+            # P&L với màu sắc
+            pnl_item = QTableWidgetItem(f"${position.pnl:.2f} ({position.pnl_percent:.2f}%)")
+            if position.pnl > 0:
+                pnl_item.setForeground(QBrush(QColor("green")))
+            elif position.pnl < 0:
+                pnl_item.setForeground(QBrush(QColor("red")))
+            self.table.setItem(row, 5, pnl_item)
+            
+            # Trạng thái
+            status_text = f"OPEN"
+            if position.trailing_stop:
+                status_text += f" (TS: {position.trailing_stop_price:.2f})"
+            if position.stop_loss:
+                status_text += f" (SL: {position.stop_loss:.2f})"
+            if position.take_profit:
+                status_text += f" (TP: {position.take_profit:.2f})"
+                
+            self.table.setItem(row, 6, QTableWidgetItem(status_text))
+    
+    def close_selected_position(self):
+        """Đóng vị thế đã chọn"""
+        selected_row = self.table.currentRow()
+        if selected_row >= 0:
+            position_id = self.table.item(selected_row, 0).text()
+            current_price = self.bot_controller.current_price
+            
+            if current_price > 0:
+                self.bot_controller.position_manager.close_position(position_id, current_price)
+                self.update_positions()
+    
+    def modify_selected_position(self):
+        """Hiển thị dialog để điều chỉnh SL/TP"""
+        selected_row = self.table.currentRow()
+        if selected_row >= 0:
+            position_id = self.table.item(selected_row, 0).text()
+            position = self.bot_controller.position_manager.get_position_by_id(position_id)
+            
+            if position and position.status == "OPEN":
+                dialog = ModifyPositionDialog(position, self)
+                result = dialog.exec_()
+                
+                if result == QDialog.Accepted:
+                    values = dialog.get_values()
+                    position.stop_loss = values['stop_loss']
+                    position.take_profit = values['take_profit']
+                    position.trailing_stop = values['trailing_stop']
+                    position.trailing_stop_price = position.stop_loss if position.trailing_stop else None
+                    
+                    # Lưu thay đổi
+                    self.bot_controller.position_manager.save_positions()
+                    self.update_positions()
+                    QMessageBox.information(self, "Thành công", "Đã cập nhật thông số vị thế")
+
+
+class PositionHistoryWidget(QGroupBox):
+    def __init__(self, title, bot_controller, parent=None):
+        super().__init__(title, parent)
+        self.bot_controller = bot_controller
+        self.initUI()
+        
+    def initUI(self):
+        layout = QVBoxLayout(self)
+        
+        # Tạo bảng vị thế đã đóng
+        self.table = QTableWidget(0, 8)
+        self.table.setHorizontalHeaderLabels([
+            "ID", "Symbol", "Entry Price", "Exit Price", "Quantity", 
+            "Entry Time", "Exit Time", "P&L"
+        ])
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.setAlternatingRowColors(True)
+        
+        layout.addWidget(self.table)
+        
+    def update_history(self):
+        """Cập nhật lịch sử vị thế đã đóng"""
+        closed_positions = self.bot_controller.get_closed_positions()
+        
+        # Xóa dữ liệu cũ
+        self.table.setRowCount(0)
+        
+        # Đổ dữ liệu mới
+        for row, position in enumerate(closed_positions):
+            self.table.insertRow(row)
+            
+            self.table.setItem(row, 0, QTableWidgetItem(position.position_id))
+            self.table.setItem(row, 1, QTableWidgetItem(position.symbol))
+            self.table.setItem(row, 2, QTableWidgetItem(str(position.entry_price)))
+            self.table.setItem(row, 3, QTableWidgetItem(str(position.exit_price)))
+            self.table.setItem(row, 4, QTableWidgetItem(str(position.quantity)))
+            self.table.setItem(row, 5, QTableWidgetItem(position.entry_time))
+            self.table.setItem(row, 6, QTableWidgetItem(position.exit_time))
+            
+            # P&L với màu sắc
+            pnl_text = f"${position.pnl:.2f} ({position.pnl_percent:.2f}%)"
+            pnl_item = QTableWidgetItem(pnl_text)
+            if position.pnl > 0:
+                pnl_item.setForeground(QBrush(QColor("green")))
+            elif position.pnl < 0:
+                pnl_item.setForeground(QBrush(QColor("red")))
+            self.table.setItem(row, 7, pnl_item)
+
+
+class PositionSummaryWidget(QGroupBox):
+    def __init__(self, title, bot_controller, parent=None):
+        super().__init__(title, parent)
+        self.bot_controller = bot_controller
+        self.initUI()
+        
+    def initUI(self):
+        layout = QFormLayout(self)
+        
+        # Số lượng vị thế mở
+        self.open_count_label = create_label("0", bold=True)
+        layout.addRow("Vị thế đang mở:", self.open_count_label)
+        
+        # Tổng giá trị
+        self.total_value_label = create_label("$0.00", bold=True)
+        layout.addRow("Tổng giá trị:", self.total_value_label)
+        
+        # Tổng lãi/lỗ
+        self.total_pnl_label = create_label("$0.00 (0.00%)", bold=True)
+        layout.addRow("Tổng lãi/lỗ hiện tại:", self.total_pnl_label)
+        
+    def update_summary(self):
+        """Cập nhật thông tin tóm tắt về vị thế"""
+        position_data = self.bot_controller.get_position_data()
+        
+        self.open_count_label.setText(str(position_data['open_count']))
+        self.total_value_label.setText(f"${position_data['total_value']:.2f}")
+        
+        pnl = position_data['total_pnl']
+        pnl_percent = position_data['total_pnl_percent']
+        
+        pnl_text = f"${pnl:.2f} ({pnl_percent:.2f}%)"
+        self.total_pnl_label.setText(pnl_text)
+        
+        if pnl > 0:
+            self.total_pnl_label.setStyleSheet("color: green; font-weight: bold;")
+        elif pnl < 0:
+            self.total_pnl_label.setStyleSheet("color: red; font-weight: bold;")
+        else:
+            self.total_pnl_label.setStyleSheet("font-weight: bold;")
+
+
+class PositionsTab(QWidget):
+    def __init__(self, bot_controller):
+        super().__init__()
+        self.bot_controller = bot_controller
+        self.initUI()
+        
+        # Cập nhật dữ liệu định kỳ
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update_data)
+        self.timer.start(2000)  # Cập nhật mỗi 2 giây
+        
+    def initUI(self):
+        layout = QVBoxLayout(self)
+        
+        # Widget tóm tắt
+        self.summary = PositionSummaryWidget("Tóm tắt vị thế", self.bot_controller)
+        layout.addWidget(self.summary)
+        
+        # Tabs cho vị thế đang mở và lịch sử
+        position_tabs = QTabWidget()
+        
+        # Tab vị thế đang mở
+        self.open_positions = PositionsWidget("Vị thế đang mở", self.bot_controller)
+        position_tabs.addTab(self.open_positions, "Vị thế đang mở")
+        
+        # Tab lịch sử vị thế
+        self.position_history = PositionHistoryWidget("Lịch sử vị thế", self.bot_controller)
+        position_tabs.addTab(self.position_history, "Lịch sử vị thế")
+        
+        layout.addWidget(position_tabs, stretch=1)
+        
+        # Cập nhật dữ liệu ban đầu
+        self.update_data()
+        
+    def update_data(self):
+        """Cập nhật tất cả dữ liệu"""
+        self.summary.update_summary()
+        self.open_positions.update_positions()
+        self.position_history.update_history()
