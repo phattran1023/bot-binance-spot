@@ -85,6 +85,10 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.settings_tab, "Cài đặt")
         self.positions_tab = PositionsTab(self.bot_controller)
         self.tabs.addTab(self.positions_tab, "Vị thế")
+        
+        # Kết nối sự kiện chuyển tab để quản lý cập nhật biểu đồ
+        self.tabs.currentChanged.connect(self.handle_tab_change)
+        
         main_layout.addWidget(self.tabs)
         
         # Tạo menu bar
@@ -208,3 +212,13 @@ class MainWindow(QMainWindow):
                         "Bot Trading v1.0\n\n"
                         "Phần mềm giao dịch tự động tiền điện tử\n"
                         "© 2023 BotTrading Team")
+    
+    def handle_tab_change(self, index):
+        """Xử lý sự kiện khi người dùng chuyển tab"""
+        # Dừng cập nhật biểu đồ khi chuyển sang tab khác để tiết kiệm tài nguyên
+        if hasattr(self, 'chart_tab') and hasattr(self.chart_tab, 'stop_updates'):
+            self.chart_tab.stop_updates()
+            
+        # Bật lại cập nhật khi chuyển về tab biểu đồ
+        if index == 1 and hasattr(self.chart_tab, 'start_updates'):  # Index 1 là tab Biểu đồ
+            self.chart_tab.start_updates()

@@ -5,3 +5,7 @@ venv
 .env
 __pycache__/
 data/trades.json
+.idea/
+logs/
+positions.json
+config_backup.json

@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QComboBox, 
                             QLabel, QGroupBox, QRadioButton, QButtonGroup, QCheckBox)
-from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtCore import Qt, pyqtSignal, QTimer  # Thêm QTimer vào import
 from pyqtgraph import PlotWidget, mkPen, mkBrush, InfiniteLine
 import pyqtgraph as pg
 import numpy as np
@@ -246,7 +246,17 @@ class ChartTab(QWidget):
     def __init__(self, bot_controller):
         super().__init__()
         self.bot_controller = bot_controller
+        
+        # Khởi tạo update_timer trước khi gọi initUI()
+        self.update_timer = QTimer(self)
+        self.update_timer.timeout.connect(self.update_chart)
+        self.update_interval = 3000  # milliseconds - mặc định 3 giây
+        
+        # Sau đó mới gọi initUI
         self.initUI()
+        
+        # Bắt đầu timer sau khi UI đã được khởi tạo
+        self.update_timer.start(self.update_interval)
     
     def initUI(self):
         layout = QVBoxLayout(self)
@@ -287,6 +297,18 @@ class ChartTab(QWidget):
         self.chart_type_combo.currentIndexChanged.connect(self.change_chart_type)
         controls_layout.addWidget(self.chart_type_combo)
         
+        # Thêm lựa chọn tần suất cập nhật
+        controls_layout.addWidget(QLabel("Cập nhật:"))
+        self.update_interval_combo = QComboBox()
+        self.update_interval_combo.addItems(["1 giây", "3 giây", "5 giây", "10 giây", "Thủ công"])
+        
+        # Chỉ kết nối sự kiện sau khi đã đặt index mặc định
+        self.update_interval_combo.setCurrentIndex(1)  # Mặc định là 3 giây
+        # Kết nối sau khi đã thiết lập index mặc định
+        self.update_interval_combo.currentIndexChanged.connect(self.change_update_interval)
+        
+        controls_layout.addWidget(self.update_interval_combo)
+        
         controls_layout.addStretch(1)
         
         layout.addLayout(controls_layout)
@@ -303,6 +325,7 @@ class ChartTab(QWidget):
         self.update_chart()
         
     def update_chart(self):
+        """Cập nhật dữ liệu biểu đồ"""
         timeframe = self.get_current_timeframe()
         candle_count = self.get_current_candle_count()
         
@@ -314,16 +337,38 @@ class ChartTab(QWidget):
         self.signal_marker.update_signals(signal_data)
         
     def change_timeframe(self, index):
+        """Thay đổi khung thời gian"""
         self.update_chart()
         
     def change_candle_count(self, index):
+        """Thay đổi số lượng nến"""
         self.update_chart()
         
     def change_chart_type(self, index):
+        """Thay đổi loại biểu đồ"""
         chart_modes = ["line", "candle", "both"]
         self.chart.set_chart_mode(chart_modes[index])
         
+    def change_update_interval(self, index):
+        """Thay đổi tần suất cập nhật biểu đồ"""
+        # Các tùy chọn: 1 giây, 3 giây, 5 giây, 10 giây, Thủ công
+        intervals = [1000, 3000, 5000, 10000, 0]
+        selected_interval = intervals[index]
+        
+        # Dừng timer hiện tại
+        if hasattr(self, 'update_timer'):  # Kiểm tra xem timer đã tồn tại chưa
+            self.update_timer.stop()
+        
+        # Nếu không phải chế độ thủ công thì bắt đầu timer với tần suất mới
+        if selected_interval > 0:
+            self.update_interval = selected_interval
+            self.update_timer.start(selected_interval)
+            
+        # Cập nhật ngay lập tức khi thay đổi
+        self.update_chart()
+        
     def get_current_timeframe(self):
+        """Lấy khung thời gian hiện tại"""
         timeframe_map = {
             0: "1m",
             1: "5m",
@@ -335,4 +380,16 @@ class ChartTab(QWidget):
         return timeframe_map.get(self.timeframe_combo.currentIndex(), "1m")
         
     def get_current_candle_count(self):
+        """Lấy số lượng nến hiện tại"""
         return int(self.candle_count_combo.currentText())
+        
+    def stop_updates(self):
+        """Dừng cập nhật tự động khi tab bị đóng hoặc ẩn"""
+        if hasattr(self, 'update_timer'):  # Kiểm tra xem timer đã tồn tại chưa
+            self.update_timer.stop()
+        
+    def start_updates(self):
+        """Bật lại cập nhật tự động khi tab được hiển thị"""
+        if hasattr(self, 'update_interval') and self.update_interval > 0:
+            if hasattr(self, 'update_timer'):  # Kiểm tra xem timer đã tồn tại chưa
+                self.update_timer.start(self.update_interval)

@@ -99,7 +99,7 @@ class SettingsController:
             'use_trailing_stop': Config.USE_TRAILING_STOP
         }
     
-    def save_risk_settings(self, risk_percent, stop_loss, take_profit, use_sl_tp, use_trailing_stop):
+    def save_risk_settings(self, risk_percent, stop_loss, take_profit, use_sl_tp, trailing_stop=False):
         """Lưu cài đặt quản lý rủi ro"""
         try:
             Config.RISK_PERCENT_PER_TRADE = risk_percent
@@ -107,7 +107,7 @@ class SettingsController:
             Config.TAKE_PROFIT_PERCENT = take_profit
             Config.USE_STOP_LOSS = use_sl_tp
             Config.USE_TAKE_PROFIT = use_sl_tp
-            Config.USE_TRAILING_STOP = use_trailing_stop
+            Config.USE_TRAILING_STOP = trailing_stop
             
             # Lưu vào file cấu hình
             self._save_config_to_file()

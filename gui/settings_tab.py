@@ -226,7 +226,7 @@ class RiskSettingsWidget(QWidget):
         self.use_sl_tp_checkbox = QCheckBox("Sử dụng Stop Loss và Take Profit tự động")
         sl_tp_layout.addWidget(self.use_sl_tp_checkbox)
         
-        # Thêm nút trợ giúp chi tiết bên cạnh checkbox
+        # Thêm nút trợ giúp chi tiết bên cạnh checkbox với kết nối đúng
         help_btn = QPushButton()
         help_btn.setFixedSize(22, 22)
         help_btn.setToolTip("Trợ giúp về Stop Loss và Take Profit")
@@ -247,6 +247,7 @@ class RiskSettingsWidget(QWidget):
         else:
             help_btn.setText("?")
         
+        # Đảm bảo phương thức show_sltp_help được gọi khi nhấp vào nút
         help_btn.clicked.connect(self.show_sltp_help)
         sl_tp_layout.addWidget(help_btn)
         sl_tp_layout.addStretch()
@@ -290,13 +291,29 @@ class RiskSettingsWidget(QWidget):
     
     def show_sltp_help(self):
         """Hiển thị trợ giúp chi tiết về Stop Loss và Take Profit"""
-        dialog = HelpDialog("sltp_help", self)
-        dialog.exec_()
+        try:
+            from gui.dialogs.help_dialog import HelpDialog
+            
+            # Đảm bảo HelpDialog được import đúng cách
+            dialog = HelpDialog("sltp_help", self)
+            dialog.exec_()
+        except Exception as e:
+            # Hiển thị thông báo lỗi nếu có vấn đề
+            from PyQt5.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Lỗi hiển thị trợ giúp", 
+                              f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
     
     def show_trailing_stop_help(self):
         """Hiển thị trợ giúp chi tiết về Trailing Stop"""
-        dialog = HelpDialog("trailing_stop_help", self)
-        dialog.exec_()
+        try:
+            from gui.dialogs.help_dialog import HelpDialog
+            dialog = HelpDialog("trailing_stop_help", self)
+            dialog.exec_()
+        except Exception as e:
+            # Hiển thị thông báo lỗi nếu có vấn đề
+            from PyQt5.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Lỗi hiển thị trợ giúp", 
+                              f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
         
     def load_settings(self):
         risk_settings = self.bot_controller.get_risk_settings()

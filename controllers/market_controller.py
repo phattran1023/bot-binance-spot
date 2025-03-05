@@ -11,6 +11,8 @@ class MarketController:
         self.current_price = 0
         self.market_data_dict = {}
         self.market_data_obj = MarketData(client)
+        # Thêm dữ liệu cho tín hiệu mua bán
+        self.signal_points = {'buys': [], 'sells': [], 'timestamps': []}
     
     def update_market_data(self):
         """Cập nhật dữ liệu thị trường 24h"""
@@ -154,6 +156,34 @@ class MarketController:
         """Cập nhật kết quả phân tích"""
         self.analysis_result = analysis
 
+    def register_buy_signal(self, timestamp, price):
+        """Đăng ký một tín hiệu mua"""
+        with self.lock:
+            # Giới hạn số lượng tín hiệu lưu trữ
+            if len(self.signal_points['timestamps']) > 500:
+                self.signal_points['timestamps'] = self.signal_points['timestamps'][-500:]
+                self.signal_points['buys'] = self.signal_points['buys'][-500:]
+                self.signal_points['sells'] = self.signal_points['sells'][-500:]
+            
+            # Thêm tín hiệu mới
+            self.signal_points['timestamps'].append(timestamp)
+            self.signal_points['buys'].append(price)
+            self.signal_points['sells'].append(0)  # Không có tín hiệu bán
+    
+    def register_sell_signal(self, timestamp, price):
+        """Đăng ký một tín hiệu bán"""
+        with self.lock:
+            # Giới hạn số lượng tín hiệu lưu trữ
+            if len(self.signal_points['timestamps']) > 500:
+                self.signal_points['timestamps'] = self.signal_points['timestamps'][-500:]
+                self.signal_points['buys'] = self.signal_points['buys'][-500:]
+                self.signal_points['sells'] = self.signal_points['sells'][-500:]
+            
+            # Thêm tín hiệu mới
+            self.signal_points['timestamps'].append(timestamp)
+            self.signal_points['buys'].append(0)  # Không có tín hiệu mua
+            self.signal_points['sells'].append(price)
+
     def get_signal_data(self, timeframe="1m", candle_count=100):
         """Lấy dữ liệu tín hiệu cho biểu đồ"""
         try:
@@ -161,15 +191,23 @@ class MarketController:
             if not chart_data:
                 return None
                 
-            prices = chart_data['prices']
             timestamps = chart_data['timestamps']
+            prices = chart_data['prices']
             
-            # Tạo mảng cho tín hiệu mua/bán
+            # Tạo mảng cho tín hiệu mua/bán ban đầu với giá trị 0
             buys = [0] * len(prices)
             sells = [0] * len(prices)
             
-            # Kết quả trống do không có tín hiệu từ controller này
-            # Tín hiệu sẽ được BotController thêm vào sau
+            # Xử lý dữ liệu tín hiệu đã lưu trữ
+            with self.lock:
+                for i, ts in enumerate(timestamps):
+                    # Tìm tín hiệu tương ứng với thời gian
+                    for j, signal_ts in enumerate(self.signal_points['timestamps']):
+                        if signal_ts == ts:
+                            if self.signal_points['buys'][j] > 0:
+                                buys[i] = prices[i]  # Gán giá tại điểm đó
+                            if self.signal_points['sells'][j] > 0:
+                                sells[i] = prices[i]  # Gán giá tại điểm đó
             
             return {
                 'timestamps': timestamps,

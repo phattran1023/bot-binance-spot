@@ -163,6 +163,9 @@ class BotController:
             # Phân tích dữ liệu thị trường
             analysis = self.strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE)
             if analysis:
+                # Lấy timestamp hiện tại định dạng HH:MM
+                current_time = datetime.now().strftime('%H:%M')
+                
                 # Lưu tín hiệu
                 signal_info = {
                     'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
@@ -178,6 +181,12 @@ class BotController:
                 if analysis['signal'] in ['BUY', 'SELL']:
                     logger.important(f"📊 PHÁT HIỆN TÍN HIỆU {analysis['signal']} cho {symbol} tại giá {self.market_controller.get_current_price()}")
                     logger.important(f"📈 MA ngắn: {analysis['short_ma']:.2f}, MA dài: {analysis['long_ma']:.2f}")
+                    
+                    # Đăng ký tín hiệu để hiển thị trên biểu đồ
+                    if analysis['signal'] == 'BUY':
+                        self.market_controller.register_buy_signal(current_time, self.market_controller.get_current_price())
+                    elif analysis['signal'] == 'SELL':
+                        self.market_controller.register_sell_signal(current_time, self.market_controller.get_current_price())
                 
                 # Thực hiện giao dịch nếu có tín hiệu và đang ở chế độ LIVE
                 if analysis['signal'] in ['BUY', 'SELL'] and not Config.DEMO_MODE:
@@ -317,9 +326,9 @@ class BotController:
         """Lấy cài đặt quản lý rủi ro"""
         return self.settings_controller.get_risk_settings()
     
-    def save_risk_settings(self, risk_percent, stop_loss, take_profit, use_sl_tp):
+    def save_risk_settings(self, risk_percent, stop_loss, take_profit, use_sl_tp, trailing_stop=False):
         """Lưu cài đặt quản lý rủi ro"""
-        return self.settings_controller.save_risk_settings(risk_percent, stop_loss, take_profit, use_sl_tp)
+        return self.settings_controller.save_risk_settings(risk_percent, stop_loss, take_profit, use_sl_tp, trailing_stop)
     
     def get_mode(self):
         """Lấy chế độ bot (DEMO/LIVE)"""
