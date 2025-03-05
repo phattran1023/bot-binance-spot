@@ -1,105 +1,95 @@
 import logging
-from datetime import datetime
 import os
+from datetime import datetime
 import sys
 
-# Tạo custom log level cho thông tin quan trọng
-IMPORTANT_INFO = 25  # Giữa INFO (20) và WARNING (30)
-logging.addLevelName(IMPORTANT_INFO, "IMPORTANT")
-
-# Định nghĩa phương thức cho log level mới
-def important(self, message, *args, **kwargs):
-    if self.isEnabledFor(IMPORTANT_INFO):
-        self._log(IMPORTANT_INFO, message, args, **kwargs)
-
-# Thêm phương thức vào logging.Logger
-logging.Logger.important = important
-
-# Tạo class cho định dạng màu trong console
 class ColoredFormatter(logging.Formatter):
-    """Formatter thêm màu cho output trên console"""
-    
+    """Formatter that adds colors to log messages"""
     COLORS = {
-        'DEBUG': '\033[94m',  # Blue
-        'INFO': '\033[92m',   # Green
-        'IMPORTANT': '\033[96m',  # Cyan
+        'DEBUG': '\033[94m',    # Blue
+        'INFO': '\033[92m',     # Green
         'WARNING': '\033[93m',  # Yellow
-        'ERROR': '\033[91m',   # Red
-        'CRITICAL': '\033[41m\033[97m',  # White on Red background
-        'RESET': '\033[0m'    # Reset color
+        'ERROR': '\033[91m',    # Red
+        'CRITICAL': '\033[91m', # Red
+        'IMPORTANT': '\033[96m', # Cyan
+        'RESET': '\033[0m'      # Reset
     }
-    
+
     def format(self, record):
-        # Lưu trữ level name gốc
-        original_levelname = record.levelname
-        
-        # Thêm màu cho levelname trong console
+        # Add custom level name coloring
         if record.levelname in self.COLORS:
-            record.levelname = f"{self.COLORS[record.levelname]}{record.levelname}{self.COLORS['RESET']}"
+            record.levelname_color = f"{self.COLORS[record.levelname]}{record.levelname}{self.COLORS['RESET']}"
+        else:
+            record.levelname_color = record.levelname
         
-        result = super().format(record)
-        
-        # Khôi phục levelname gốc
-        record.levelname = original_levelname
-        
-        return result
+        # Format the message
+        return super().format(record)
 
-def setup_logger():
-    logger = logging.getLogger('trading_bot')
-    logger.setLevel(logging.INFO)
-    
-    # Xóa handlers cũ nếu có
-    if logger.hasHandlers():
-        logger.handlers.clear()
-    
-    # Tạo formatter cho file log (không có màu)
-    file_formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
-    
-    # Tạo formatter cho console (có màu)
-    console_formatter = ColoredFormatter('%(asctime)s - %(levelname)s - %(message)s')
-    
-    # Tạo thư mục logs nếu chưa tồn tại
-    logs_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'logs')
-    if not os.path.exists(logs_dir):
-        os.makedirs(logs_dir)
-    
-    # File Handler - lưu tất cả các log vào file
-    log_file = os.path.join(logs_dir, f'trading_{datetime.now().strftime("%Y%m%d")}.log')
-    fh = logging.FileHandler(log_file, encoding='utf-8')
-    fh.setLevel(logging.INFO)
-    fh.setFormatter(file_formatter)
-    
-    # Console Handler - hiển thị IMPORTANT và ERROR trở lên
-    ch = logging.StreamHandler(sys.stdout)
-    ch.setLevel(IMPORTANT_INFO)  # Chỉ hiển thị IMPORTANT, WARNING, ERROR và CRITICAL
-    ch.setFormatter(console_formatter)
-    
-    # Thêm handlers cho logger
-    logger.addHandler(fh)
-    logger.addHandler(ch)
-    
-    # Tạo bộ lọc cho các loại thông tin quan trọng dù ở mức INFO
-    class TradeSignalFilter(logging.Filter):
-        def filter(self, record):
-            if record.levelno == logging.INFO:
-                message = record.getMessage().lower()
-                # Các từ khóa đánh dấu thông tin quan trọng
-                important_keywords = [
-                    'signal', 'tín hiệu', 'buy', 'sell', 'mua', 'bán',
-                    'thực hiện', 'execute', 'order', 'lệnh',
-                    'crossover', 'position size', 'stop loss', 'take profit'
-                ]
-                return any(keyword in message for keyword in important_keywords)
-            return False
-    
-    # Handler riêng cho các tín hiệu giao dịch quan trọng
-    trade_signal_handler = logging.StreamHandler(sys.stdout)
-    trade_signal_handler.setLevel(logging.INFO)
-    trade_signal_handler.addFilter(TradeSignalFilter())
-    trade_signal_handler.setFormatter(console_formatter)
-    logger.addHandler(trade_signal_handler)
-    
-    return logger
+class Logger:
+    """Custom logger for the bot"""
+    def __init__(self):
+        # Create logger
+        self.logger = logging.getLogger("BotTrading")
+        self.logger.setLevel(logging.DEBUG)
+        
+        # Add custom level for important notifications
+        logging.addLevelName(25, "IMPORTANT")
+        
+        # Create handler for console output
+        console_handler = logging.StreamHandler(sys.stdout)
+        console_handler.setLevel(logging.INFO)
+        
+        # Create handler for file output
+        log_dir = "logs"
+        os.makedirs(log_dir, exist_ok=True)
+        
+        # Create filename with date
+        log_file = os.path.join(
+            log_dir, 
+            f"bot_{datetime.now().strftime('%Y-%m-%d')}.log"
+        )
+        
+        file_handler = logging.FileHandler(log_file)
+        file_handler.setLevel(logging.DEBUG)
+        
+        # Create formatters
+        console_format = "%(asctime)s - %(levelname_color)s - %(message)s"
+        file_format = "%(asctime)s - %(levelname)s - %(message)s"
+        
+        console_formatter = ColoredFormatter(console_format, datefmt='%Y-%m-%d %H:%M:%S')
+        file_formatter = logging.Formatter(file_format, datefmt='%Y-%m-%d %H:%M:%S')
+        
+        # Set formatters for handlers
+        console_handler.setFormatter(console_formatter)
+        file_handler.setFormatter(file_formatter)
+        
+        # Add handlers to logger
+        self.logger.addHandler(console_handler)
+        self.logger.addHandler(file_handler)
+        
+    def debug(self, message):
+        """Log debug message"""
+        self.logger.debug(message)
+        
+    def info(self, message):
+        """Log info message"""
+        self.logger.info(message)
+        
+    def warning(self, message):
+        """Log warning message"""
+        self.logger.warning(message)
+        
+    def error(self, message):
+        """Log error message"""
+        self.logger.error(message)
+        
+    def critical(self, message):
+        """Log critical message"""
+        self.logger.critical(message)
+        
+    def important(self, message):
+        """Log important notification (custom level)"""
+        self.logger.log(25, message)
 
-# Khởi tạo logger
-logger = setup_logger()
+# Singleton instance of logger
+logger = Logger()

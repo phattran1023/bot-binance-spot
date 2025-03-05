@@ -1,0 +1,87 @@
+{
+  "main": {
+    "title": "Bot Trading",
+    "description": "Bot Trading là ứng dụng tự động phân tích và giao dịch tiền điện tử sử dụng Binance API.",
+    "disclaimer": "Chú ý: Giao dịch tiền điện tử có rủi ro cao. Không nên giao dịch số tiền mà bạn không thể mất."
+  },
+  "tabs": {
+    "market": {
+      "title": "Tab Thị trường",
+      "description": "Tab này hiển thị thông tin thị trường hiện tại, dữ liệu phân tích và kết quả giao dịch.",
+      "market_info": "Hiển thị giá hiện tại, giá cao/thấp 24h, khối lượng và % thay đổi giá.",
+      "analysis": "Hiển thị tín hiệu giao dịch từ các chỉ báo kỹ thuật như MA và RSI.",
+      "pnl": "Hiển thị tổng giá trị mua, bán và lãi/lỗ.",
+      "trade_history": "Hiển thị lịch sử các giao dịch gần đây."
+    },
+    "chart": {
+      "title": "Tab Biểu đồ",
+      "description": "Tab này hiển thị biểu đồ giá và các chỉ báo kỹ thuật.",
+      "chart_types": "Có 3 loại biểu đồ: Đường, Nến và kết hợp cả hai.",
+      "timeframes": "Chọn khung thời gian từ 1 phút đến 1 ngày.",
+      "signals": "Điểm xanh là tín hiệu MUA, điểm đỏ là tín hiệu BÁN.",
+      "moving_averages": "Đường MA ngắn (đỏ) và MA dài (xanh lá) được sử dụng trong chiến lược."
+    },
+    "positions": {
+      "title": "Tab Vị thế",
+      "description": "Tab này cho phép theo dõi và quản lý các vị thế đang mở.",
+      "open_positions": "Hiển thị các vị thế đang mở với giá vào lệnh, stop-loss và take-profit.",
+      "position_history": "Hiển thị lịch sử các vị thế đã đóng và kết quả của chúng.",
+      "modify_position": "Nhấp vào nút 'Điều chỉnh SL/TP' để thay đổi các mức Stop Loss và Take Profit.",
+      "trailing_stop": "Trailing Stop tự động điều chỉnh mức stop loss khi giá di chuyển có lợi."
+    },
+    "signals": {
+      "title": "Tab Tín hiệu & Giao dịch",
+      "description": "Tab này hiển thị tín hiệu giao dịch và cho phép thực hiện giao dịch thủ công.",
+      "signal_list": "Danh sách tín hiệu giao dịch gần đây từ chiến lược.",
+      "manual_trading": "Thực hiện giao dịch mua hoặc bán thủ công.",
+      "quantity": "Nhập số lượng muốn giao dịch.",
+      "modes": "Trong chế độ DEMO, giao dịch chỉ được mô phỏng. Trong chế độ LIVE, lệnh thực sẽ được đặt."
+    },
+    "settings": {
+      "title": "Tab Cài đặt",
+      "description": "Tab này cho phép thiết lập các thông số cho bot.",
+      "api_settings": "Cấu hình API key và secret để kết nối với Binance.",
+      "trading_params": "Đặt cặp tiền và số lượng giao dịch mặc định.",
+      "strategy_settings": "Điều chỉnh các tham số cho chiến lược giao dịch.",
+      "risk_settings": "Thiết lập mức rủi ro, stop-loss, take-profit và trailing stop."
+    }
+  },
+  "strategies": {
+    "moving_average": {
+      "title": "Chiến lược Moving Average Crossover",
+      "description": "Chiến lược này dựa trên sự giao cắt của hai đường trung bình động (MA).",
+      "buy_signal": "Tín hiệu MUA xuất hiện khi MA ngắn cắt lên trên MA dài.",
+      "sell_signal": "Tín hiệu BÁN xuất hiện khi MA ngắn cắt xuống dưới MA dài.",
+      "parameters": "Các tham số: SHORT_MA_PERIOD (mặc định: 9), LONG_MA_PERIOD (mặc định: 20)."
+    },
+    "rsi": {
+      "title": "Chiến lược RSI (Relative Strength Index)",
+      "description": "Chiến lược này dựa trên chỉ báo RSI để xác định vùng quá mua/quá bán.",
+      "buy_signal": "Tín hiệu MUA xuất hiện khi RSI tăng từ vùng quá bán (dưới 30).",
+      "sell_signal": "Tín hiệu BÁN xuất hiện khi RSI giảm từ vùng quá mua (trên 70).",
+      "parameters": "Các tham số: RSI_PERIOD (mặc định: 14), ngưỡng quá bán (30), ngưỡng quá mua (70)."
+    }
+  },
+  "risk_management": {
+    "title": "Quản lý rủi ro",
+    "description": "Quản lý rủi ro là yếu tố quan trọng trong giao dịch.",
+    "position_sizing": "Kích thước vị thế được tính dựa trên tỷ lệ phần trăm rủi ro của số dư tài khoản.",
+    "stop_loss": "Stop Loss tự động đóng vị thế khi giá giảm đến một mức nhất định để hạn chế lỗ.",
+    "take_profit": "Take Profit tự động đóng vị thế khi giá tăng đến một mức nhất định để chốt lời.",
+    "trailing_stop": "Trailing Stop tự động điều chỉnh mức stop loss theo giá thị trường, giúp bảo vệ lợi nhuận."
+  },
+  "trading_modes": {
+    "demo": {
+      "title": "Chế độ DEMO",
+      "description": "Trong chế độ này, bot chỉ mô phỏng giao dịch mà không thực sự đặt lệnh.",
+      "purpose": "Mục đích là để kiểm tra chiến lược và làm quen với giao diện trước khi giao dịch thật.",
+      "limitations": "Trong DEMO, lệnh stop-loss và take-profit chỉ được mô phỏng, không thực sự đặt trên sàn."
+    },
+    "live": {
+      "title": "Chế độ LIVE",
+      "description": "Trong chế độ này, bot sẽ thực hiện giao dịch thật trên tài khoản Binance của bạn.",
+      "warning": "Đảm bảo bạn đã kiểm tra chiến lược trong DEMO trước khi chuyển sang chế độ LIVE.",
+      "requirements": "Yêu cầu API key Binance với quyền giao dịch."
+    }
+  }
+}
