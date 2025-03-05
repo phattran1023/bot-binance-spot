@@ -20,7 +20,7 @@ class CandlestickItem(pg.GraphicsObject):
         
         w = 0.4  # Chiều rộng của nến
         for (t, open, high, low, close) in self.data:
-            if close > open:
+            if close >= open:
                 # Nến tăng - màu xanh
                 color = pg.mkColor('g')
             else:
@@ -30,8 +30,16 @@ class CandlestickItem(pg.GraphicsObject):
             painter.setPen(pg.mkPen(color))
             painter.setBrush(pg.mkBrush(color))
             
-            # Vẽ thân nến
-            painter.drawRect(pg.QtCore.QRectF(t-w, open, w*2, close-open))
+            # Vẽ thân nến - sử dụng giá trị chính xác
+            rect_top = min(open, close)
+            rect_bottom = max(open, close)
+            rect_height = rect_bottom - rect_top
+            
+            # Đảm bảo nến luôn có chiều cao tối thiểu để thấy được
+            if abs(rect_height) < 0.00001:  # Nếu thân nến quá nhỏ
+                rect_height = 0.00001
+                
+            painter.drawRect(pg.QtCore.QRectF(t-w, rect_top, w*2, rect_height))
             
             # Vẽ bóng nến
             painter.setPen(pg.mkPen(color))
@@ -60,6 +68,22 @@ class ChartWidget(QGroupBox):
         self.plot_widget.setLabel('left', 'Giá')
         self.plot_widget.setLabel('bottom', 'Thời gian')
         
+        # Cài đặt số chữ số thập phân cho trục y
+        axis = self.plot_widget.getAxis('left')
+        axis.setStyle(tickTextWidth=65)
+        axis.setPen('k')  # Màu đen cho trục
+        
+        # Thiết lập định dạng số với 5 chữ số thập phân tối đa
+        # Sửa phương thức setTickStrFormat thành tickStrings
+        # Tạo lớp con của AxisItem để ghi đè phương thức tickStrings
+        class PriceAxisItem(pg.AxisItem):
+            def tickStrings(self, values, scale, spacing):
+                return [f"{value:.5f}" for value in values]
+        
+        # Thay thế trục y với trục tùy chỉnh
+        left_axis = PriceAxisItem(orientation='left')
+        self.plot_widget.setAxisItems({'left': left_axis})
+        
         # Các đường cho biểu đồ
         self.price_line = self.plot_widget.plot(pen=mkPen(color='#1c71d8', width=2), name="Giá")
         self.short_ma_line = self.plot_widget.plot(pen=mkPen(color='#c01c28', width=1), name="MA ngắn")
@@ -79,7 +103,7 @@ class ChartWidget(QGroupBox):
         self.chart_mode = "line"  # line, candle, both
         
         layout.addWidget(self.plot_widget)
-        
+
     def update_chart(self, chart_data):
         if not chart_data or not chart_data.get('timestamps'):
             return
@@ -92,8 +116,34 @@ class ChartWidget(QGroupBox):
         # Lấy dữ liệu OHLC nếu có
         self.ohlc_data = chart_data.get('ohlc_data', [])
         
+        # Tính toán phạm vi giá để cài đặt trục Y
+        self.calculate_price_range()
+        
         # Vẽ lại biểu đồ dựa vào mode
         self.redraw_chart()
+    
+    def calculate_price_range(self):
+        """Tính toán phạm vi giá để thiết lập trục Y phù hợp"""
+        if not self.prices:
+            return
+            
+        # Tính min, max từ giá đóng cửa
+        min_price = min(self.prices)
+        max_price = max(self.prices)
+        
+        # Nếu có dữ liệu OHLC, mở rộng phạm vi để bao gồm high & low
+        if self.ohlc_data:
+            for ohlc in self.ohlc_data:
+                _, high, low, _ = ohlc
+                min_price = min(min_price, low)
+                max_price = max(max_price, high)
+        
+        # Tính toán margin 
+        price_range = max_price - min_price
+        margin = price_range * 0.05  # 5% margin
+        
+        # Thiết lập phạm vi trục Y
+        self.plot_widget.setYRange(min_price - margin, max_price + margin)
         
     def redraw_chart(self):
         """Vẽ lại biểu đồ dựa vào chế độ hiển thị"""
@@ -123,11 +173,12 @@ class ChartWidget(QGroupBox):
                                              y=self.long_mas)
             
             if self.chart_mode in ["candle", "both"] and self.ohlc_data:
-                # Vẽ biểu đồ nến
+                # Vẽ biểu đồ nến với dữ liệu đầy đủ (không làm tròn)
                 data = []
                 for i, (timestamp, ohlc) in enumerate(zip(x_values, self.ohlc_data)):
                     open_price, high, low, close = ohlc
-                    data.append((i, open_price, high, low, close))
+                    # Chuyển thành số thực không làm tròn
+                    data.append((i, float(open_price), float(high), float(low), float(close)))
                 
                 self.candle_item = CandlestickItem(data)
                 self.plot_widget.addItem(self.candle_item)

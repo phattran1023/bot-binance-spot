@@ -91,7 +91,7 @@ class MarketController:
             
             for kline in klines:
                 try:
-                    # Lấy thời gian và giá từ klines
+                    # Lấy thời gian và giá từ klines - giữ nguyên độ chính xác
                     timestamp = int(kline[0])  # Thời gian mở nến
                     open_price = float(kline[1])  # Giá mở
                     high_price = float(kline[2])  # Giá cao
@@ -103,24 +103,27 @@ class MarketController:
                     time_str = datetime.fromtimestamp(timestamp / 1000).strftime('%H:%M')
                     
                     timestamps.append(time_str)
-                    prices.append(close_price)
+                    prices.append(close_price)  # Giữ nguyên độ chính xác
                     
                     if include_ohlc:
+                        # Lưu trữ giá trị đầy đủ không làm tròn
                         ohlc_data.append((open_price, high_price, low_price, close_price))
                 except (IndexError, ValueError):
                     continue
             
-            # Tính MA
+            # Tính MA - sử dụng giá trị không làm tròn
             short_mas = []
             long_mas = []
             
             if len(prices) >= Config.SHORT_MA_PERIOD:
                 for i in range(Config.SHORT_MA_PERIOD - 1, len(prices)):
-                    short_mas.append(sum(prices[i - Config.SHORT_MA_PERIOD + 1:i + 1]) / Config.SHORT_MA_PERIOD)
+                    short_ma = sum(prices[i - Config.SHORT_MA_PERIOD + 1:i + 1]) / Config.SHORT_MA_PERIOD
+                    short_mas.append(short_ma)  # Không làm tròn
             
             if len(prices) >= Config.LONG_MA_PERIOD:
                 for i in range(Config.LONG_MA_PERIOD - 1, len(prices)):
-                    long_mas.append(sum(prices[i - Config.LONG_MA_PERIOD + 1:i + 1]) / Config.LONG_MA_PERIOD)
+                    long_ma = sum(prices[i - Config.LONG_MA_PERIOD + 1:i + 1]) / Config.LONG_MA_PERIOD
+                    long_mas.append(long_ma)  # Không làm tròn
             
             result = {
                 'timestamps': timestamps,
