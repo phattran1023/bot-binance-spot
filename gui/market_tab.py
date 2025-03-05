@@ -5,6 +5,8 @@ from PyQt5.QtGui import QFont
 
 from gui.utils import create_label, StyleSheet
 import time
+from gui.dialogs.help_dialog import HelpDialog
+from gui.utils import add_help_button, HelpableWidget
 
 class MarketInfoWidget(QGroupBox):
     def __init__(self, title, parent=None):
@@ -197,6 +199,18 @@ class MarketTab(QWidget):
         
     def initUI(self):
         layout = QVBoxLayout(self)
+        
+        # Header with help button
+        header_layout = QHBoxLayout()
+        title_label = QLabel("Thị trường & Phân tích")
+        title_label.setStyleSheet("font-size: 14px; font-weight: bold;")
+        header_layout.addWidget(title_label)
+        
+        # Thêm nút trợ giúp
+        add_help_button(self, header_layout, "tabs.market")
+        
+        header_layout.addStretch()
+        layout.addLayout(header_layout)
         
         # Phần thông tin thị trường
         self.market_info = MarketInfoWidget("Thông tin thị trường")

@@ -1,109 +1,132 @@
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget, 
-                             QTableWidgetItem, QHeaderView, QPushButton, QGroupBox, QComboBox)
+from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
+                           QTableWidget, QTableWidgetItem, QPushButton, 
+                           QGroupBox, QHeaderView, QDoubleSpinBox)
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor, QBrush
-from gui.utils import create_label, StyleSheet
+from gui.utils import create_label, StyleSheet, add_help_button  # Đảm bảo add_help_button có trong import
+import time
 
 class SignalHistoryWidget(QGroupBox):
     def __init__(self, title, parent=None):
         super().__init__(title, parent)
         self.initUI()
-    
+        
     def initUI(self):
         layout = QVBoxLayout(self)
         
-        # Tạo bảng lịch sử tín hiệu
-        self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["Thời gian", "Cặp tiền", "Tín hiệu", "Giá", "MA ngắn", "MA dài"])
+        # Bảng lịch sử tín hiệu
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["Thời gian", "Symbol", "Tín hiệu", "Giá", "MA ngắn/dài"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setAlternatingRowColors(True)
         
         layout.addWidget(self.table)
-    
+        
     def update_signals(self, signals):
+        self.table.setRowCount(0)
+        
         if not signals:
             return
             
-        self.table.setRowCount(0)
         for row, signal in enumerate(signals):
             self.table.insertRow(row)
             
-            self.table.setItem(row, 0, QTableWidgetItem(signal.get('timestamp', '')))
-            self.table.setItem(row, 1, QTableWidgetItem(signal.get('symbol', '')))
+            # Thêm các thông tin vào bảng
+            self.table.setItem(row, 0, QTableWidgetItem(signal.get('timestamp', '--')))
+            self.table.setItem(row, 1, QTableWidgetItem(signal.get('symbol', '--')))
             
-            signal_item = QTableWidgetItem(signal.get('signal', ''))
+            # Tín hiệu với màu sắc
+            signal_item = QTableWidgetItem(signal.get('signal', '--'))
             if signal.get('signal') == 'BUY':
-                signal_item.setForeground(QBrush(QColor('green')))
+                signal_item.setForeground(QBrush(QColor("green")))
             elif signal.get('signal') == 'SELL':
-                signal_item.setForeground(QBrush(QColor('red')))
+                signal_item.setForeground(QBrush(QColor("red")))
             self.table.setItem(row, 2, signal_item)
             
-            self.table.setItem(row, 3, QTableWidgetItem(str(signal.get('price', ''))))
-            self.table.setItem(row, 4, QTableWidgetItem(f"{signal.get('short_ma', 0):.2f}"))
-            self.table.setItem(row, 5, QTableWidgetItem(f"{signal.get('long_ma', 0):.2f}"))
+            self.table.setItem(row, 3, QTableWidgetItem(str(signal.get('price', '--'))))
             
+            # MA ngắn/dài
+            short_ma = signal.get('short_ma', 0)
+            long_ma = signal.get('long_ma', 0)
+            ma_text = f"{short_ma:.2f}/{long_ma:.2f}"
+            self.table.setItem(row, 4, QTableWidgetItem(ma_text))
 
-class TradeExecutionWidget(QGroupBox):
+
+class ManualTradingWidget(QGroupBox):
     def __init__(self, title, bot_controller, parent=None):
         super().__init__(title, parent)
         self.bot_controller = bot_controller
         self.initUI()
-    
+        
     def initUI(self):
         layout = QVBoxLayout(self)
         
-        # Chọn hành động
-        action_layout = QHBoxLayout()
-        action_layout.addWidget(QLabel("Hành động:"))
-        self.action_combo = QComboBox()
-        self.action_combo.addItems(["MUA", "BÁN"])
-        action_layout.addWidget(self.action_combo)
+        # Hiển thị giá hiện tại
+        self.price_label = create_label("Giá hiện tại: --")
+        layout.addWidget(self.price_label)
         
-        # Chọn số lượng
-        action_layout.addWidget(QLabel("Số lượng:"))
-        self.quantity_combo = QComboBox()
-        self.quantity_combo.setEditable(True)
-        self.quantity_combo.addItems(["0.001", "0.01", "0.1", "1.0"])
-        action_layout.addWidget(self.quantity_combo)
+        # Hiển thị chế độ giao dịch
+        self.mode_label = create_label("Chế độ: DEMO", bold=True)
+        layout.addWidget(self.mode_label)
         
-        # Nút thực hiện
-        self.execute_btn = QPushButton("Thực hiện giao dịch")
-        self.execute_btn.clicked.connect(self.execute_trade)
-        action_layout.addWidget(self.execute_btn)
+        # Nhập số lượng
+        quantity_layout = QHBoxLayout()
+        quantity_layout.addWidget(QLabel("Số lượng:"))
+        self.quantity_input = QDoubleSpinBox()
+        self.quantity_input.setRange(1, 100000)
+        self.quantity_input.setValue(100)
+        quantity_layout.addWidget(self.quantity_input)
+        layout.addLayout(quantity_layout)
         
-        layout.addLayout(action_layout)
+        # Nút mua/bán
+        button_layout = QHBoxLayout()
         
-        # Thông tin thực thi
-        info_layout = QHBoxLayout()
+        self.buy_btn = QPushButton("MUA")
+        self.buy_btn.setStyleSheet("background-color: green; color: white;")
+        self.buy_btn.clicked.connect(self.execute_buy)
+        button_layout.addWidget(self.buy_btn)
         
-        self.status_label = QLabel("Trạng thái: Sẵn sàng")
-        self.last_trade_label = QLabel("Giao dịch cuối: Chưa có")
+        self.sell_btn = QPushButton("BÁN")
+        self.sell_btn.setStyleSheet("background-color: red; color: white;")
+        self.sell_btn.clicked.connect(self.execute_sell)
+        button_layout.addWidget(self.sell_btn)
         
-        info_layout.addWidget(self.status_label)
-        info_layout.addWidget(self.last_trade_label)
+        layout.addLayout(button_layout)
         
-        layout.addLayout(info_layout)
-    
-    def execute_trade(self):
-        action = self.action_combo.currentText()
-        try:
-            quantity = float(self.quantity_combo.currentText())
-        except ValueError:
-            self.status_label.setText("Trạng thái: Lỗi định dạng số lượng")
-            return
+    def update_info(self, market_data):
+        if market_data and 'price' in market_data:
+            self.price_label.setText(f"Giá hiện tại: {market_data['price']}")
         
-        # Gọi controller để thực hiện giao dịch
-        if action == "MUA":
-            result = self.bot_controller.execute_buy(quantity)
+        is_demo = self.bot_controller.get_mode()
+        if is_demo:
+            self.mode_label.setText("Chế độ: DEMO")
+            self.mode_label.setStyleSheet("color: blue; font-weight: bold;")
         else:
-            result = self.bot_controller.execute_sell(quantity)
+            self.mode_label.setText("Chế độ: LIVE (Giao dịch thật)")
+            self.mode_label.setStyleSheet("color: red; font-weight: bold;")
         
+    def execute_buy(self):
+        quantity = self.quantity_input.value()
+        result = self.bot_controller.execute_buy(quantity)
         if result:
-            self.status_label.setText("Trạng thái: Giao dịch thành công")
-            self.last_trade_label.setText(f"Giao dịch cuối: {action} {quantity} @ {result.get('price', '')}")
+            from PyQt5.QtWidgets import QMessageBox
+            QMessageBox.information(self, "Giao dịch thành công", 
+                                   f"Đã thực hiện MUA {quantity} tại giá {result['price']}")
         else:
-            self.status_label.setText("Trạng thái: Giao dịch thất bại")
-            
+            from PyQt5.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Lỗi giao dịch", "Không thể thực hiện lệnh mua")
+    
+    def execute_sell(self):
+        quantity = self.quantity_input.value()
+        result = self.bot_controller.execute_sell(quantity)
+        if result:
+            from PyQt5.QtWidgets import QMessageBox
+            QMessageBox.information(self, "Giao dịch thành công", 
+                                   f"Đã thực hiện BÁN {quantity} tại giá {result['price']}")
+        else:
+            from PyQt5.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Lỗi giao dịch", "Không thể thực hiện lệnh bán")
+
 
 class OpenOrdersWidget(QGroupBox):
     def __init__(self, title, parent=None):
@@ -172,30 +195,38 @@ class SignalsTab(QWidget):
         self.bot_controller = bot_controller
         self.initUI()
         
-        # Timer để cập nhật dữ liệu
+        # Thiết lập bộ đếm thời gian để cập nhật dữ liệu
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_data)
-        self.timer.start(2000)  # Cập nhật mỗi 2 giây
-    
+        self.timer.start(1000)  # Cập nhật mỗi giây
+        
     def initUI(self):
         layout = QVBoxLayout(self)
         
-        # Widget lịch sử tín hiệu
+        # Header with help button
+        header_layout = QHBoxLayout()
+        title_label = QLabel("Tín hiệu và Giao dịch thủ công")
+        title_label.setStyleSheet("font-size: 14px; font-weight: bold;")
+        header_layout.addWidget(title_label)
+        
+        # Thêm nút trợ giúp
+        add_help_button(self, header_layout, "tabs.signals")
+        
+        header_layout.addStretch()
+        layout.addLayout(header_layout)
+        
+        # Phần hiển thị tín hiệu
         self.signal_history = SignalHistoryWidget("Lịch sử tín hiệu gần đây")
-        layout.addWidget(self.signal_history, 1)
+        layout.addWidget(self.signal_history, stretch=2)
         
-        # Widget giao dịch thủ công
-        self.trade_execution = TradeExecutionWidget("Giao dịch thủ công", self.bot_controller)
-        layout.addWidget(self.trade_execution)
+        # Phần giao dịch thủ công
+        self.manual_trading = ManualTradingWidget("Giao dịch thủ công", self.bot_controller)
+        layout.addWidget(self.manual_trading, stretch=1)
         
-        # Widget lệnh đang mở
-        self.open_orders = OpenOrdersWidget("Lệnh đang mở")
-        layout.addWidget(self.open_orders, 1)
-    
     def update_data(self):
-        # Cập nhật dữ liệu từ bot controller
+        # Lấy dữ liệu từ bot controller và cập nhật UI
         signals = self.bot_controller.get_signal_history()
         self.signal_history.update_signals(signals)
         
-        open_orders = self.bot_controller.get_open_orders()
-        self.open_orders.update_orders(open_orders)
+        market_data = self.bot_controller.get_market_data()
+        self.manual_trading.update_info(market_data)

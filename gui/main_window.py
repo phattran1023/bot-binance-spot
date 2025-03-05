@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QMainWindow, QTabWidget, QApplication, QWidget, 
                              QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
-                             QComboBox, QStatusBar, QMessageBox)
+                             QComboBox, QStatusBar, QMessageBox, QAction)
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QThread
 from PyQt5.QtGui import QIcon, QFont
 
@@ -10,6 +10,7 @@ from gui.signals_tab import SignalsTab
 from gui.settings_tab import SettingsTab
 from gui.utils import create_label, StyleSheet
 from gui.positions_tab import PositionsTab
+from gui.dialogs.help_dialog import MainHelpDialog
 
 from datetime import datetime
 
@@ -86,6 +87,31 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.positions_tab, "Vị thế")
         main_layout.addWidget(self.tabs)
         
+        # Tạo menu bar
+        menubar = self.menuBar()
+        
+        # Menu File
+        fileMenu = menubar.addMenu('Tệp')
+        
+        settingsAction = QAction('Cài đặt', self)
+        settingsAction.triggered.connect(lambda: self.tabs.setCurrentWidget(self.settings_tab))
+        fileMenu.addAction(settingsAction)
+        
+        exitAction = QAction('Thoát', self)
+        exitAction.triggered.connect(self.close)
+        fileMenu.addAction(exitAction)
+        
+        # Menu Help
+        helpMenu = menubar.addMenu('Trợ giúp')
+        
+        helpAction = QAction('Hướng dẫn sử dụng', self)
+        helpAction.triggered.connect(self.show_help)
+        helpMenu.addAction(helpAction)
+        
+        aboutAction = QAction('Giới thiệu', self)
+        aboutAction.triggered.connect(self.show_about)
+        helpMenu.addAction(aboutAction)
+
         # Thiết lập bộ định thời để cập nhật thời gian
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_time)
@@ -170,3 +196,15 @@ class MainWindow(QMainWindow):
             msg.setWindowTitle("Cảnh báo")
             msg.setStandardButtons(QMessageBox.Ok)
             msg.exec_()
+
+    def show_help(self):
+        """Hiển thị hộp thoại trợ giúp chính"""
+        help_dialog = MainHelpDialog(self)
+        help_dialog.exec_()
+        
+    def show_about(self):
+        """Hiển thị thông tin về phần mềm"""
+        QMessageBox.about(self, "Giới thiệu Bot Trading", 
+                        "Bot Trading v1.0\n\n"
+                        "Phần mềm giao dịch tự động tiền điện tử\n"
+                        "© 2023 BotTrading Team")

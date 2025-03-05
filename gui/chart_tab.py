@@ -5,6 +5,7 @@ from pyqtgraph import PlotWidget, mkPen, mkBrush, InfiniteLine
 import pyqtgraph as pg
 import numpy as np
 from datetime import datetime, timedelta
+from gui.utils import add_help_button  # Thêm import này
 
 # Tạo lớp CandlestickItem để vẽ biểu đồ nến
 class CandlestickItem(pg.GraphicsObject):
@@ -249,6 +250,18 @@ class ChartTab(QWidget):
     
     def initUI(self):
         layout = QVBoxLayout(self)
+        
+        # Header with help button
+        header_layout = QHBoxLayout()
+        title_label = QLabel("Biểu đồ & Phân tích kỹ thuật")
+        title_label.setStyleSheet("font-size: 14px; font-weight: bold;")
+        header_layout.addWidget(title_label)
+        
+        # Thêm nút trợ giúp
+        add_help_button(self, header_layout, "tabs.chart")
+        
+        header_layout.addStretch()
+        layout.addLayout(header_layout)
         
         # Tạo controls cho biểu đồ
         controls_layout = QHBoxLayout()

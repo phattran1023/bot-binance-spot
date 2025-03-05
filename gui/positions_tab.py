@@ -4,7 +4,7 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWi
                             QTabWidget, QCheckBox, QMessageBox)
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor, QBrush
-from gui.utils import create_label, StyleSheet
+from gui.utils import create_label, StyleSheet, add_help_button
 
 class ModifyPositionDialog(QDialog):
     def __init__(self, position, parent=None):
@@ -267,6 +267,18 @@ class PositionsTab(QWidget):
         
     def initUI(self):
         layout = QVBoxLayout(self)
+        
+        # Header with help button
+        header_layout = QHBoxLayout()
+        title_label = QLabel("Quản lý vị thế")
+        title_label.setStyleSheet("font-size: 14px; font-weight: bold;")
+        header_layout.addWidget(title_label)
+        
+        # Thêm nút trợ giúp
+        add_help_button(self, header_layout, "tabs.positions")
+        
+        header_layout.addStretch()
+        layout.addLayout(header_layout)
         
         # Widget tóm tắt
         self.summary = PositionSummaryWidget("Tóm tắt vị thế", self.bot_controller)
