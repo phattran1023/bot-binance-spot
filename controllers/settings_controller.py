@@ -1,5 +1,6 @@
 import json
 import os
+import time  # Thêm import time nếu chưa có
 from config.settings import Config
 from utils.logger import logger
 from binance.client import Client
@@ -19,7 +20,14 @@ class SettingsController:
         """Lưu cấu hình API"""
         try:
             # Kiểm tra API key trước khi lưu
+            from binance.client import Client
             test_client = Client(api_key, api_secret)
+            
+            # Đồng bộ thời gian với Binance
+            server_time = test_client.get_server_time()
+            test_client.timestamp_offset = server_time['serverTime'] - int(time.time() * 1000)
+            
+            # Kiểm tra kết nối
             test_client.get_account()
             
             # Nếu không có lỗi, cập nhật file .env
@@ -31,6 +39,7 @@ class SettingsController:
             Config.API_KEY = api_key
             Config.API_SECRET = api_secret
             
+            logger.important("Đã cập nhật và lưu thông tin API key mới")
             return True
         except Exception as e:
             logger.error(f"Error saving API config: {e}")
@@ -142,4 +151,25 @@ class SettingsController:
             return True
         except Exception as e:
             logger.error(f"Error saving config to file: {e}")
+            return False
+
+    def test_connection(self):
+        """Kiểm tra kết nối tới Binance API"""
+        try:
+            # Tạo một client tạm thời để kiểm tra API key
+            from binance.client import Client
+            
+            # Tạo client với tùy chọn timestamp_offset để đồng bộ thời gian
+            test_client = Client(Config.API_KEY, Config.API_SECRET)
+            
+            # Đồng bộ thời gian với Binance trước
+            server_time = test_client.get_server_time()
+            test_client.timestamp_offset = server_time['serverTime'] - int(time.time() * 1000)
+            
+            # Thử lấy thông tin tài khoản để kiểm tra kết nối
+            test_client.get_account()
+            logger.info("Kết nối API thành công")
+            return True
+        except Exception as e:
+            logger.error(f"Lỗi kết nối API: {e}")
             return False

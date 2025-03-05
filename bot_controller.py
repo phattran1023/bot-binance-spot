@@ -38,7 +38,17 @@ class BotController:
                 self.client = Client("", "")
                 Config.DEMO_MODE = True  # Tự động chuyển sang chế độ demo
             else:
+                # Khởi tạo client
                 self.client = Client(Config.API_KEY, Config.API_SECRET)
+                
+                # Đồng bộ thời gian với máy chủ Binance
+                try:
+                    server_time = self.client.get_server_time()
+                    self.client.timestamp_offset = server_time['serverTime'] - int(time.time() * 1000)
+                    logger.info(f"Đồng bộ thời gian với Binance: offset = {self.client.timestamp_offset}ms")
+                except Exception as e:
+                    logger.warning(f"Không thể đồng bộ thời gian với Binance: {e}")
+                    
                 logger.info("Kết nối thành công với Binance API")
             
             # Khởi tạo các controller con
@@ -172,31 +182,25 @@ class BotController:
                 # Thực hiện giao dịch nếu có tín hiệu và đang ở chế độ LIVE
                 if analysis['signal'] in ['BUY', 'SELL'] and not Config.DEMO_MODE:
                     try:
-                        position_size = self.trade_controller.risk_manager.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
+                        # Sửa: Sử dụng position_controller để tính position_size thay vì trade_controller
+                        position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
                         
                         if position_size and analysis['signal'] == 'BUY':
                             order = self.trade_controller.trade_executor.place_market_buy(symbol, position_size)
                             if order:
                                 entry_price = float(order['fills'][0]['price'])
                                 
-                                # Tính stop loss và take profit
-                                stop_loss_price = self.trade_controller.risk_manager.set_stop_loss(symbol, entry_price, Config.STOP_LOSS_PERCENT)
-                                take_profit_price = self.trade_controller.risk_manager.set_take_profit(symbol, entry_price, Config.TAKE_PROFIT_PERCENT)
-                                
                                 # Tạo vị thế mới với trailing stop
                                 position = self.position_controller.create_position(
                                     symbol,
                                     entry_price,
-                                    position_size,
-                                    stop_loss=stop_loss_price,
-                                    take_profit=take_profit_price,
-                                    trailing_stop=Config.USE_TRAILING_STOP
+                                    position_size
                                 )
                                 
                                 # Ghi lại giao dịch
                                 self.trade_controller.trade_tracker.add_trade(symbol, 'BUY', position_size, self.market_controller.get_current_price(), order['orderId'])
                                 
-                                logger.important(f"Giá vào lệnh: {entry_price}, Stop Loss: {stop_loss_price}, Take Profit: {take_profit_price}")
+                                logger.important(f"Giá vào lệnh: {entry_price}, Stop Loss: {position.stop_loss}, Take Profit: {position.take_profit}")
                         
                         elif position_size and analysis['signal'] == 'SELL':
                             # Đóng tất cả vị thế mở
@@ -213,27 +217,21 @@ class BotController:
                 # Trong chế độ DEMO, chỉ ghi lại giao dịch
                 elif analysis['signal'] in ['BUY', 'SELL'] and Config.DEMO_MODE:
                     try:
-                        position_size = self.trade_controller.risk_manager.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
+                        # Sửa: Sử dụng position_controller để tính position_size thay vì trade_controller
+                        position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
                         
                         if position_size and analysis['signal'] == 'BUY':
                             entry_price = self.market_controller.get_current_price()
-                            
-                            # Tính stop loss và take profit
-                            stop_loss_price = self.trade_controller.risk_manager.set_stop_loss(symbol, entry_price, Config.STOP_LOSS_PERCENT)
-                            take_profit_price = self.trade_controller.risk_manager.set_take_profit(symbol, entry_price, Config.TAKE_PROFIT_PERCENT)
                             
                             # Tạo vị thế mới với trailing stop
                             position = self.position_controller.create_position(
                                 symbol,
                                 entry_price,
-                                position_size,
-                                stop_loss=stop_loss_price,
-                                take_profit=take_profit_price,
-                                trailing_stop=Config.USE_TRAILING_STOP
+                                position_size
                             )
                             
                             # Ghi lại giao dịch
-                            self.trade_controller.trade_tracker.add_trade(symbol, 'BUY', position_size, self.market_controller.get_current_price())
+                            self.trade_controller.trade_tracker.add_trade(symbol, 'BUY', position_size, entry_price)
                             logger.important(f"🔄 [DEMO] BUY {position_size} {symbol} tại giá {entry_price}")
                             
                         elif position_size and analysis['signal'] == 'SELL':
