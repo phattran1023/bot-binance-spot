@@ -16,6 +16,7 @@ class SettingsController:
             'api_secret': Config.API_SECRET
         }
     
+    # Cập nhật phương thức save_api_config để sử dụng mã hóa
     def save_api_config(self, api_key, api_secret):
         """Lưu cấu hình API"""
         try:
@@ -30,10 +31,34 @@ class SettingsController:
             # Kiểm tra kết nối
             test_client.get_account()
             
-            # Nếu không có lỗi, cập nhật file .env
-            with open('.env', 'w') as f:
-                f.write(f"BINANCE_API_KEY={api_key}\n")
-                f.write(f"BINANCE_API_SECRET={api_secret}\n")
+            # Nếu không có lỗi, cập nhật file .env - Sử dụng mã hóa
+            try:
+                from utils.crypto_utils import CryptoUtils
+                encryption_key = os.getenv('ENCRYPTION_KEY')
+                
+                if not encryption_key:
+                    # Tạo key mã hóa mới nếu chưa có
+                    encryption_key = CryptoUtils.generate_key().decode()
+                    with open('.env', 'a') as f:
+                        f.write(f"\nENCRYPTION_KEY={encryption_key}\n")
+                    os.environ['ENCRYPTION_KEY'] = encryption_key
+                
+                # Mã hóa API key và secret
+                encrypted_api_key = CryptoUtils.encrypt_data(api_key, encryption_key)
+                encrypted_api_secret = CryptoUtils.encrypt_data(api_secret, encryption_key)
+                
+                # Lưu vào file cấu hình
+                with open('config.json', 'w') as f:
+                    json.dump({
+                        'api_key_encrypted': encrypted_api_key,
+                        'api_secret_encrypted': encrypted_api_secret
+                    }, f, indent=4)
+                    
+            except ImportError:
+                # Nếu không có module mã hóa, lưu theo cách cũ
+                with open('.env', 'w') as f:
+                    f.write(f"BINANCE_API_KEY={api_key}\n")
+                    f.write(f"BINANCE_API_SECRET={api_secret}\n")
             
             # Cập nhật cấu hình
             Config.API_KEY = api_key
@@ -74,12 +99,21 @@ class SettingsController:
             'rsi_period': Config.RSI_PERIOD
         }
     
-    def save_strategy_settings(self, short_ma, long_ma, rsi_period):
+    def save_strategy_settings(self, strategy, short_ma, long_ma, rsi_period, rsi_overbought=70, rsi_oversold=30):
         """Lưu cài đặt chiến lược"""
         try:
+            # Đặt tên chiến lược
+            if strategy == "Moving Average Crossover":
+                Config.STRATEGY_NAME = "moving_average"
+            elif strategy == "RSI":
+                Config.STRATEGY_NAME = "rsi"
+            
+            # Lưu tham số cho tất cả chiến lược
             Config.SHORT_MA_PERIOD = short_ma
             Config.LONG_MA_PERIOD = long_ma
             Config.RSI_PERIOD = rsi_period
+            Config.RSI_OVERBOUGHT = rsi_overbought
+            Config.RSI_OVERSOLD = rsi_oversold
             
             # Lưu vào file cấu hình
             self._save_config_to_file()

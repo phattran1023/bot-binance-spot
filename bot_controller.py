@@ -14,6 +14,9 @@ from controllers.trade_controller import TradeController
 from controllers.position_controller import PositionController  
 from controllers.settings_controller import SettingsController
 
+# Import StrategyFactory
+from strategies.strategy_factory import StrategyFactory
+
 class BotController:
     def __init__(self):
         # Trạng thái của bot
@@ -57,12 +60,28 @@ class BotController:
             self.position_controller = PositionController(self.client)
             self.settings_controller = SettingsController()
             
-            # Khởi tạo chiến lược
-            self.strategy = MovingAverageStrategy(
+            # Khởi tạo chiến lược sử dụng Factory thay vì khởi tạo trực tiếp
+            strategy_name = Config.STRATEGY_NAME if hasattr(Config, 'STRATEGY_NAME') else "moving_average"
+            
+            # Chuẩn bị tham số cho chiến lược
+            strategy_params = {}
+            if strategy_name == "moving_average":
+                strategy_params = {
+                    'short_window': Config.SHORT_MA_PERIOD,
+                    'long_window': Config.LONG_MA_PERIOD
+                }
+            elif strategy_name == "rsi":
+                strategy_params = {
+                    'period': Config.RSI_PERIOD,
+                    'overbought': Config.RSI_OVERBOUGHT,
+                    'oversold': Config.RSI_OVERSOLD
+                }
+            
+            self.strategy = StrategyFactory.create_strategy(
+                strategy_name,
                 self.market_controller.market_data_obj,
                 self.trade_controller.trade_executor,
-                short_window=Config.SHORT_MA_PERIOD,
-                long_window=Config.LONG_MA_PERIOD
+                **strategy_params
             )
             
             return True
@@ -135,7 +154,7 @@ class BotController:
     def _process_kline_message(self, msg):
         """Xử lý tin nhắn websocket từ Binance"""
         try:
-            if msg.get('e') == 'kline':
+            if (msg.get('e') == 'kline'):
                 kline = msg['k']
                 symbol = kline['s']
                 close = float(kline['c'])
@@ -160,6 +179,11 @@ class BotController:
     def _analyze_and_trade(self, symbol):
         """Phân tích và tạo tín hiệu giao dịch khi có nến mới"""
         try:
+            # Kiểm tra biến động thị trường cao bất thường
+            if self.market_controller.detect_high_volatility(symbol):
+                logger.important(f"⚠️ Phát hiện biến động thị trường cao cho {symbol}, tạm dừng giao dịch tự động")
+                return
+            
             # Phân tích dữ liệu thị trường
             analysis = self.strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE)
             if analysis:
@@ -172,15 +196,20 @@ class BotController:
                     'symbol': symbol,
                     'signal': analysis['signal'],
                     'price': self.market_controller.get_current_price(),
-                    'short_ma': analysis['short_ma'],
-                    'long_ma': analysis['long_ma']
+                    'short_ma': analysis.get('short_ma', 0),
+                    'long_ma': analysis.get('long_ma', 0)
                 }
                 self.recent_signals.append(signal_info)
                 
-                # Log tín hiệu quan trọng với mức IMPORTANT
+                # Log tín hiệu quan trọng
                 if analysis['signal'] in ['BUY', 'SELL']:
                     logger.important(f"📊 PHÁT HIỆN TÍN HIỆU {analysis['signal']} cho {symbol} tại giá {self.market_controller.get_current_price()}")
-                    logger.important(f"📈 MA ngắn: {analysis['short_ma']:.2f}, MA dài: {analysis['long_ma']:.2f}")
+                    
+                    # Ghi log thông tin MA nếu có
+                    if 'short_ma' in analysis and 'long_ma' in analysis:
+                        logger.important(f"📈 MA ngắn: {analysis['short_ma']:.2f}, MA dài: {analysis['long_ma']:.2f}")
+                    elif 'rsi' in analysis:
+                        logger.important(f"📈 RSI: {analysis['rsi']:.2f}")
                     
                     # Đăng ký tín hiệu để hiển thị trên biểu đồ
                     if analysis['signal'] == 'BUY':
@@ -191,7 +220,7 @@ class BotController:
                 # Thực hiện giao dịch nếu có tín hiệu và đang ở chế độ LIVE
                 if analysis['signal'] in ['BUY', 'SELL'] and not Config.DEMO_MODE:
                     try:
-                        # Sửa: Sử dụng position_controller để tính position_size thay vì trade_controller
+                        # Tính position_size
                         position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
                         
                         if position_size and analysis['signal'] == 'BUY':
@@ -226,7 +255,7 @@ class BotController:
                 # Trong chế độ DEMO, chỉ ghi lại giao dịch
                 elif analysis['signal'] in ['BUY', 'SELL'] and Config.DEMO_MODE:
                     try:
-                        # Sửa: Sử dụng position_controller để tính position_size thay vì trade_controller
+                        # Tính position_size
                         position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
                         
                         if position_size and analysis['signal'] == 'BUY':
@@ -348,37 +377,36 @@ class BotController:
         return self.trade_controller.execute_sell(quantity)
     
     # --- Thêm các phương thức liên quan đến vị thế ---
-    
+        
     def get_open_positions(self, symbol=None):
         """Lấy danh sách các vị thế đang mở"""
         return self.position_controller.get_open_positions(symbol)
-
+    
     def get_closed_positions(self, symbol=None):
         """Lấy danh sách các vị thế đã đóng"""
         return self.position_controller.get_closed_positions(symbol)
-
+    
     def get_position_data(self):
         """Lấy dữ liệu vị thế cho GUI"""
         return self.position_controller.get_position_data()
-
+    
     # --- Reset methods ---
 
     def reset_trade_history(self):
         """Reset trade history"""
-        # Sửa từ reset_trade_history thành reset_trades
         return self.trade_controller.reset_trades()
-
+    
     def reset_positions(self):
         """Reset all positions"""
         return self.position_controller.reset_positions()
-
+    
     def reset_signals(self):
         """Reset signal history"""
         with self.lock:
             self.recent_signals.clear()
         logger.important("Signal history has been reset")
         return True
-
+    
     def reset_all_history(self):
         """Reset all trading history, positions and signals"""
         results = [

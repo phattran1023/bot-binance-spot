@@ -1,6 +1,7 @@
 import json
 import threading
 import websocket
+import time
 from utils.logger import logger
 
 class BinanceWebsocket:
@@ -26,7 +27,22 @@ class BinanceWebsocket:
         logger.info("Websocket connection opened")
         
     def _run_forever(self):
-        self.ws.run_forever()
+        retry_count = 0
+        max_retries = 5
+        
+        while self.running and retry_count < max_retries:
+            try:
+                self.ws.run_forever()
+                # Nếu kết nối đóng bình thường, thoát vòng lặp
+                break
+            except Exception as e:
+                logger.error(f"WebSocket error: {e}")
+                retry_count += 1
+                logger.info(f"Retrying connection... ({retry_count}/{max_retries})")
+                time.sleep(5)  # Delay trước khi thử lại
+        
+        if retry_count >= max_retries:
+            logger.critical("Maximum WebSocket reconnection attempts reached")
             
     def start_kline_socket(self, symbol, interval, callback):
         """Start a kline/candlestick websocket for a symbol"""

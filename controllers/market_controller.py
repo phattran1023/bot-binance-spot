@@ -217,3 +217,37 @@ class MarketController:
         except Exception as e:
             logger.error(f"Lỗi lấy dữ liệu tín hiệu: {e}")
             return None
+
+    def detect_high_volatility(self, symbol, timeframe='1h'):
+        """Phát hiện biến động cao bất thường"""
+        try:
+            # Lấy dữ liệu 24 giờ qua
+            klines = self.market_data_obj.get_historical_klines(
+                symbol, timeframe, "24 hours ago UTC"
+            )
+            
+            if not klines:
+                return False
+            
+            # Tính toán biến động trung bình
+            price_changes = []
+            for i in range(1, len(klines)):
+                prev_close = float(klines[i-1][4])
+                curr_close = float(klines[i][4])
+                price_change = abs((curr_close - prev_close) / prev_close)
+                price_changes.append(price_change)
+            
+            avg_volatility = sum(price_changes) / len(price_changes)
+            
+            # So sánh với ngưỡng (ví dụ: 3x bình thường)
+            threshold = avg_volatility * 3
+            current_volatility = price_changes[-1]
+            
+            if current_volatility > threshold:
+                logger.warning(f"High volatility detected: {current_volatility:.2%} (threshold: {threshold:.2%})")
+                return True
+            
+            return False
+        except Exception as e:
+            logger.error(f"Error detecting volatility: {e}")
+            return False

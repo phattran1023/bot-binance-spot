@@ -59,3 +59,33 @@ class RiskManager:
         except Exception as e:
             logger.error(f"Error calculating take profit: {e}")
             return None
+
+    def calculate_atr(self, symbol, period=14, timeframe='1h'):
+        """Tính toán chỉ số ATR (Average True Range)"""
+        try:
+            klines = self.client.get_klines(
+                symbol=symbol,
+                interval=timeframe,
+                limit=period+1
+            )
+            
+            tr_values = []
+            for i in range(1, len(klines)):
+                high = float(klines[i][2])
+                low = float(klines[i][3])
+                prev_close = float(klines[i-1][4])
+                
+                # True Range là max của 3 giá trị
+                tr = max(
+                    high - low,  # High - Low
+                    abs(high - prev_close),  # |High - PrevClose|
+                    abs(low - prev_close)  # |Low - PrevClose|
+                )
+                tr_values.append(tr)
+            
+            # ATR là trung bình của True Range
+            atr = sum(tr_values) / len(tr_values)
+            return atr
+        except Exception as e:
+            logger.error(f"Error calculating ATR: {e}")
+            return None

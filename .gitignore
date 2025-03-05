@@ -9,3 +9,4 @@ data/trades.json
 logs/
 positions.json
 config_backup.json
+obfuscated/

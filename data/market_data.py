@@ -1,12 +1,19 @@
 from binance.client import Client
 from utils.logger import logger
 import pandas as pd
+from collections import OrderedDict
 
 class MarketData:
-    def __init__(self, client):
+    def __init__(self, client, max_cache_size=20):
         self.client = client
-        # Cache để lưu tạm kết quả
-        self.klines_cache = {}
+        self.max_cache_size = max_cache_size
+        # Sử dụng OrderedDict thay vì dict thông thường để giới hạn kích thước cache
+        self.klines_cache = OrderedDict()
+    
+    def _limit_cache_size(self):
+        """Giới hạn kích thước cache bằng cách loại bỏ các mục ít được sử dụng nhất"""
+        while len(self.klines_cache) > self.max_cache_size:
+            self.klines_cache.popitem(last=False)  # Loại bỏ item đầu tiên (cũ nhất)
     
     def get_current_price(self, symbol):
         try:
@@ -46,6 +53,7 @@ class MarketData:
                 
                 # Lưu vào cache
                 self.klines_cache[cache_key] = klines
+                self._limit_cache_size()
                 
                 return klines
             else:
@@ -59,6 +67,7 @@ class MarketData:
                 
                 # Lưu vào cache
                 self.klines_cache[cache_key] = klines
+                self._limit_cache_size()
                 
                 return klines
         except Exception as e:

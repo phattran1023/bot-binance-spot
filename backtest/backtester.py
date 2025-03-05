@@ -1,0 +1,213 @@
+import pandas as pd
+import numpy as np
+from datetime import datetime
+import matplotlib.pyplot as plt
+import os
+
+class Backtester:
+    def __init__(self, strategy_class, params, symbol, start_date, end_date):
+        self.strategy_class = strategy_class
+        self.params = params or {}
+        self.symbol = symbol
+        self.start_date = start_date
+        self.end_date = end_date
+        self.data = None
+        self.results = {
+            'trades': [],
+            'equity_curve': [],
+            'metrics': {}
+        }
+        
+    def set_data(self, data):
+        """Thiết lập dữ liệu cho backtest"""
+        self.data = data
+    
+    def run(self):
+        """Chạy backtest cho chiến lược"""
+        if self.data is None or self.data.empty:
+            raise ValueError("No data provided for backtesting")
+            
+        # Tạo một instance giả của các dependency cho chiến lược
+        mock_market_data = MockMarketData(self.data)
+        mock_trade_executor = MockTradeExecutor()
+        
+        # Tạo instance của chiến lược với mock objects
+        strategy = self.strategy_class(mock_market_data, mock_trade_executor, **self.params)
+        
+        # Khởi tạo biến theo dõi
+        balance = 1000  # Giả định vốn ban đầu 1000 USD
+        equity_curve = [balance]
+        position = None
+        trades = []
+        
+        # Chạy chiến lược trên từng điểm dữ liệu
+        for i in range(self.period_buffer, len(self.data)):
+            date = self.data.index[i]
+            
+            # Chuẩn bị dữ liệu cho chiến lược phân tích - cắt dữ liệu đến thời điểm hiện tại
+            current_data = self.data.iloc[:i+1]
+            mock_market_data.update_data(current_data)
+            
+            # Giả lập đóng nến để chiến lược phân tích
+            candlestick = current_data.iloc[-1]
+            current_price = candlestick['close']
+            
+            # Phân tích và tạo tín hiệu
+            analysis = strategy.analyze(self.symbol, "1m")  # Timeframe không quan trọng vì mock data
+            if not analysis:
+                continue
+                
+            signal = analysis['signal']
+            
+            # Thực hiện giao dịch dựa trên tín hiệu
+            if signal == "BUY" and position is None:
+                # Mua với toàn bộ số dư
+                position_size = balance / current_price
+                position = {
+                    'entry_price': current_price,
+                    'size': position_size,
+                    'entry_date': date
+                }
+                
+            elif signal == "SELL" and position is not None:
+                # Tính lãi/lỗ
+                exit_price = current_price
+                pnl = (exit_price - position['entry_price']) * position['size']
+                
+                # Cập nhật số dư
+                balance += pnl
+                
+                # Lưu giao dịch
+                trades.append({
+                    'entry_date': position['entry_date'],
+                    'exit_date': date,
+                    'entry_price': position['entry_price'],
+                    'exit_price': exit_price,
+                    'size': position['size'],
+                    'pnl': pnl,
+                    'pnl_percent': (pnl / (position['entry_price'] * position['size'])) * 100
+                })
+                
+                # Reset vị thế
+                position = None
+                
+            # Cập nhật đường cong vốn
+            if position is not None:
+                # Nếu đang có vị thế, cập nhật giá trị hiện tại
+                current_value = (current_price * position['size'])
+                unrealized_pnl = current_value - (position['entry_price'] * position['size'])
+                equity_curve.append(balance + unrealized_pnl)
+            else:
+                equity_curve.append(balance)
+        
+        # Lưu kết quả
+        self.results['trades'] = trades
+        self.results['equity_curve'] = equity_curve
+        
+        # Tính các chỉ số hiệu suất
+        self.calculate_metrics()
+        
+        return self.results
+    
+    def calculate_metrics(self):
+        """Tính toán các chỉ số hiệu suất"""
+        trades = self.results['trades']
+        equity = self.results['equity_curve']
+        
+        if not trades:
+            return
+            
+        # Tính tổng lãi/lỗ
+        total_pnl = sum(trade['pnl'] for trade in trades)
+        
+        # Tính win rate
+        winning_trades = sum(1 for trade in trades if trade['pnl'] > 0)
+        win_rate = winning_trades / len(trades) if trades else 0
+        
+        # Tính profit factor
+        gross_profit = sum(trade['pnl'] for trade in trades if trade['pnl'] > 0)
+        gross_loss = sum(abs(trade['pnl']) for trade in trades if trade['pnl'] < 0)
+        profit_factor = gross_profit / gross_loss if gross_loss else float('inf')
+        
+        # Tính drawdown
+        max_equity = 0
+        max_drawdown = 0
+        
+        for eq in equity:
+            if eq > max_equity:
+                max_equity = eq
+            else:
+                drawdown = (max_equity - eq) / max_equity * 100
+                if drawdown > max_drawdown:
+                    max_drawdown = drawdown
+        
+        self.results['metrics'] = {
+            'total_pnl': total_pnl,
+            'win_rate': win_rate,
+            'profit_factor': profit_factor,
+            'max_drawdown': max_drawdown,
+            'total_trades': len(trades),
+            'winning_trades': winning_trades,
+            'losing_trades': len(trades) - winning_trades
+        }
+    
+    @property
+    def period_buffer(self):
+        """Số lượng nến cần thiết cho chiến lược tính toán chỉ báo"""
+        # RSI và MA cần khoảng thời gian để tính toán
+        return max(30, int(self.params.get('period', 14) * 1.5))
+
+
+class MockMarketData:
+    """Lớp giả lập MarketData cho backtest"""
+    def __init__(self, data):
+        self.data = data
+        self.current_data = data
+    
+    def update_data(self, data):
+        """Cập nhật dữ liệu hiện tại"""
+        self.current_data = data
+    
+    def get_historical_klines(self, symbol, timeframe, lookback):
+        """Giả lập hàm get_historical_klines, trả về dữ liệu đã chuẩn bị"""
+        # Chuyển DataFrame thành định dạng klines như từ API Binance
+        klines = []
+        
+        for idx, row in self.current_data.iterrows():
+            kline = [
+                int(idx.timestamp() * 1000),  # open_time
+                str(row['open']),
+                str(row['high']),
+                str(row['low']),
+                str(row['close']),
+                str(row['volume']),
+                0,  # close_time (không quan trọng cho backtest)
+                "0",  # quote_volume
+                0,  # number_of_trades
+                "0",  # taker_buy_base
+                "0",  # taker_buy_quote
+                "0"   # ignore
+            ]
+            klines.append(kline)
+            
+        return klines
+    
+    def get_current_price(self, symbol):
+        """Lấy giá hiện tại từ dữ liệu"""
+        if self.current_data.empty:
+            return 0
+        return self.current_data['close'].iloc[-1]
+
+
+class MockTradeExecutor:
+    """Lớp giả lập TradeExecutor cho backtest"""
+    def __init__(self):
+        pass
+    
+    def place_market_buy(self, symbol, quantity):
+        # Không cần thực hiện gì trong backtest
+        return None
+    
+    def place_market_sell(self, symbol, quantity):
+        # Không cần thực hiện gì trong backtest
+        return None

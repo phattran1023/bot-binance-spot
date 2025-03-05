@@ -44,7 +44,12 @@ class Position:
         if self.trailing_stop and self.trailing_stop_price is not None:
             if current_price > self.entry_price:  # Trong vị thế lãi
                 # Tính giá stop loss mới dựa trên giá hiện tại
-                new_stop = current_price * 0.98  # Giả sử trailing 2%
+                # Sử dụng cấu hình trailing stop offset nếu có
+                trailing_offset = 0.02  # Mặc định 2%
+                if hasattr(Config, 'TRAILING_STOP_OFFSET'):
+                    trailing_offset = Config.TRAILING_STOP_OFFSET
+                    
+                new_stop = current_price * (1 - trailing_offset)
                 
                 # Chỉ cập nhật nếu stop mới cao hơn stop cũ (đối với vị thế mua)
                 if new_stop > self.trailing_stop_price:

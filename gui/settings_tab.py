@@ -143,27 +143,84 @@ class StrategySettingsWidget(QWidget):
         # Chiến lược
         self.strategy_combo = QComboBox()
         self.strategy_combo.addItems(["Moving Average Crossover", "RSI"])
+        self.strategy_combo.currentIndexChanged.connect(self.on_strategy_changed)
         layout.addRow("Chiến lược:", self.strategy_combo)
+        
+        # Tạo một widget để chứa các tham số chiến lược
+        self.strategy_params_widget = QWidget()
+        self.strategy_params_layout = QFormLayout(self.strategy_params_widget)
         
         # MA ngắn
         self.short_ma_input = QSpinBox()
         self.short_ma_input.setRange(2, 50)
-        layout.addRow("MA ngắn (giá trị):", self.short_ma_input)
+        self.strategy_params_layout.addRow("MA ngắn (giá trị):", self.short_ma_input)
         
         # MA dài
         self.long_ma_input = QSpinBox()
         self.long_ma_input.setRange(5, 200)
-        layout.addRow("MA dài (giá trị):", self.long_ma_input)
+        self.strategy_params_layout.addRow("MA dài (giá trị):", self.long_ma_input)
         
         # RSI
         self.rsi_input = QSpinBox()
         self.rsi_input.setRange(2, 30)
-        layout.addRow("RSI (chu kỳ):", self.rsi_input)
+        self.strategy_params_layout.addRow("RSI (chu kỳ):", self.rsi_input)
+        
+        # RSI Overbought
+        self.rsi_overbought_input = QSpinBox()
+        self.rsi_overbought_input.setRange(50, 90)
+        self.rsi_overbought_input.setValue(70)
+        self.strategy_params_layout.addRow("RSI quá mua:", self.rsi_overbought_input)
+        
+        # RSI Oversold
+        self.rsi_oversold_input = QSpinBox()
+        self.rsi_oversold_input.setRange(10, 50)
+        self.rsi_oversold_input.setValue(30)
+        self.strategy_params_layout.addRow("RSI quá bán:", self.rsi_oversold_input)
+        
+        layout.addRow("", self.strategy_params_widget)
         
         # Nút Lưu
         self.save_btn = QPushButton("Lưu thiết lập")
         self.save_btn.clicked.connect(self.save_settings)
         layout.addRow("", self.save_btn)
+        
+        # Hiển thị tham số thích hợp dựa trên chiến lược được chọn
+        self.on_strategy_changed(0)  # Mặc định là MA
+
+    def on_strategy_changed(self, index):
+        """Xử lý khi chiến lược thay đổi"""
+        # Ẩn tất cả tham số
+        for i in range(self.strategy_params_layout.rowCount()):
+            row_item = self.strategy_params_layout.itemAt(i, QFormLayout.LabelRole)
+            if row_item:
+                row_item.widget().setVisible(False)
+            row_item = self.strategy_params_layout.itemAt(i, QFormLayout.FieldRole)
+            if row_item:
+                row_item.widget().setVisible(False)
+        
+        # Hiển thị tham số phù hợp với chiến lược được chọn
+        if index == 0:  # Moving Average
+            self.strategy_params_layout.labelForField(self.short_ma_input).setVisible(True)
+            self.short_ma_input.setVisible(True)
+            self.strategy_params_layout.labelForField(self.long_ma_input).setVisible(True)
+            self.long_ma_input.setVisible(True)
+            self.strategy_params_layout.labelForField(self.rsi_input).setVisible(False)
+            self.rsi_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.rsi_overbought_input).setVisible(False)
+            self.rsi_overbought_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.rsi_oversold_input).setVisible(False)
+            self.rsi_oversold_input.setVisible(False)
+        elif index == 1:  # RSI
+            self.strategy_params_layout.labelForField(self.short_ma_input).setVisible(False)
+            self.short_ma_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.long_ma_input).setVisible(False)
+            self.long_ma_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.rsi_input).setVisible(True)
+            self.rsi_input.setVisible(True)
+            self.strategy_params_layout.labelForField(self.rsi_overbought_input).setVisible(True)
+            self.rsi_overbought_input.setVisible(True)
+            self.strategy_params_layout.labelForField(self.rsi_oversold_input).setVisible(True)
+            self.rsi_oversold_input.setVisible(True)
         
     def load_settings(self):
         strategy_settings = self.bot_controller.get_strategy_settings()
