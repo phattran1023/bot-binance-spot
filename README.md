@@ -41,12 +41,14 @@ Bot được thiết kế theo mô hình MVC:
 
 ## Cách sử dụng
 
-### Chế độ dòng lệnh (CLI):
+### Chế độ dòng lệnh (CLI)
+
 ```
 python main.py
 ```
 
-### Chế độ giao diện đồ họa (GUI):
+### Chế độ giao diện đồ họa (GUI)
+
 ```
 python gui_app.py
 ```

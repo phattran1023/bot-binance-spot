@@ -66,9 +66,10 @@
     "title": "Quản lý rủi ro",
     "description": "Quản lý rủi ro là yếu tố quan trọng trong giao dịch.",
     "position_sizing": "Kích thước vị thế được tính dựa trên tỷ lệ phần trăm rủi ro của số dư tài khoản.",
-    "stop_loss": "Stop Loss tự động đóng vị thế khi giá giảm đến một mức nhất định để hạn chế lỗ.",
-    "take_profit": "Take Profit tự động đóng vị thế khi giá tăng đến một mức nhất định để chốt lời.",
-    "trailing_stop": "Trailing Stop tự động điều chỉnh mức stop loss theo giá thị trường, giúp bảo vệ lợi nhuận."
+    "stop_loss": "Stop Loss (SL) là mức giá tại đó vị thế sẽ tự động đóng để hạn chế tổn thất. Khi giá di chuyển bất lợi và chạm mức SL, bot sẽ tự động đóng vị thế.",
+    "take_profit": "Take Profit (TP) là mức giá tại đó vị thế sẽ tự động đóng để thu lợi nhuận. Khi giá di chuyển có lợi và chạm mức TP, bot sẽ tự động chốt lời.",
+    "trailing_stop": "Trailing Stop là một loại Stop Loss động giúp bảo vệ lợi nhuận trong khi vẫn cho phép giá tiếp tục phát triển theo hướng có lợi. Khi giá di chuyển có lợi, Trailing Stop sẽ 'di chuyển' theo để duy trì khoảng cách nhất định với giá hiện tại. Khi giá đảo chiều và chạm mức Trailing Stop, vị thế sẽ được đóng tự động.",
+    "auto_sltp": "Khi bật tính năng này, mỗi vị thế mở mới sẽ tự động được đặt mức SL và TP. Mức SL được tính bằng giá vào lệnh - (giá vào lệnh × % Stop Loss). Mức TP được tính bằng giá vào lệnh + (giá vào lệnh × % Take Profit)."
   },
   "trading_modes": {
     "demo": {
@@ -83,5 +84,24 @@
       "warning": "Đảm bảo bạn đã kiểm tra chiến lược trong DEMO trước khi chuyển sang chế độ LIVE.",
       "requirements": "Yêu cầu API key Binance với quyền giao dịch."
     }
+  },
+  "sltp_help": {
+    "title": "Stop Loss và Take Profit",
+    "description": "Stop Loss và Take Profit là các công cụ quản lý rủi ro quan trọng trong giao dịch.",
+    "stop_loss_explanation": "Stop Loss (SL) là mức giá tại đó vị thế sẽ tự động đóng để hạn chế tổn thất. Khi giá di chuyển bất lợi và chạm mức Stop Loss, bot sẽ tự động đóng vị thế.",
+    "take_profit_explanation": "Take Profit (TP) là mức giá tại đó vị thế sẽ tự động đóng để thu lợi nhuận. Khi giá di chuyển có lợi và chạm mức Take Profit, bot sẽ tự động chốt lời.",
+    "calculation": "Mức SL được tính bằng giá vào lệnh - (giá vào lệnh × % Stop Loss). Mức TP được tính bằng giá vào lệnh + (giá vào lệnh × % Take Profit).",
+    "auto_mode": "Khi bật tính năng tự động, mỗi vị thế mở mới sẽ tự động được đặt mức SL và TP dựa trên các tỷ lệ phần trăm đã cấu hình.",
+    "demo_note": "Trong chế độ DEMO, SL/TP chỉ được mô phỏng, không có lệnh thực nào được đặt trên sàn.",
+    "live_note": "Trong chế độ LIVE, bot sẽ theo dõi giá liên tục và thực hiện đóng vị thế khi cần.",
+    "settings_tip": "Bạn nên điều chỉnh mức SL/TP dựa trên biến động của từng cặp tiền và khung thời gian giao dịch."
+  },
+  "trailing_stop_help": {
+    "title": "Trailing Stop",
+    "description": "Trailing Stop là một loại Stop Loss động giúp bảo vệ lợi nhuận trong khi vẫn cho phép giá tiếp tục phát triển theo hướng có lợi.",
+    "how_it_works": "Ban đầu, Trailing Stop được đặt ở mức Stop Loss thông thường. Khi giá di chuyển có lợi, Trailing Stop sẽ 'di chuyển' theo để duy trì khoảng cách nhất định với giá hiện tại. Khi giá đảo chiều và chạm mức Trailing Stop, vị thế sẽ được đóng tự động.",
+    "benefits": "Khoá lợi nhuận khi thị trường đảo chiều, cho phép vị thế tiếp tục thu lời nếu xu hướng có lợi tiếp tục, và giảm thiểu sự can thiệp thủ công và cảm xúc trong giao dịch.",
+    "implementation": "Bot sẽ cập nhật mức Trailing Stop sau mỗi thay đổi giá có lợi. Trong chế độ LIVE, bot theo dõi liên tục và thực hiện đóng vị thế khi giá chạm Trailing Stop.",
+    "example": "Ví dụ: Bạn mua với giá $100 và đặt trailing stop 2%. Ban đầu, mức stop là $98. Nếu giá tăng lên $105, trailing stop sẽ tự động di chuyển lên $102.9 (= $105 - 2%). Nếu giá tiếp tục tăng lên $110, trailing stop sẽ di chuyển lên $107.8, v.v."
   }
 }

@@ -2,7 +2,10 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QLab
                             QLineEdit, QPushButton, QComboBox, QDoubleSpinBox,
                             QCheckBox, QGroupBox, QFormLayout, QSpinBox, QMessageBox)
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
+from PyQt5.QtGui import QIcon
 from gui.utils import create_label, StyleSheet, add_help_button
+import os
+from gui.dialogs.help_dialog import HelpDialog
 
 class APISettingsWidget(QWidget):
     def __init__(self, bot_controller, parent=None):
@@ -218,14 +221,82 @@ class RiskSettingsWidget(QWidget):
         self.take_profit_input.setSuffix("%")
         layout.addRow("Take Profit (%):", self.take_profit_input)
         
-        # Sử dụng SL/TP
+        # Sử dụng SL/TP - với nút trợ giúp
+        sl_tp_layout = QHBoxLayout()
         self.use_sl_tp_checkbox = QCheckBox("Sử dụng Stop Loss và Take Profit tự động")
-        layout.addRow("", self.use_sl_tp_checkbox)
+        sl_tp_layout.addWidget(self.use_sl_tp_checkbox)
+        
+        # Thêm nút trợ giúp chi tiết bên cạnh checkbox
+        help_btn = QPushButton()
+        help_btn.setFixedSize(22, 22)
+        help_btn.setToolTip("Trợ giúp về Stop Loss và Take Profit")
+        help_btn.setStyleSheet("""
+            QPushButton {
+                background-color: transparent;
+                border: none;
+            }
+            QPushButton:hover {
+                background-color: #f0f0f0;
+            }
+        """)
+        
+        # Kiểm tra và tải biểu tượng trợ giúp
+        icon_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'resources', 'help_icon.png')
+        if os.path.exists(icon_path):
+            help_btn.setIcon(QIcon(icon_path))
+        else:
+            help_btn.setText("?")
+        
+        help_btn.clicked.connect(self.show_sltp_help)
+        sl_tp_layout.addWidget(help_btn)
+        sl_tp_layout.addStretch()
+        
+        layout.addRow("", sl_tp_layout)
+        
+        # Trailing Stop
+        trailing_stop_layout = QHBoxLayout()
+        self.trailing_stop_checkbox = QCheckBox("Sử dụng Trailing Stop")
+        trailing_stop_layout.addWidget(self.trailing_stop_checkbox)
+        
+        # Thêm nút trợ giúp Trailing Stop
+        ts_help_btn = QPushButton()
+        ts_help_btn.setFixedSize(22, 22)
+        ts_help_btn.setToolTip("Trợ giúp về Trailing Stop")
+        ts_help_btn.setStyleSheet("""
+            QPushButton {
+                background-color: transparent;
+                border: none;
+            }
+            QPushButton:hover {
+                background-color: #f0f0f0;
+            }
+        """)
+        
+        if os.path.exists(icon_path):
+            ts_help_btn.setIcon(QIcon(icon_path))
+        else:
+            ts_help_btn.setText("?")
+        
+        ts_help_btn.clicked.connect(self.show_trailing_stop_help)
+        trailing_stop_layout.addWidget(ts_help_btn)
+        trailing_stop_layout.addStretch()
+        
+        layout.addRow("", trailing_stop_layout)
         
         # Nút Lưu
         self.save_btn = QPushButton("Lưu thiết lập")
         self.save_btn.clicked.connect(self.save_settings)
         layout.addRow("", self.save_btn)
+    
+    def show_sltp_help(self):
+        """Hiển thị trợ giúp chi tiết về Stop Loss và Take Profit"""
+        dialog = HelpDialog("sltp_help", self)
+        dialog.exec_()
+    
+    def show_trailing_stop_help(self):
+        """Hiển thị trợ giúp chi tiết về Trailing Stop"""
+        dialog = HelpDialog("trailing_stop_help", self)
+        dialog.exec_()
         
     def load_settings(self):
         risk_settings = self.bot_controller.get_risk_settings()
@@ -234,14 +305,16 @@ class RiskSettingsWidget(QWidget):
             self.stop_loss_input.setValue(risk_settings.get('stop_loss_percent', 2.0) * 100)
             self.take_profit_input.setValue(risk_settings.get('take_profit_percent', 4.0) * 100)
             self.use_sl_tp_checkbox.setChecked(risk_settings.get('use_sl_tp', True))
+            self.trailing_stop_checkbox.setChecked(risk_settings.get('trailing_stop', False))
             
     def save_settings(self):
         risk_percent = self.risk_percent_input.value()
         stop_loss = self.stop_loss_input.value() / 100.0
         take_profit = self.take_profit_input.value() / 100.0
         use_sl_tp = self.use_sl_tp_checkbox.isChecked()
+        trailing_stop = self.trailing_stop_checkbox.isChecked()
         
-        result = self.bot_controller.save_risk_settings(risk_percent, stop_loss, take_profit, use_sl_tp)
+        result = self.bot_controller.save_risk_settings(risk_percent, stop_loss, take_profit, use_sl_tp, trailing_stop)
         
         if result:
             QMessageBox.information(self, "Thành công", "Thiết lập quản lý rủi ro đã được lưu.")
