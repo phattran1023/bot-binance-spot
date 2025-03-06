@@ -1,17 +1,17 @@
 from PyQt5.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, 
                           QLabel, QComboBox, QPushButton, QDateEdit, QMessageBox,
-                          QLineEdit, QGroupBox, QSpinBox, QDoubleSpinBox, QTableWidget,
-                          QTableWidgetItem, QHeaderView, QWidget, QProgressBar, QTextBrowser)
+                          QLineEdit, QGroupBox, QSpinBox, QTableWidget,
+                          QTableWidgetItem, QHeaderView, QProgressBar, QTextBrowser,
+                          QApplication)
 from PyQt5.QtCore import Qt, QDate, QThread, pyqtSignal
-from PyQt5.QtGui import QFont
-import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import datetime
 from utils.logger import logger
 from backtest.optimization_recommender import OptimizationRecommender
 from gui.dialogs.analysis_dialog import AdvancedAnalysisDialog
+from backtest.backtester import Backtester
 
 class BacktestPlot(FigureCanvas):
     def __init__(self, width=10, height=6, dpi=100):
@@ -346,6 +346,28 @@ class BacktestDialog(QDialog):
         self.progress_bar.setVisible(False)
         
         try:
+            # Thêm thông tin cơ bản vào kết quả để phục vụ phân tích
+            strategy = self.strategy_combo.currentText()
+            strategy_name = "moving_average" if strategy == "Moving Average Crossover" else "rsi"
+            
+            # Bổ sung thông tin ảnh hưởng đến phân tích nâng cao
+            results['symbol'] = self.symbol_edit.text()
+            results['timeframe'] = self.timeframe_combo.currentText()
+            results['strategy_name'] = strategy_name
+            
+            # Thêm tham số chiến lược
+            if strategy == "Moving Average Crossover":
+                results['params'] = {
+                    'short_window': self.short_ma_input.value(),
+                    'long_window': self.long_ma_input.value()
+                }
+            else:  # RSI
+                results['params'] = {
+                    'period': self.rsi_period_input.value(),
+                    'overbought': self.rsi_overbought_input.value(),
+                    'oversold': self.rsi_oversold_input.value()
+                }
+            
             # Lưu kết quả backtest vào object
             self.backtest_results = results
             
@@ -395,7 +417,7 @@ class BacktestDialog(QDialog):
             from datetime import datetime
             
             # Tạo thư mục nếu chưa tồn tại
-            os.makedirs("data/backtest_results", exist_ok=True)
+            os.makedirs("data/backtest_results", exist_okay=True)
             
             # Tạo tên file với timestamp
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -590,3 +612,79 @@ class BacktestDialog(QDialog):
         except Exception as e:
             logger.error(f"Lỗi khi mở hộp thoại phân tích nâng cao: {e}")
             QMessageBox.critical(self, "Lỗi", f"Không thể mở phân tích nâng cao: {str(e)}")
+
+    def _run_backtest(self):
+        try:
+            # Lấy thông số từ UI
+            symbol = self.symbol_combo.currentText()
+            timeframe = self.timeframe_combo.currentText()
+            strategy = self.strategy_combo.currentText()
+            lookback_period = self.lookback_combo.currentText()
+            
+            # Lấy tham số chiến lược từ các trường nhập liệu
+            strategy_params = self._get_strategy_params()
+            
+            # Hiển thị thanh tiến trình
+            self.progress_bar.setVisible(True)
+            self.progress_bar.setValue(10)
+            
+            # Cập nhật trạng thái
+            self.status_label.setText("Đang tải dữ liệu...")
+            QApplication.processEvents()
+            
+            # Tạo đối tượng backtest
+            self.backtester = Backtester(self.bot_controller.get_client())
+            
+            # Đặt callback cập nhật tiến độ
+            def progress_callback(progress, msg):
+                self.progress_bar.setValue(int(progress * 100))
+                self.status_label.setText(msg)
+                QApplication.processEvents()
+                
+            self.backtester.set_progress_callback(progress_callback)
+            
+            # Chạy backtest
+            strategy_name_mapped = {
+                "Moving Average Crossover": "moving_average",
+                "RSI": "rsi",
+                "MACD": "macd"
+            }
+            
+            # Lấy tên kỹ thuật của chiến lược
+            technical_strategy_name = strategy_name_mapped.get(strategy, "unknown")
+            
+            # Chạy backtest
+            results = self.backtester.run_backtest(
+                symbol, 
+                timeframe, 
+                technical_strategy_name,
+                lookback_period,
+                strategy_params
+            )
+            
+            # Bổ sung thêm thông tin để dùng cho phân tích nâng cao
+            results['symbol'] = symbol
+            results['timeframe'] = timeframe
+            results['strategy_name'] = technical_strategy_name
+            results['params'] = strategy_params
+            
+            # Cập nhật UI
+            self.progress_bar.setValue(100)
+            self.status_label.setText("Hoàn thành backtest!")
+            
+            # Hiển thị kết quả
+            self.display_results(results)
+            
+            # Lưu kết quả để sử dụng sau này
+            self.backtest_results = results
+            
+            # Lưu kết quả vào tệp
+            self._save_results_to_file(results)
+            
+            # Hiển thị nút phân tích nâng cao
+            self.analyze_btn.setEnabled(True)
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi chạy backtest: {e}")
+            self.status_label.setText(f"Lỗi: {str(e)}")
+            self.progress_bar.setVisible(False)

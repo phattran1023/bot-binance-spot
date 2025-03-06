@@ -1,246 +1,238 @@
 import pandas as pd
 import numpy as np
-from datetime import datetime, timedelta
 from utils.logger import logger
+import joblib
+from datetime import datetime, timedelta
+from scipy.stats import norm
 
 class PerformancePredictor:
-    """Dự đoán hiệu suất tương lai của chiến lược dựa trên dữ liệu quá khứ"""
+    """Dự đoán hiệu suất tương lai của chiến lược giao dịch"""
     
-    def predict_future_performance(self, trades, params):
-        """Dự đoán hiệu suất trong tương lai với bộ tham số đã cho"""
+    def __init__(self):
+        self.confidence_threshold = 0.7  # Ngưỡng độ tin cậy tối thiểu
+    
+    def predict(self, trades, market_analysis=None, risk_analysis=None, symbol=None):
+        """
+        Dự đoán hiệu suất tương lai của chiến lược
+        
+        Parameters:
+        -----------
+        trades : pd.DataFrame
+            DataFrame chứa dữ liệu giao dịch lịch sử
+        market_analysis : dict, optional
+            Kết quả phân tích thị trường 
+        risk_analysis : dict, optional
+            Kết quả phân tích rủi ro
+        symbol : str, optional
+            Mã cặp tiền giao dịch
+            
+        Returns:
+        --------
+        dict
+            Dự đoán hiệu suất tương lai
+        """
         try:
-            # Phân tích chiều hướng thị trường hiện tại
-            # Dự đoán hiệu suất trong các điều kiện thị trường khác nhau
+            if not isinstance(trades, pd.DataFrame) or len(trades) < 10:
+                logger.warning("Không đủ dữ liệu để dự đoán hiệu suất tương lai")
+                return {
+                    'success': False,
+                    'message': 'Cần ít nhất 10 giao dịch để dự đoán hiệu suất tương lai'
+                }
             
-            # Phân tích giao dịch gần đây nhất để ước tính xu hướng hiện tại
-            if len(trades) < 3:
-                return self._get_default_prediction()
-                
-            # Sắp xếp giao dịch theo thời gian
-            trades_sorted = trades.sort_values('exit_date')
+            # Phân tích hiệu suất gần đây
+            recent_performance = self._analyze_recent_performance(trades)
             
-            # Lấy các giao dịch gần nhất
-            recent_trades = trades_sorted.tail(min(10, len(trades)))
-            recent_win_rate = (recent_trades['pnl'] > 0).mean()
-            recent_avg_pnl = recent_trades['pnl'].mean()
+            # Dự đoán hiệu suất 30 ngày tới
+            next_30_days = self._predict_next_30_days(trades, market_analysis, risk_analysis)
             
-            # Xác định xu hướng gần đây bằng cách so sánh nửa đầu và nửa sau
-            half_point = len(recent_trades) // 2
-            first_half = recent_trades.iloc[:half_point]
-            second_half = recent_trades.iloc[half_point:]
+            # Phân tích các kịch bản thị trường
+            market_scenarios = self._analyze_market_scenarios(trades, symbol)
             
-            first_half_pnl = first_half['pnl'].mean() if not first_half.empty else 0
-            second_half_pnl = second_half['pnl'].mean() if not second_half.empty else 0
+            # Đánh giá rủi ro
+            risk_assessment = self._assess_future_risk(trades, risk_analysis)
             
-            # Xu hướng hiệu suất (tăng/giảm)
-            performance_trend = 'improving' if second_half_pnl > first_half_pnl else 'declining'
-            
-            # Ước tính hiệu suất trong tương lai
-            future_estimate = self._estimate_future_performance(
-                recent_win_rate, recent_avg_pnl, len(trades), performance_trend, params
-            )
-            
-            return future_estimate
+            # Tổng hợp kết quả
+            return {
+                'success': True,
+                'recent_performance': recent_performance,
+                'next_30_days': next_30_days,
+                'market_scenarios': market_scenarios,
+                'risk_assessment': risk_assessment
+            }
             
         except Exception as e:
             logger.error(f"Error predicting future performance: {e}")
-            return self._get_default_prediction()
+            return {
+                'success': False,
+                'message': f'Lỗi khi dự đoán hiệu suất: {str(e)}'
+            }
     
-    def _estimate_future_performance(self, recent_win_rate, recent_avg_pnl, trade_count, trend, params):
-        """Ước tính hiệu suất trong tương lai dựa trên dữ liệu gần đây"""
-        # Điều chỉnh dự đoán dựa trên xu hướng
-        trend_factor = 1.1 if trend == 'improving' else 0.9
-        
-        # Số giao dịch dự kiến trong 30 ngày tới
-        avg_trades_per_30d = trade_count / max(30, (trade_count / 5))  # Giả định trung bình 1 giao dịch mỗi 5 ngày
-        estimated_trades = max(3, int(avg_trades_per_30d * trend_factor))
-        
-        # Win rate và lợi nhuận trung bình dự kiến
-        estimated_win_rate = min(0.85, max(0.4, recent_win_rate * trend_factor))  # Giới hạn hợp lý
-        estimated_avg_return = recent_avg_pnl * trend_factor
-        
-        # Điều chỉnh thêm dựa vào tham số
-        param_adjustment = self._calculate_parameter_effect(params)
-        
-        # Tính toán dự báo
-        return {
-            'next_30_days': {
-                'estimated_win_rate': float(estimated_win_rate * param_adjustment['win_rate_factor']),
-                'estimated_avg_return_per_trade': float(estimated_avg_return * param_adjustment['pnl_factor']),
-                'estimated_trades': int(estimated_trades),
-                'confidence': 0.7 * param_adjustment['confidence_factor']  # Độ tin cậy tối đa 70%
-            },
-            'market_scenarios': [
+    def _analyze_recent_performance(self, trades, days=30):
+        """Phân tích hiệu suất gần đây của chiến lược"""
+        try:
+            # Chuyển đổi thời gian nếu cần
+            if isinstance(trades['entry_date'].iloc[0], str):
+                trades['entry_date'] = pd.to_datetime(trades['entry_date'])
+            
+            # Lấy mốc thời gian 30 ngày trước
+            if 'entry_date' in trades.columns:
+                cutoff_date = max(trades['entry_date']) - timedelta(days=days)
+                recent_trades = trades[trades['entry_date'] >= cutoff_date]
+            else:
+                # Nếu không có cột ngày, lấy n giao dịch gần nhất
+                n_recent = max(10, len(trades) // 3)
+                recent_trades = trades.iloc[-n_recent:]
+                
+            if len(recent_trades) < 3:
+                return {
+                    'win_rate': float(trades['pnl'].gt(0).mean()),
+                    'avg_return': float(trades['pnl_percent'].mean()),
+                    'trade_count': len(trades),
+                    'message': 'Không đủ dữ liệu gần đây, sử dụng toàn bộ lịch sử.'
+                }
+            
+            recent_win_rate = recent_trades['pnl'].gt(0).mean()
+            recent_avg_return = recent_trades['pnl_percent'].mean()
+            
+            return {
+                'win_rate': float(recent_win_rate),
+                'avg_return': float(recent_avg_return),
+                'trade_count': len(recent_trades)
+            }
+            
+        except Exception as e:
+            logger.error(f"Error analyzing recent performance: {e}")
+            return {}
+    
+    def _predict_next_30_days(self, trades, market_analysis, risk_analysis):
+        """Dự đoán hiệu suất 30 ngày tới dựa trên dữ liệu lịch sử"""
+        try:
+            # Lấy các thông số hiệu suất hiện tại
+            current_win_rate = trades['pnl'].gt(0).mean()
+            current_avg_return = trades['pnl_percent'].mean()
+            
+            # Ước tính tần suất giao dịch
+            if 'entry_date' in trades.columns and isinstance(trades['entry_date'].iloc[0], pd.Timestamp):
+                date_range = (trades['entry_date'].max() - trades['entry_date'].min()).days
+                if date_range > 0:
+                    trades_per_day = len(trades) / date_range
+                else:
+                    trades_per_day = 1  # Default fallback
+            else:
+                trades_per_day = 0.5  # Default estimate: 1 trade every 2 days
+            
+            # Ước tính số giao dịch trong 30 ngày tới
+            estimated_trades = round(trades_per_day * 30)
+            
+            # Dự đoán hiệu suất dựa trên hiệu suất lịch sử và điều kiện thị trường
+            if market_analysis and 'best_market_condition' in market_analysis:
+                # Điều chỉnh dự đoán dựa trên điều kiện thị trường gần đây
+                best_condition = market_analysis['best_market_condition']
+                worst_condition = market_analysis['worst_market_condition']
+                
+                # Hiệu suất trung bình giữa các điều kiện
+                avg_condition_return = (best_condition.get('avg_return', 0) + worst_condition.get('avg_return', 0)) / 2
+                
+                # Điều chỉnh
+                adjusted_win_rate = current_win_rate * 0.8 + best_condition.get('win_rate', current_win_rate) * 0.2
+                adjusted_return = current_avg_return * 0.8 + avg_condition_return * 0.2
+            else:
+                # Nếu không có thông tin thị trường, chỉ dựa trên lịch sử
+                adjusted_win_rate = current_win_rate
+                adjusted_return = current_avg_return
+            
+            # Tính độ tin cậy của dự đoán
+            confidence = min(0.95, 0.5 + len(trades) / 200)  # Độ tin cậy tăng theo số giao dịch, tối đa 95%
+            
+            return {
+                'estimated_win_rate': float(adjusted_win_rate),
+                'estimated_avg_return_per_trade': float(adjusted_return),
+                'estimated_trades': estimated_trades,
+                'confidence': float(confidence)
+            }
+            
+        except Exception as e:
+            logger.error(f"Error predicting next 30 days: {e}")
+            return {}
+    
+    def _analyze_market_scenarios(self, trades, symbol=None):
+        """Phân tích hiệu suất chiến lược trong các kịch bản thị trường khác nhau"""
+        try:
+            # Định nghĩa các kịch bản thị trường
+            scenarios = [
+                {
+                    'scenario': 'Thị trường tăng mạnh',
+                    'description': 'Thị trường trong xu hướng tăng với biến động thấp',
+                    'probability': 0.25
+                },
+                {
+                    'scenario': 'Thị trường giảm mạnh',
+                    'description': 'Thị trường trong xu hướng giảm với biến động cao',
+                    'probability': 0.20
+                },
                 {
                     'scenario': 'Thị trường đi ngang',
-                    'win_rate': float(estimated_win_rate * 0.9 * param_adjustment['sideways_factor']),
-                    'avg_return': float(estimated_avg_return * 0.8 * param_adjustment['sideways_factor']),
-                    'probability': 0.5
+                    'description': 'Thị trường không có xu hướng rõ ràng, biến động thấp',
+                    'probability': 0.40
                 },
                 {
-                    'scenario': 'Thị trường xu hướng mạnh',
-                    'win_rate': float(min(0.9, estimated_win_rate * 1.2 * param_adjustment['trend_factor'])),
-                    'avg_return': float(estimated_avg_return * 1.3 * param_adjustment['trend_factor']),
-                    'probability': 0.3
-                },
-                {
-                    'scenario': 'Thị trường biến động cao',
-                    'win_rate': float(max(0.3, estimated_win_rate * 0.7 * param_adjustment['volatility_factor'])),
-                    'avg_return': float(estimated_avg_return * 0.5 * param_adjustment['volatility_factor']),
-                    'probability': 0.2
+                    'scenario': 'Biến động cao',
+                    'description': 'Thị trường có biến động lớn không theo xu hướng rõ ràng',
+                    'probability': 0.15
                 }
-            ],
-            'predicted_monthly_return': float(estimated_trades * estimated_avg_return),
-            'risk_assessment': self._assess_risk(estimated_win_rate, estimated_avg_return, params)
-        }
+            ]
+            
+            # Phân tích hiệu suất chiến lược trong từng kịch bản
+            # Sử dụng dữ liệu lịch sử để ước tính
+            base_win_rate = trades['pnl'].gt(0).mean()
+            base_avg_return = trades['pnl_percent'].mean()
+            
+            # Ước lượng hiệu suất theo từng kịch bản
+            for scenario in scenarios:
+                if scenario['scenario'] == 'Thị trường tăng mạnh':
+                    scenario['win_rate'] = min(0.95, base_win_rate * 1.2)
+                    scenario['avg_return'] = base_avg_return * 1.5
+                elif scenario['scenario'] == 'Thị trường giảm mạnh':
+                    scenario['win_rate'] = max(0.05, base_win_rate * 0.8)
+                    scenario['avg_return'] = base_avg_return * 0.5
+                elif scenario['scenario'] == 'Thị trường đi ngang':
+                    scenario['win_rate'] = base_win_rate * 0.9
+                    scenario['avg_return'] = base_avg_return * 0.7
+                else:  # Biến động cao
+                    scenario['win_rate'] = base_win_rate * 0.85
+                    scenario['avg_return'] = base_avg_return * 1.1
+            
+            return scenarios
+            
+        except Exception as e:
+            logger.error(f"Error analyzing market scenarios: {e}")
+            return []
     
-    def _get_default_prediction(self):
-        """Trả về dự đoán mặc định khi không có đủ dữ liệu"""
-        return {
-            'next_30_days': {
-                'estimated_win_rate': 0.5,
-                'estimated_avg_return_per_trade': 1.0,
-                'estimated_trades': 5,
-                'confidence': 0.3  # Độ tin cậy thấp do không có dữ liệu
-            },
-            'market_scenarios': [
-                {
-                    'scenario': 'Thị trường đi ngang',
-                    'win_rate': 0.5,
-                    'avg_return': 0.8,
-                    'probability': 0.5
-                },
-                {
-                    'scenario': 'Thị trường xu hướng mạnh',
-                    'win_rate': 0.6,
-                    'avg_return': 1.3,
-                    'probability': 0.3
-                },
-                {
-                    'scenario': 'Thị trường biến động cao',
-                    'win_rate': 0.4,
-                    'avg_return': 0.5,
-                    'probability': 0.2
-                }
-            ],
-            'predicted_monthly_return': 5.0,
-            'risk_assessment': 'Trung bình'
-        }
-    
-    def _calculate_parameter_effect(self, params):
-        """Tính toán ảnh hưởng của tham số đến hiệu suất dự đoán"""
-        # Đánh giá tham số và ảnh hưởng đến hiệu suất
-        adjustment = {
-            'win_rate_factor': 1.0,
-            'pnl_factor': 1.0,
-            'confidence_factor': 1.0,
-            'trend_factor': 1.0,
-            'sideways_factor': 1.0,
-            'volatility_factor': 1.0
-        }
-        
-        # Điều chỉnh dựa trên loại tham số
-        if 'short_window' in params and 'long_window' in params:
-            # Moving Average params
-            short_window = params['short_window']
-            long_window = params['long_window']
-            
-            # Điều chỉnh tham số dựa trên best practices phổ biến
-            # MA ngắn tốt nhất thường từ 7-10, MA dài tốt nhất từ 20-25
-            # Khoảng cách lý tưởng thường từ 12-18
-            distance = long_window - short_window
-            
-            # Điều chỉnh hệ số dựa trên tham số
-            if 7 <= short_window <= 10:
-                adjustment['win_rate_factor'] *= 1.05
-            
-            if 20 <= long_window <= 25:
-                adjustment['confidence_factor'] *= 1.05
-            
-            if 12 <= distance <= 18:
-                adjustment['trend_factor'] *= 1.1
-            elif distance > 25:
-                adjustment['sideways_factor'] *= 0.9
+    def _assess_future_risk(self, trades, risk_analysis=None):
+        """Đánh giá rủi ro của chiến lược trong tương lai"""
+        try:
+            # Mức độ rủi ro dựa trên đánh giá rủi ro hiện tại và hiệu suất lịch sử
+            if risk_analysis and 'overall_rating' in risk_analysis:
+                score = risk_analysis['overall_rating'].get('score', 50)
                 
-            # Điều chỉnh cho biến động
-            if short_window < 5:
-                adjustment['volatility_factor'] *= 0.9
+                if score >= 75:
+                    return "Thấp"
+                elif score >= 50:
+                    return "Trung bình"
+                else:
+                    return "Cao"
             
-        elif 'period' in params and 'overbought' in params and 'oversold' in params:
-            # RSI params
-            period = params['period']
-            overbought = params['overbought']
-            oversold = params['oversold']
+            # Nếu không có risk_analysis, đánh giá từ dữ liệu giao dịch
+            win_rate = trades['pnl'].gt(0).mean()
+            avg_return = trades['pnl_percent'].mean()
             
-            # Chu kỳ RSI lý tưởng thường từ 10-15
-            if 10 <= period <= 15:
-                adjustment['win_rate_factor'] *= 1.05
+            if win_rate > 0.6 and avg_return > 1.0:
+                return "Thấp"
+            elif win_rate > 0.45 and avg_return > 0:
+                return "Trung bình"
+            else:
+                return "Cao"
                 
-            # Ngưỡng quá mua/bán phù hợp
-            ob_os_range = overbought - oversold
-            if 35 <= ob_os_range <= 45:
-                adjustment['confidence_factor'] *= 1.05
-                
-            # Ngưỡng quá mua cao và quá bán thấp tốt cho thị trường có xu hướng
-            if overbought >= 75 and oversold <= 25:
-                adjustment['trend_factor'] *= 1.1
-            
-            # Ngưỡng ở giữa tốt hơn cho thị trường đi ngang
-            if 65 <= overbought <= 70 and 30 <= oversold <= 35:
-                adjustment['sideways_factor'] *= 1.1
-                
-            # RSI ngắn phản ứng tốt hơn với biến động
-            if period <= 10:
-                adjustment['volatility_factor'] *= 1.1
-        
-        return adjustment
-    
-    def _assess_risk(self, win_rate, avg_return, params):
-        """Đánh giá rủi ro dựa trên tham số và chiến lược"""
-        # Tính toán điểm rủi ro dựa trên win rate và return
-        risk_score = 0
-        
-        # Win rate thấp -> rủi ro cao
-        if win_rate < 0.4: 
-            risk_score += 30
-        elif win_rate < 0.5:
-            risk_score += 20
-        elif win_rate < 0.6:
-            risk_score += 10
-        
-        # Điểm dựa trên lợi nhuận trung bình
-        # Lợi nhuận trung bình cao thường kèm theo rủi ro cao
-        if avg_return > 5:
-            risk_score += 20
-        elif avg_return > 3:
-            risk_score += 10
-        
-        # Điều chỉnh dựa trên loại tham số
-        if 'short_window' in params and 'long_window' in params:
-            # MA ngắn nhạy cảm hơn -> rủi ro cao hơn
-            if params['short_window'] < 5:
-                risk_score += 10
-            
-            # Khoảng cách lớn -> ít giao dịch hơn -> rủi ro thấp hơn
-            distance = params['long_window'] - params['short_window']
-            if distance > 20:
-                risk_score -= 10
-                
-        elif 'period' in params:
-            # RSI ngắn -> nhiều tín hiệu hơn -> rủi ro cao hơn
-            if params['period'] < 10:
-                risk_score += 10
-            
-            # Khoảng cách nhỏ giữa overbought và oversold -> nhiều giao dịch -> rủi ro cao
-            if 'overbought' in params and 'oversold' in params:
-                range_diff = params['overbought'] - params['oversold']
-                if range_diff < 30:
-                    risk_score += 15
-        
-        # Đánh giá mức rủi ro
-        if risk_score < 20:
-            return "Thấp"
-        elif risk_score < 40:
-            return "Trung bình"
-        else:
-            return "Cao"
+        except Exception as e:
+            logger.error(f"Error assessing future risk: {e}")
+            return "Không xác định"
