@@ -1,11 +1,24 @@
-from cryptography.fernet import Fernet
+try:
+    from cryptography.fernet import Fernet
+    CRYPTOGRAPHY_AVAILABLE = True
+except ImportError:
+    import base64
+    import os
+    CRYPTOGRAPHY_AVAILABLE = False
+    print("Warning: cryptography module not found. Using basic encoding instead.")
+
 import os
 
 class CryptoUtils:
     @staticmethod
     def generate_key():
         """Tạo khóa mã hóa"""
-        return Fernet.generate_key()
+        if CRYPTOGRAPHY_AVAILABLE:
+            return Fernet.generate_key()
+        else:
+            # Tạo mã giả đơn giản nếu không có cryptography
+            random_bytes = os.urandom(32)
+            return base64.urlsafe_b64encode(random_bytes)
     
     @staticmethod
     def encrypt_data(data, key=None):
@@ -16,11 +29,26 @@ class CryptoUtils:
             if not key:
                 key = CryptoUtils.generate_key()
         
-        f = Fernet(key)
-        return f.encrypt(data.encode()).decode()
+        if CRYPTOGRAPHY_AVAILABLE:
+            f = Fernet(key)
+            return f.encrypt(data.encode()).decode()
+        else:
+            # Mã hóa đơn giản (không an toàn) nếu không có cryptography
+            import base64
+            encrypted = base64.b64encode((data + key.decode()[:5]).encode()).decode()
+            return f"__BASE64__{encrypted}"
     
     @staticmethod
     def decrypt_data(encrypted_data, key):
         """Giải mã dữ liệu với khóa"""
-        f = Fernet(key)
-        return f.decrypt(encrypted_data.encode()).decode()
+        if CRYPTOGRAPHY_AVAILABLE:
+            f = Fernet(key)
+            return f.decrypt(encrypted_data.encode()).decode()
+        else:
+            # Giải mã đơn giản
+            if encrypted_data.startswith("__BASE64__"):
+                import base64
+                decoded = base64.b64decode(encrypted_data[10:]).decode()
+                # Trả về dữ liệu giải mã trừ 5 ký tự khóa cuối
+                return decoded[:-5]
+            return encrypted_data

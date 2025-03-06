@@ -11,6 +11,7 @@ from gui.settings_tab import SettingsTab
 from gui.utils import create_label, StyleSheet
 from gui.positions_tab import PositionsTab
 from gui.dialogs.help_dialog import MainHelpDialog
+from utils.logger import logger
 
 from datetime import datetime
 
@@ -115,6 +116,13 @@ class MainWindow(QMainWindow):
         aboutAction = QAction('Giới thiệu', self)
         aboutAction.triggered.connect(self.show_about)
         helpMenu.addAction(aboutAction)
+
+        # Menu Tools
+        toolsMenu = menubar.addMenu('Công cụ')
+
+        backtestAction = QAction('Backtest', self)
+        backtestAction.triggered.connect(self.show_backtest)
+        toolsMenu.addAction(backtestAction)
 
         # Thiết lập bộ định thời để cập nhật thời gian
         self.timer = QTimer(self)
@@ -222,3 +230,13 @@ class MainWindow(QMainWindow):
         # Bật lại cập nhật khi chuyển về tab biểu đồ
         if index == 1 and hasattr(self.chart_tab, 'start_updates'):  # Index 1 là tab Biểu đồ
             self.chart_tab.start_updates()
+            
+    def show_backtest(self):
+        """Hiển thị hộp thoại backtest"""
+        try:
+            from gui.dialogs.backtest_dialog import BacktestDialog
+            dialog = BacktestDialog(self.bot_controller, self)
+            dialog.exec_()
+        except ImportError as e:
+            logger.error(f"Không thể mở dialog backtest: {e}")
+            QMessageBox.warning(self, "Lỗi", "Chức năng backtest chưa được cài đặt đầy đủ. Vui lòng kiểm tra logs.")

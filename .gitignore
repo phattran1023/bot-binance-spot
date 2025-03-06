@@ -10,3 +10,6 @@ logs/
 positions.json
 config_backup.json
 obfuscated/
+data/backtest_results
+reports/
+config.json

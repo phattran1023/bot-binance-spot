@@ -3,6 +3,7 @@ import numpy as np
 from datetime import datetime
 import matplotlib.pyplot as plt
 import os
+from utils.logger import logger
 
 class Backtester:
     def __init__(self, strategy_class, params, symbol, start_date, end_date):
@@ -22,7 +23,7 @@ class Backtester:
         """Thiết lập dữ liệu cho backtest"""
         self.data = data
     
-    def run(self):
+    def run(self, progress_callback=None):
         """Chạy backtest cho chiến lược"""
         if self.data is None or self.data.empty:
             raise ValueError("No data provided for backtesting")
@@ -32,81 +33,122 @@ class Backtester:
         mock_trade_executor = MockTradeExecutor()
         
         # Tạo instance của chiến lược với mock objects
-        strategy = self.strategy_class(mock_market_data, mock_trade_executor, **self.params)
+        try:
+            strategy = self.strategy_class(mock_market_data, mock_trade_executor, **self.params)
+        except Exception as e:
+            logger.error(f"Error creating strategy instance: {e}")
+            self.results['error'] = f"Error creating strategy: {str(e)}"
+            return self.results
         
         # Khởi tạo biến theo dõi
         balance = 1000  # Giả định vốn ban đầu 1000 USD
         equity_curve = [balance]
         position = None
         trades = []
+        last_progress_report = 0
+        
+        # Kiểm tra xem có đủ dữ liệu cho phân tích không
+        if len(self.data) < self.period_buffer:
+            logger.warning(f"Not enough data points for strategy (need {self.period_buffer}, got {len(self.data)})")
+            self.results['error'] = f"Not enough data points for strategy (need {self.period_buffer}, got {len(self.data)})"
+            return self.results
+            
+        # Tối ưu: Kiểm tra số lượng dữ liệu và dùng chunksize phù hợp
+        data_length = len(self.data)
         
         # Chạy chiến lược trên từng điểm dữ liệu
-        for i in range(self.period_buffer, len(self.data)):
-            date = self.data.index[i]
-            
-            # Chuẩn bị dữ liệu cho chiến lược phân tích - cắt dữ liệu đến thời điểm hiện tại
-            current_data = self.data.iloc[:i+1]
-            mock_market_data.update_data(current_data)
-            
-            # Giả lập đóng nến để chiến lược phân tích
-            candlestick = current_data.iloc[-1]
-            current_price = candlestick['close']
-            
-            # Phân tích và tạo tín hiệu
-            analysis = strategy.analyze(self.symbol, "1m")  # Timeframe không quan trọng vì mock data
-            if not analysis:
-                continue
-                
-            signal = analysis['signal']
-            
-            # Thực hiện giao dịch dựa trên tín hiệu
-            if signal == "BUY" and position is None:
-                # Mua với toàn bộ số dư
-                position_size = balance / current_price
-                position = {
-                    'entry_price': current_price,
-                    'size': position_size,
-                    'entry_date': date
-                }
-                
-            elif signal == "SELL" and position is not None:
-                # Tính lãi/lỗ
-                exit_price = current_price
-                pnl = (exit_price - position['entry_price']) * position['size']
-                
-                # Cập nhật số dư
-                balance += pnl
-                
-                # Lưu giao dịch
-                trades.append({
-                    'entry_date': position['entry_date'],
-                    'exit_date': date,
-                    'entry_price': position['entry_price'],
-                    'exit_price': exit_price,
-                    'size': position['size'],
-                    'pnl': pnl,
-                    'pnl_percent': (pnl / (position['entry_price'] * position['size'])) * 100
-                })
-                
-                # Reset vị thế
-                position = None
-                
-            # Cập nhật đường cong vốn
-            if position is not None:
-                # Nếu đang có vị thế, cập nhật giá trị hiện tại
-                current_value = (current_price * position['size'])
-                unrealized_pnl = current_value - (position['entry_price'] * position['size'])
-                equity_curve.append(balance + unrealized_pnl)
-            else:
-                equity_curve.append(balance)
+        total_iterations = data_length - self.period_buffer
+        progress_step = max(1, total_iterations // 20)  # Báo cáo tiến độ thường xuyên hơn (5%)
         
-        # Lưu kết quả
+        logger.info(f"Running backtest with {data_length} data points and {total_iterations} iterations")
+        
+        try:
+            for i in range(self.period_buffer, data_length):
+                # Báo cáo tiến trình thường xuyên hơn
+                current_progress = ((i - self.period_buffer) / total_iterations) * 100
+                if progress_callback and (current_progress - last_progress_report >= 5 or i == data_length - 1):
+                    progress_callback(current_progress)
+                    last_progress_report = current_progress
+                    
+                # Kiểm tra dữ liệu hiện tại
+                date = self.data.index[i]
+                
+                # Chuẩn bị dữ liệu cho chiến lược phân tích
+                current_data = self.data.iloc[:i+1]
+                mock_market_data.update_data(current_data)
+                
+                # Giả lập đóng nến để chiến lược phân tích
+                current_price = current_data['close'].iloc[-1]
+                
+                # Log định kỳ để biết tiến trình vẫn chạy
+                if i % 1000 == 0:
+                    logger.debug(f"Processing data point {i}/{data_length}, current date: {date}")
+                
+                # Phân tích và tạo tín hiệu
+                try:
+                    analysis = strategy.analyze(self.symbol, "1m")
+                    if not analysis:
+                        continue
+                        
+                    signal = analysis['signal']
+                    
+                    # Thực hiện giao dịch dựa trên tín hiệu
+                    if signal == "BUY" and position is None:
+                        # Mua với toàn bộ số dư
+                        position_size = balance / current_price
+                        position = {
+                            'entry_price': current_price,
+                            'size': position_size,
+                            'entry_date': date
+                        }
+                        
+                    elif signal == "SELL" and position is not None:
+                        # Tính lãi/lỗ
+                        exit_price = current_price
+                        pnl = (exit_price - position['entry_price']) * position['size']
+                        
+                        # Cập nhật số dư
+                        balance += pnl
+                        
+                        # Lưu giao dịch
+                        trades.append({
+                            'entry_date': position['entry_date'],
+                            'exit_date': date,
+                            'entry_price': position['entry_price'],
+                            'exit_price': exit_price,
+                            'size': position['size'],
+                            'pnl': pnl,
+                            'pnl_percent': (pnl / (position['entry_price'] * position['size'])) * 100
+                        })
+                        
+                        # Reset vị thế
+                        position = None
+                        
+                    # Cập nhật đường cong vốn
+                    if position is not None:
+                        # Nếu đang có vị thế, cập nhật giá trị hiện tại
+                        current_value = (current_price * position['size'])
+                        unrealized_pnl = current_value - (position['entry_price'] * position['size'])
+                        equity_curve.append(balance + unrealized_pnl)
+                    else:
+                        equity_curve.append(balance)
+                
+                except Exception as e:
+                    logger.error(f"Error analyzing data point {i}: {e}")
+                    continue
+        
+        except Exception as e:
+            logger.error(f"Error during backtest execution: {e}")
+            self.results['error'] = f"Error during backtest: {str(e)}"
+            
+        # Trả về kết quả ngay cả khi có lỗi
         self.results['trades'] = trades
         self.results['equity_curve'] = equity_curve
         
         # Tính các chỉ số hiệu suất
         self.calculate_metrics()
         
+        logger.info(f"Backtest completed with {len(trades)} trades")
         return self.results
     
     def calculate_metrics(self):
@@ -150,12 +192,18 @@ class Backtester:
             'winning_trades': winning_trades,
             'losing_trades': len(trades) - winning_trades
         }
+        
+        logger.info(f"Metrics calculated: Win rate {win_rate*100:.1f}%, Total PnL {total_pnl:.2f}")
     
     @property
     def period_buffer(self):
         """Số lượng nến cần thiết cho chiến lược tính toán chỉ báo"""
         # RSI và MA cần khoảng thời gian để tính toán
-        return max(30, int(self.params.get('period', 14) * 1.5))
+        if 'period' in self.params:  # RSI
+            return max(30, int(self.params.get('period', 14) * 1.5))
+        elif 'long_window' in self.params:  # MA
+            return max(30, int(self.params.get('long_window', 20) * 1.5))
+        return 30  # Mặc định
 
 
 class MockMarketData:
@@ -192,7 +240,7 @@ class MockMarketData:
             
         return klines
     
-    def get_current_price(self, symbol):
+    def get_current_price(self, symbol=None):
         """Lấy giá hiện tại từ dữ liệu"""
         if self.current_data.empty:
             return 0

@@ -17,6 +17,9 @@ from controllers.settings_controller import SettingsController
 # Import StrategyFactory
 from strategies.strategy_factory import StrategyFactory
 
+# Thêm import
+from analysis.advanced_analyzer import AdvancedAnalyzer
+
 class BotController:
     def __init__(self):
         # Trạng thái của bot
@@ -27,6 +30,9 @@ class BotController:
         self.recent_signals = deque(maxlen=20)  # Lưu 20 tín hiệu gần nhất
         self.ws_client = None
         self.strategy = None
+        
+        # Khởi tạo advanced analyzer
+        self.advanced_analyzer = AdvancedAnalyzer()
         
         # Kết nối và khởi tạo các controller con
         self.connect()
@@ -415,3 +421,85 @@ class BotController:
             self.reset_signals()
         ]
         return all(results)
+    
+    # Thêm phương thức mới để chạy backtest từ giao diện
+
+    def run_backtest(self, strategy_name, symbol, timeframe, start_date, end_date, params):
+        """Chạy backtest từ giao diện"""
+        try:
+            from backtest.backtest_runner import BacktestRunner
+            
+            runner = BacktestRunner(self.client)
+            results = runner.run_test(
+                strategy_name, 
+                symbol, 
+                timeframe, 
+                start_date, 
+                end_date, 
+                params
+            )
+            
+            return results
+        except Exception as e:
+            logger.error(f"Error running backtest: {e}")
+            return None
+            
+    def get_backtest_results_path(self):
+        """Lấy đường dẫn đến thư mục kết quả backtest"""
+        import os
+        
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "backtest_results")
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    def analyze_backtest_results(self, backtest_results):
+        """Phân tích nâng cao kết quả backtest"""
+        try:
+            symbol = self.settings_controller.get_trading_params()['symbol']
+            
+            # Xác định timeframe từ dữ liệu hoặc cài đặt
+            timeframe = "1h"  # Mặc định
+            chart_data = self.market_controller.get_chart_data()
+            if (chart_data and 'timeframe' in chart_data):
+                timeframe = chart_data['timeframe']
+            
+            # Lấy thông tin chiến lược
+            strategy_settings = self.settings_controller.get_strategy_settings()
+            strategy_name = Config.STRATEGY_NAME if hasattr(Config, 'STRATEGY_NAME') else "moving_average"
+            
+            # Tạo strategy_params dựa trên loại chiến lược
+            strategy_params = {}
+            if (strategy_name == "moving_average"):
+                strategy_params = {
+                    'short_window': strategy_settings.get('short_ma_period', 9),
+                    'long_window': strategy_settings.get('long_ma_period', 20)
+                }
+            elif (strategy_name == "rsi"):
+                strategy_params = {
+                    'period': strategy_settings.get('rsi_period', 14),
+                    'overbought': Config.RSI_OVERBOUGHT if hasattr(Config, 'RSI_OVERBOUGHT') else 70,
+                    'oversold': Config.RSI_OVERSOLD if hasattr(Config, 'RSI_OVERSOLD') else 30
+                }
+            
+            # Phân tích kết quả backtest
+            analysis_results = self.advanced_analyzer.analyze_backtest_results(
+                backtest_results,
+                symbol,
+                timeframe,
+                strategy_name,
+                strategy_params
+            )
+            
+            return analysis_results
+        except Exception as e:
+            logger.error(f"Error analyzing backtest results: {e}")
+            return {"success": False, "message": f"Lỗi phân tích: {str(e)}"}
+    
+    def generate_advanced_report(self, analysis_results, symbol, timeframe, strategy_name):
+        """Tạo báo cáo phân tích nâng cao"""
+        return self.advanced_analyzer.generate_advanced_report(
+            analysis_results, symbol, timeframe, strategy_name
+        )
+        
+    def auto_optimize_strategy(self, backtest_results, strategy_name, current_params):
+        """Tự động tối ưu hóa tham số chiến lược dựa trên kết quả backtest"""
