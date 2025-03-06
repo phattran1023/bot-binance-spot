@@ -3,6 +3,7 @@ import os
 import uuid
 from datetime import datetime
 from utils.logger import logger
+from config.settings import Config
 
 class Position:
     def __init__(self, symbol, entry_price, quantity, position_id=None, 

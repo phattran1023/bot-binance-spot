@@ -2,7 +2,7 @@ from PyQt5.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
                           QLabel, QComboBox, QPushButton, QDateEdit, QMessageBox,
                           QLineEdit, QGroupBox, QSpinBox, QTableWidget,
                           QTableWidgetItem, QHeaderView, QProgressBar, QTextBrowser,
-                          QApplication)
+                          QApplication, QScrollArea, QFrame, QWidget)
 from PyQt5.QtCore import Qt, QDate, QThread, pyqtSignal
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -96,9 +96,20 @@ class BacktestDialog(QDialog):
         
     def setupUI(self):
         self.setWindowTitle("Backtesting")
-        self.setMinimumSize(800, 600)
+        self.setMinimumSize(900, 700)  # Tăng kích thước tối thiểu của dialog
         
-        layout = QVBoxLayout(self)
+        # Tạo main layout là QVBoxLayout với scroll area
+        main_layout = QVBoxLayout(self)
+        
+        # Tạo scroll area để chứa toàn bộ nội dung
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setFrameShape(QFrame.NoFrame)  # Không hiển thị khung viền
+        
+        # Widget container cho toàn bộ nội dung
+        container_widget = QWidget()
+        layout = QVBoxLayout(container_widget)
+        layout.setContentsMargins(10, 10, 10, 10)  # Thêm margins hợp lý
         
         # Tạo form nhập cấu hình backtest
         form_group = QGroupBox("Cấu hình Backtest")
@@ -182,42 +193,61 @@ class BacktestDialog(QDialog):
         controls_layout = QHBoxLayout()
         self.run_btn = QPushButton("Chạy Backtest")
         self.run_btn.clicked.connect(self.run_backtest)
+        self.run_btn.setMinimumHeight(30)  # Tăng chiều cao nút
         
         self.analyze_btn = QPushButton("Phân tích nâng cao")
         self.analyze_btn.clicked.connect(self.show_advanced_analysis)
+        self.analyze_btn.setMinimumHeight(30)
         
         self.close_btn = QPushButton("Đóng")
         self.close_btn.clicked.connect(self.accept)
+        self.close_btn.setMinimumHeight(30)
         
         controls_layout.addWidget(self.run_btn)
         controls_layout.addWidget(self.analyze_btn)
         controls_layout.addWidget(self.close_btn)
         
         layout.addLayout(controls_layout)
+        layout.addSpacing(15)  # Thêm khoảng cách
         
         # Thêm thanh tiến trình
         self.progress_bar = QProgressBar()
         self.progress_bar.setVisible(False)  # Ẩn khi không có backtest đang chạy
+        self.progress_bar.setMinimumHeight(25)
         layout.addWidget(self.progress_bar)
+        layout.addSpacing(10)
         
         # Khu vực hiển thị kết quả
         results_group = QGroupBox("Kết quả Backtest")
         results_layout = QVBoxLayout(results_group)
         
-        # Bảng kết quả
+        # Bảng kết quả - cải thiện hiển thị
         self.results_table = QTableWidget(5, 2)
         self.results_table.setHorizontalHeaderLabels(["Chỉ số", "Giá trị"])
         self.results_table.verticalHeader().setVisible(False)
         self.results_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.results_table.setMinimumHeight(170)  # Tăng chiều cao tối thiểu cho bảng
+        self.results_table.setAlternatingRowColors(True)  # Màu sắc xen kẽ giữa các dòng
+        self.results_table.setStyleSheet("QTableWidget { gridline-color: #d0d0d0; }")
         
         # Thiết lập các hàng cho bảng kết quả
         metrics = ["Tổng lãi/lỗ", "Tỷ lệ thắng", "Profit factor", "Drawdown tối đa", "Tổng số giao dịch"]
         for i, metric in enumerate(metrics):
-            self.results_table.setItem(i, 0, QTableWidgetItem(metric))
-            self.results_table.setItem(i, 1, QTableWidgetItem("--"))
+            item = QTableWidgetItem(metric)
+            item.setTextAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            self.results_table.setItem(i, 0, item)
+            
+            value_item = QTableWidgetItem("--")
+            value_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            self.results_table.setItem(i, 1, value_item)
         
-        # Đồ thị kết quả
-        self.plot_canvas = BacktestPlot(width=8, height=4)
+        # Tăng chiều cao của các hàng
+        for i in range(5):
+            self.results_table.setRowHeight(i, 30)
+        
+        # Đồ thị kết quả - cải thiện hiển thị
+        self.plot_canvas = BacktestPlot(width=8, height=5)  # Tăng chiều cao đồ thị
+        self.plot_canvas.setMinimumHeight(250)  # Đảm bảo chiều cao tối thiểu
         
         results_layout.addWidget(self.results_table)
         results_layout.addWidget(self.plot_canvas)
@@ -245,12 +275,33 @@ class BacktestDialog(QDialog):
         self.apply_btn = QPushButton("Áp dụng đề xuất")
         self.apply_btn.clicked.connect(self.apply_recommendation)
         self.apply_btn.setEnabled(False)
+        self.apply_btn.setMinimumHeight(30)
         apply_layout.addStretch()
         apply_layout.addWidget(self.apply_btn)
         opt_layout.addLayout(apply_layout)
         
         # Thêm nhóm đề xuất vào layout chính
         layout.addWidget(self.optimization_group)
+        
+        # Thiết lập scroll area
+        scroll_area.setWidget(container_widget)
+        main_layout.addWidget(scroll_area)
+        
+        # Định dạng chung cho dialog
+        self.setStyleSheet("""
+            QGroupBox {
+                font-weight: bold;
+                border: 1px solid #cccccc;
+                border-radius: 5px;
+                margin-top: 10px;
+                padding-top: 10px;
+            }
+            QGroupBox::title {
+                subcontrol-origin: margin;
+                left: 10px;
+                padding: 0 5px 0 5px;
+            }
+        """)
     
     def on_strategy_changed(self, index):
         """Xử lý khi chiến lược thay đổi"""
@@ -417,7 +468,7 @@ class BacktestDialog(QDialog):
             from datetime import datetime
             
             # Tạo thư mục nếu chưa tồn tại
-            os.makedirs("data/backtest_results", exist_okay=True)
+            os.makedirs("data/backtest_results", exist_ok=True)
             
             # Tạo tên file với timestamp
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
