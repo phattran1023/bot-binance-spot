@@ -1,7 +1,7 @@
-from PyQt5.QtWidgets import (QMainWindow, QTabWidget, QApplication, QWidget, 
+from PyQt5.QtWidgets import (QMainWindow, QTabWidget, QWidget, 
                              QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
                              QComboBox, QStatusBar, QMessageBox, QAction)
-from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QThread
+from PyQt5.QtCore import Qt, QTimer, QSettings
 from PyQt5.QtGui import QIcon, QFont
 
 from gui.market_tab import MarketTab
@@ -32,9 +32,6 @@ class MainWindow(QMainWindow):
         
         # Setup UI
         self.initUI()
-        
-        # Khôi phục dark mode setting nếu có
-        self.restore_dark_mode_setting()
         
         # Kiểm tra trạng thái API key khi khởi động
         self.check_api_key_status()
