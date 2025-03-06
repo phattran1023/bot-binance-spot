@@ -13,3 +13,4 @@ obfuscated/
 data/backtest_results
 reports/
 config.json
+regime_params.json

@@ -1,4 +1,5 @@
 import os
+import json
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -61,3 +62,27 @@ class Config:
     ADAPTIVE_UPDATE_INTERVAL = 30  # minutes
     ADAPTIVE_CONFIDENCE_THRESHOLD = 0.6  # 0-1
     ADAPTIVE_REGIMES_COUNT = 3  # Number of market regimes to detect
+
+    @classmethod
+    def load_config(cls):
+        """Tải cài đặt từ file cấu hình nếu tồn tại"""
+        try:
+            # Tìm kiếm file cấu hình
+            config_file = 'config_backup.json'
+            if os.path.exists(config_file):
+                with open(config_file, 'r') as f:
+                    config_data = json.load(f)
+                
+                # Cập nhật các cài đặt từ file
+                for key, value in config_data.items():
+                    if hasattr(cls, key):
+                        setattr(cls, key, value)
+                
+                print(f"Đã tải cấu hình từ {config_file}")
+                return True
+        except Exception as e:
+            print(f"Lỗi khi tải cấu hình: {e}")
+        return False
+
+# Call load_config as a class method correctly
+Config.load_config()

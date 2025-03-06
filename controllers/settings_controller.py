@@ -6,8 +6,10 @@ from utils.logger import logger
 from binance.client import Client
 
 class SettingsController:
-    def __init__(self):
-        pass
+    def __init__(self, bot_controller=None):
+        self.bot_controller = bot_controller
+        # Đảm bảo rằng cấu hình được tải khi khởi tạo
+        Config.load_config()
     
     def get_api_config(self):
         """Lấy cấu hình API"""
@@ -91,6 +93,16 @@ class SettingsController:
             logger.error(f"Error saving trading params: {e}")
             return False
     
+    def update_trading_params(self, params):
+        """Cập nhật tham số giao dịch"""
+        # ...existing code...
+        
+        # Nếu symbol thay đổi, cần cập nhật tiêu đề cửa sổ
+        if 'symbol' in params and hasattr(self.bot_controller, 'market_controller'):
+            self.bot_controller.market_controller.price_updated.emit()
+        
+        # ...existing code...
+
     def get_strategy_settings(self):
         """Lấy cài đặt chiến lược"""
         return {
@@ -136,17 +148,24 @@ class SettingsController:
     def save_risk_settings(self, risk_percent, stop_loss, take_profit, use_sl_tp, trailing_stop=False):
         """Lưu cài đặt quản lý rủi ro"""
         try:
-            Config.RISK_PERCENT_PER_TRADE = risk_percent
-            Config.STOP_LOSS_PERCENT = stop_loss
-            Config.TAKE_PROFIT_PERCENT = take_profit
-            Config.USE_STOP_LOSS = use_sl_tp
-            Config.USE_TAKE_PROFIT = use_sl_tp
-            Config.USE_TRAILING_STOP = trailing_stop
+            logger.debug(f"Saving risk settings: risk={risk_percent}, sl={stop_loss}, tp={take_profit}, use_sl_tp={use_sl_tp}, trailing={trailing_stop}")
+            
+            Config.RISK_PERCENT_PER_TRADE = float(risk_percent)
+            Config.STOP_LOSS_PERCENT = float(stop_loss)
+            Config.TAKE_PROFIT_PERCENT = float(take_profit)
+            Config.USE_STOP_LOSS = bool(use_sl_tp)
+            Config.USE_TAKE_PROFIT = bool(use_sl_tp)
+            Config.USE_TRAILING_STOP = bool(trailing_stop)
             
             # Lưu vào file cấu hình
-            self._save_config_to_file()
+            result = self._save_config_to_file()
             
-            return True
+            if result:
+                logger.info("Risk settings saved successfully")
+            else:
+                logger.error("Failed to save risk settings to file")
+                
+            return result
         except Exception as e:
             logger.error(f"Error saving risk settings: {e}")
             return False
@@ -170,18 +189,26 @@ class SettingsController:
                 'SHORT_MA_PERIOD': Config.SHORT_MA_PERIOD,
                 'LONG_MA_PERIOD': Config.LONG_MA_PERIOD,
                 'RSI_PERIOD': Config.RSI_PERIOD,
+                'RSI_OVERBOUGHT': Config.RSI_OVERBOUGHT,
+                'RSI_OVERSOLD': Config.RSI_OVERSOLD,
                 'RISK_PERCENT_PER_TRADE': Config.RISK_PERCENT_PER_TRADE,
                 'STOP_LOSS_PERCENT': Config.STOP_LOSS_PERCENT,
                 'TAKE_PROFIT_PERCENT': Config.TAKE_PROFIT_PERCENT,
                 'USE_STOP_LOSS': Config.USE_STOP_LOSS,
                 'USE_TAKE_PROFIT': Config.USE_TAKE_PROFIT,
                 'USE_TRAILING_STOP': Config.USE_TRAILING_STOP,
-                'DEMO_MODE': Config.DEMO_MODE
+                'DEMO_MODE': Config.DEMO_MODE,
+                'STRATEGY_NAME': Config.STRATEGY_NAME
             }
+            
+            logger.debug(f"Writing risk settings to file: {config_data['RISK_PERCENT_PER_TRADE']}, "
+                        f"{config_data['STOP_LOSS_PERCENT']}, {config_data['TAKE_PROFIT_PERCENT']}, "
+                        f"{config_data['USE_STOP_LOSS']}, {config_data['USE_TRAILING_STOP']}")
             
             with open('config_backup.json', 'w') as f:
                 json.dump(config_data, f, indent=4)
-                
+            
+            logger.info("Đã lưu cấu hình vào file config_backup.json")
             return True
         except Exception as e:
             logger.error(f"Error saving config to file: {e}")

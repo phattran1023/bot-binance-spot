@@ -27,6 +27,17 @@ class MainWindow(QMainWindow):
         # Kiểm tra trạng thái API key khi khởi động
         self.check_api_key_status()
         
+        # Khởi tạo tiêu đề cửa sổ mặc định
+        self.base_title = "Bot Trading"
+        self.setWindowTitle(self.base_title)
+        
+        # Kết nối tới sự kiện cập nhật giá
+        if hasattr(self.bot_controller.market_controller, 'price_updated'):
+            self.bot_controller.market_controller.price_updated.connect(self.update_window_title)
+        
+        # Cập nhật tiêu đề ban đầu
+        self.update_window_title()
+        
     def initUI(self):
         # Thiết lập cửa sổ chính
         self.setWindowTitle('Bot Trading - Binance')
@@ -247,3 +258,25 @@ class MainWindow(QMainWindow):
         except ImportError as e:
             logger.error(f"Không thể mở dialog backtest: {e}")
             QMessageBox.warning(self, "Lỗi", "Chức năng backtest chưa được cài đặt đầy đủ. Vui lòng kiểm tra logs.")
+
+    def update_window_title(self):
+        """Cập nhật tiêu đề cửa sổ với thông tin giá và cặp tiền"""
+        try:
+            # Lấy thông tin cặp tiền hiện tại
+            trading_params = self.bot_controller.settings_controller.get_trading_params()
+            symbol = trading_params.get('symbol', '')
+            
+            # Lấy giá hiện tại
+            current_price = self.bot_controller.market_controller.get_current_price(symbol)
+            
+            if symbol and current_price:
+                # Format giá (chỉ hiển thị tối đa 8 chữ số thập phân)
+                formatted_price = f"{current_price:.8f}".rstrip('0').rstrip('.')
+                # Cập nhật tiêu đề cửa sổ
+                self.setWindowTitle(f"{self.base_title} - {symbol}: {formatted_price}")
+            else:
+                self.setWindowTitle(self.base_title)
+        except Exception as e:
+            # Nếu có lỗi, trả về tiêu đề mặc định
+            self.setWindowTitle(self.base_title)
+            logger.error(f"Lỗi khi cập nhật tiêu đề cửa sổ: {e}")
