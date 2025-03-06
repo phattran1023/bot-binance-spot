@@ -26,6 +26,45 @@
       "description": "Tab này cho phép bạn cấu hình các thiết lập cho bot giao dịch."
     }
   },
+  "advanced_analysis": {
+    "title": "Phân tích nâng cao",
+    "description": "Module phân tích nâng cao giúp bạn hiểu rõ hiệu suất chiến lược giao dịch thông qua nhiều góc nhìn khác nhau.",
+    "overview": {
+      "title": "Tổng quan hiệu suất",
+      "description": "Tab này cung cấp tổng quan về hiệu suất của chiến lược giao dịch.",
+      "metrics": "Các chỉ số hiệu suất quan trọng bao gồm tổng lợi nhuận, tỷ lệ thắng, profit factor và drawdown tối đa.",
+      "risk_metrics": "Các chỉ số rủi ro như Sharpe Ratio, Sortino Ratio và Recovery Factor giúp đánh giá hiệu quả điều chỉnh theo rủi ro.",
+      "rating": "Xếp hạng tổng thể dựa trên điểm số từ 0-100, tính toán từ nhiều chỉ số khác nhau."
+    },
+    "market_analysis": {
+      "title": "Phân tích điều kiện thị trường",
+      "description": "Tab này phân tích hiệu suất chiến lược trong các điều kiện thị trường khác nhau.",
+      "conditions": "Hiệu suất được phân tích trong các điều kiện thị trường như xu hướng tăng, xu hướng giảm, đi ngang và biến động cao.",
+      "best_worst": "Xác định điều kiện thị trường tốt nhất và tệ nhất cho chiến lược này.",
+      "recommendations": "Đưa ra khuyến nghị về thời điểm nên sử dụng chiến lược này."
+    },
+    "timing_analysis": {
+      "title": "Phân tích thời gian giao dịch",
+      "description": "Tab này phân tích mối quan hệ giữa thời gian giao dịch và hiệu suất.",
+      "hold_time": "Phân tích thời gian nắm giữ tối ưu cho các giao dịch.",
+      "hour_analysis": "Phân tích hiệu suất theo giờ trong ngày để xác định thời điểm giao dịch tốt nhất.",
+      "day_analysis": "Phân tích hiệu suất theo ngày trong tuần."
+    },
+    "loss_analysis": {
+      "title": "Phân tích giao dịch thua lỗ",
+      "description": "Tab này phân tích chi tiết về các giao dịch thua lỗ để tìm ra nguyên nhân và cách cải thiện.",
+      "stats": "Thống kê về số lượng, tỷ lệ, và mức độ thua lỗ trung bình.",
+      "patterns": "Phát hiện các mẫu thua lỗ lặp lại và đề xuất giải pháp.",
+      "worst_trades": "Phân tích các giao dịch thua lỗ nặng nhất để tìm nguyên nhân."
+    },
+    "parameter_optimization": {
+      "title": "Tối ưu hóa tham số",
+      "description": "Tab này phân tích các tham số chiến lược để tìm ra cấu hình tối ưu.",
+      "current_vs_optimal": "So sánh tham số hiện tại với tham số được đề xuất.",
+      "improvement": "Ước tính mức độ cải thiện khi sử dụng tham số được đề xuất.",
+      "sensitivity": "Phân tích độ nhạy của các tham số để xác định mức độ ảnh hưởng đến hiệu suất."
+    }
+  },
   "strategies": {
     "moving_average": {
       "title": "Chiến lược Moving Average Crossover",
