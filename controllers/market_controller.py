@@ -58,6 +58,62 @@ class MarketController:
                 'low': low,
                 'volume': volume
             }
+            
+            # Phân tích dữ liệu và lưu kết quả
+            try:
+                # Lấy dữ liệu để phân tích
+                chart_data = self.get_chart_data("1m", 50)
+                if not chart_data or len(chart_data.get('prices', [])) < 20:
+                    return
+                    
+                # Trích xuất dữ liệu cần thiết để phân tích
+                prices = chart_data.get('prices', [])
+                short_mas = chart_data.get('short_mas', [])
+                long_mas = chart_data.get('long_mas', [])
+                
+                # Kiểm tra đủ dữ liệu
+                if not prices or not short_mas or not long_mas:
+                    return
+                    
+                # Phân tích xu hướng đơn giản
+                last_short_ma = short_mas[-1] if short_mas else 0
+                last_long_ma = long_mas[-1] if long_mas else 0
+                current_price = prices[-1] if prices else 0
+                
+                # Xác định tín hiệu
+                signal = "NEUTRAL"
+                if last_short_ma > last_long_ma:
+                    if last_short_ma > last_short_ma * 1.001:  # Tín hiệu mạnh
+                        signal = "BUY"
+                elif last_short_ma < last_long_ma:
+                    if last_short_ma < last_short_ma * 0.999:  # Tín hiệu mạnh
+                        signal = "SELL"
+                
+                # Xác định xu hướng
+                trend = "SIDEWAY"
+                if last_short_ma > last_long_ma:
+                    trend = "UPTREND"
+                elif last_short_ma < last_long_ma:
+                    trend = "DOWNTREND"
+                
+                # Tính RSI đơn giản (giả lập)
+                rsi_value = 50  # Giá trị mặc định cho RSI
+                
+                # Tạo dict chứa kết quả phân tích
+                analysis_result = {
+                    'signal': signal,
+                    'trend': trend,
+                    'short_ma': last_short_ma,
+                    'long_ma': last_long_ma,
+                    'rsi': rsi_value,
+                    'signal_strength': abs((last_short_ma - last_long_ma) / last_long_ma) * 100 if last_long_ma else 0
+                }
+                
+                # Lưu kết quả phân tích
+                self.set_analysis_result(analysis_result)
+                
+            except Exception as e:
+                logger.error(f"Lỗi khi phân tích dữ liệu: {e}")
     
     def get_market_data(self):
         """Lấy dữ liệu thị trường"""

@@ -22,6 +22,9 @@ from analysis.advanced_analyzer import AdvancedAnalyzer
 # Thêm import mới
 from adaptive.adaptive_integration import AdaptiveIntegration
 
+# Import TimingOptimizer
+from adaptive.timing_optimizer import TimingOptimizer
+
 class BotController:
     def __init__(self):
         # Trạng thái của bot
@@ -44,6 +47,9 @@ class BotController:
         
         # Khởi tạo tích hợp thích ứng ngay lập tức thay vì chờ bot chạy
         self.adaptive_integration.initialize()
+        
+        # Khởi tạo TimingOptimizer
+        self.timing_optimizer = TimingOptimizer(self)
     
     def connect(self):
         """Kết nối tới Binance API"""
@@ -122,6 +128,10 @@ class BotController:
         self.thread = Thread(target=self._run_bot)
         self.thread.daemon = True
         self.thread.start()
+        
+        # Cập nhật phân tích thời gian trước khi bắt đầu
+        self.timing_optimizer.update_timing_analysis()
+        
         logger.info(f"Bot đã khởi động ở chế độ {'DEMO' if Config.DEMO_MODE else 'LIVE'}")
         return True
     
@@ -205,6 +215,12 @@ class BotController:
                 logger.important(f"⚠️ Phát hiện biến động thị trường cao cho {symbol}, tạm dừng giao dịch tự động")
                 return
             
+            # Kiểm tra thời điểm giao dịch trước khi phân tích
+            should_trade, reason = self.timing_optimizer.should_trade_now()
+            if not should_trade:
+                logger.warning(f"Bỏ qua giao dịch: {reason}")
+                return
+                
             # Phân tích dữ liệu thị trường - sử dụng chiến lược từ adaptive_integration nếu có
             if self.adaptive_integration.initialized:
                 strategy = self.adaptive_integration.adaptive_manager.get_current_strategy()
@@ -246,8 +262,15 @@ class BotController:
                 # Thực hiện giao dịch nếu có tín hiệu và đang ở chế độ LIVE
                 if analysis['signal'] in ['BUY', 'SELL'] and not Config.DEMO_MODE:
                     try:
-                        # Tính position_size
-                        position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
+                        # Tính position_size với tối ưu thời gian
+                        base_position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
+                        
+                        # Điều chỉnh kích thước vị thế dựa trên phân tích thời gian
+                        position_size_factor = self.timing_optimizer.get_position_size_factor()
+                        position_size = base_position_size * position_size_factor
+                        
+                        if position_size_factor != 1.0:
+                            logger.info(f"Điều chỉnh kích thước vị thế: {base_position_size:.4f} -> {position_size:.4f} (hệ số: {position_size_factor:.2f})")
                         
                         if position_size and analysis['signal'] == 'BUY':
                             order = self.trade_controller.trade_executor.place_market_buy(symbol, position_size)
@@ -281,8 +304,15 @@ class BotController:
                 # Trong chế độ DEMO, chỉ ghi lại giao dịch
                 elif analysis['signal'] in ['BUY', 'SELL'] and Config.DEMO_MODE:
                     try:
-                        # Tính position_size
-                        position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
+                        # Tính position_size với tối ưu thời gian
+                        base_position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
+                        
+                        # Điều chỉnh kích thước vị thế dựa trên phân tích thời gian
+                        position_size_factor = self.timing_optimizer.get_position_size_factor()
+                        position_size = base_position_size * position_size_factor
+                        
+                        if position_size_factor != 1.0:
+                            logger.info(f"[DEMO] Điều chỉnh kích thước vị thế: {base_position_size:.4f} -> {position_size:.4f} (hệ số: {position_size_factor:.2f})")
                         
                         if position_size and analysis['signal'] == 'BUY':
                             entry_price = self.market_controller.get_current_price()
@@ -578,3 +608,34 @@ class BotController:
         if not hasattr(self, 'adaptive_integration') or not self.adaptive_integration:
             return []
         return self.adaptive_integration.get_regime_change_history()
+    
+    def process_signals(self):
+        
+        # Kiểm tra thời điểm giao dịch trước khi xử lý tín hiệu
+        should_trade, reason = self.timing_optimizer.should_trade_now()
+        if not should_trade:
+            logger.warning(f"Bỏ qua tín hiệu giao dịch: {reason}")
+            return
+            
+        # Lấy kích thước vị thế cơ bản trước khi điều chỉnh
+        base_quantity = self.position_controller.calculate_position_size(
+            Config.TRADING_SYMBOL, 
+            Config.RISK_PERCENT_PER_TRADE
+        )
+        
+        # Điều chỉnh kích thước vị thế dựa trên phân tích thời điểm
+        position_size_factor = self.timing_optimizer.get_position_size_factor()
+        if position_size_factor != 1.0:
+            # Áp dụng hệ số vào kích thước vị thế
+            adjusted_quantity = base_quantity * position_size_factor
+            logger.info(f"Điều chỉnh kích thước vị thế từ {base_quantity} thành {adjusted_quantity} (hệ số: {position_size_factor})")
+            # Cập nhật quantity để sử dụng trong giao dịch
+            quantity = adjusted_quantity
+        else:
+            # Nếu không có điều chỉnh, sử dụng kích thước cơ bản
+            quantity = base_quantity
+
+        
+    def get_trade_history(self):
+        """Lấy lịch sử giao dịch để phân tích"""
+        return self.trade_controller.get_recent_trades(limit=100)

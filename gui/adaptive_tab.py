@@ -2,13 +2,16 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                            QPushButton, QTableWidget, QTableWidgetItem, QGroupBox,
                            QCheckBox, QTabWidget, QComboBox,
                            QHeaderView, QFrame,
-                           QFormLayout, QMessageBox, QSpacerItem, QSizePolicy)
+                           QFormLayout, QMessageBox, QSpacerItem, QSizePolicy, QSpinBox)
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor, QBrush
 import pandas as pd
 from datetime import datetime, timedelta
 from utils.logger import logger
 from gui.utils import create_label, StyleSheet, add_help_button
+import matplotlib.pyplot as plt
+from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+import numpy as np
 
 class AdaptiveTab(QWidget):
     """Tab hiển thị và điều khiển chức năng tham số động"""
@@ -58,6 +61,10 @@ class AdaptiveTab(QWidget):
         # Tab Cài đặt
         self.settings_tab = self.create_settings_tab()
         self.tab_widget.addTab(self.settings_tab, "Cài đặt")
+        
+        # Tab Tối ưu hóa thời điểm giao dịch
+        self.timing_tab = self.create_timing_tab()
+        self.tab_widget.addTab(self.timing_tab, "Tối ưu hóa thời điểm")
         
         layout.addWidget(self.tab_widget)
         
@@ -285,6 +292,320 @@ class AdaptiveTab(QWidget):
         layout.addStretch()
         
         return widget
+    
+    def create_timing_tab(self):
+        """Tạo tab tối ưu hóa thời điểm giao dịch"""
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        
+        # Header with help button
+        header_layout = QHBoxLayout()
+        title_label = QLabel("Tham số động & Tối ưu hóa giao dịch")
+        title_label.setStyleSheet("font-size: 14px; font-weight: bold;")
+        header_layout.addWidget(title_label)
+        
+        # Add help button
+        add_help_button(self, header_layout, "tabs.adaptive")
+        
+        header_layout.addStretch()
+        layout.addLayout(header_layout)
+        
+        # Timing Optimization Group
+        timing_group = QGroupBox("Tối ưu hóa thời điểm giao dịch")
+        timing_layout = QVBoxLayout(timing_group)
+        
+        # Enable checkbox
+        self.enable_timing_cb = QCheckBox("Bật tối ưu hóa thời điểm giao dịch")
+        self.enable_timing_cb.setChecked(True)
+        self.enable_timing_cb.toggled.connect(self.update_timing_settings)
+        timing_layout.addWidget(self.enable_timing_cb)
+        
+        # Options for timing optimization
+        options_layout = QHBoxLayout()
+        
+        self.restrict_bad_periods_cb = QCheckBox("Hạn chế giao dịch vào thời điểm kém hiệu quả")
+        self.restrict_bad_periods_cb.setChecked(True)
+        self.restrict_bad_periods_cb.toggled.connect(self.update_timing_settings)
+        options_layout.addWidget(self.restrict_bad_periods_cb)
+        
+        self.adjust_position_cb = QCheckBox("Điều chỉnh kích thước vị thế theo thời điểm")
+        self.adjust_position_cb.setChecked(True)
+        self.adjust_position_cb.toggled.connect(self.update_timing_settings)
+        options_layout.addWidget(self.adjust_position_cb)
+        
+        timing_layout.addLayout(options_layout)
+        
+        # Position size adjustment settings
+        adjustment_layout = QHBoxLayout()
+        
+        adjustment_layout.addWidget(QLabel("Tăng tối đa:"))
+        self.max_increase_spin = QSpinBox()
+        self.max_increase_spin.setRange(0, 100)
+        self.max_increase_spin.setValue(50)
+        self.max_increase_spin.setSuffix("%")
+        self.max_increase_spin.valueChanged.connect(self.update_timing_settings)
+        adjustment_layout.addWidget(self.max_increase_spin)
+        
+        adjustment_layout.addWidget(QLabel("Giảm tối đa:"))
+        self.max_decrease_spin = QSpinBox()
+        self.max_decrease_spin.setRange(0, 90)
+        self.max_decrease_spin.setValue(50)
+        self.max_decrease_spin.setSuffix("%")
+        self.max_decrease_spin.valueChanged.connect(self.update_timing_settings)
+        adjustment_layout.addWidget(self.max_decrease_spin)
+        
+        adjustment_layout.addStretch()
+        timing_layout.addLayout(adjustment_layout)
+        
+        # Analysis controls
+        analysis_layout = QHBoxLayout()
+        
+        self.analyze_btn = QPushButton("Phân tích dữ liệu giao dịch")
+        self.analyze_btn.clicked.connect(self.run_timing_analysis)
+        analysis_layout.addWidget(self.analyze_btn)
+        
+        self.reset_analysis_btn = QPushButton("Xóa phân tích")
+        self.reset_analysis_btn.clicked.connect(self.reset_timing_analysis)
+        analysis_layout.addWidget(self.reset_analysis_btn)
+        
+        analysis_layout.addStretch()
+        timing_layout.addLayout(analysis_layout)
+        
+        layout.addWidget(timing_group)
+        
+        # Results visualization
+        results_group = QGroupBox("Kết quả phân tích thời gian")
+        results_layout = QVBoxLayout(results_group)
+        
+        # Add graph for visualizing hourly performance
+        self.figure = plt.figure(figsize=(5, 4))
+        self.canvas = FigureCanvas(self.figure)
+        results_layout.addWidget(self.canvas)
+        
+        # Add table for showing best/worst times
+        self.timing_table = QTableWidget(0, 3)
+        self.timing_table.setHorizontalHeaderLabels(["Thời điểm", "Lợi nhuận TB", "Tỷ lệ thắng"])
+        self.timing_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        results_layout.addWidget(self.timing_table)
+        
+        layout.addWidget(results_group)
+        
+        # Load current settings
+        self.load_timing_settings()
+        
+        # Initial visualization
+        self.update_timing_visualization()
+        
+        layout.addStretch()
+        
+        return widget
+    
+    def load_timing_settings(self):
+        """Load current timing optimization settings"""
+        try:
+            settings = self.bot_controller.timing_optimizer.get_settings()
+            
+            self.enable_timing_cb.setChecked(settings.get('enabled', True))
+            self.restrict_bad_periods_cb.setChecked(settings.get('restrict_bad_periods', True))
+            self.adjust_position_cb.setChecked(settings.get('adjust_position_size', True))
+            self.max_increase_spin.setValue(settings.get('max_position_increase', 50))
+            self.max_decrease_spin.setValue(settings.get('min_position_decrease', 50))
+            
+        except Exception as e:
+            print(f"Error loading timing settings: {e}")
+            
+    def update_timing_settings(self):
+        """Update timing optimization settings"""
+        try:
+            new_settings = {
+                'enabled': self.enable_timing_cb.isChecked(),
+                'restrict_bad_periods': self.restrict_bad_periods_cb.isChecked(),
+                'adjust_position_size': self.adjust_position_cb.isChecked(),
+                'max_position_increase': self.max_increase_spin.value(),
+                'min_position_decrease': self.max_decrease_spin.value()
+            }
+            
+            self.bot_controller.timing_optimizer.update_settings(new_settings)
+            
+        except Exception as e:
+            print(f"Error updating timing settings: {e}")
+            
+    def run_timing_analysis(self):
+        """Run timing analysis on historical trade data"""
+        try:
+            result = self.bot_controller.timing_optimizer.update_timing_analysis(force=True)
+            
+            if result:
+                self.update_timing_visualization()
+                from PyQt5.QtWidgets import QMessageBox
+                QMessageBox.information(self, "Phân tích thành công", 
+                                       "Đã phân tích và tối ưu hóa thời gian giao dịch thành công.")
+            else:
+                from PyQt5.QtWidgets import QMessageBox
+                QMessageBox.warning(self, "Phân tích thất bại", 
+                                  "Không thể phân tích thời gian. Hãy đảm bảo có ít nhất 20 giao dịch.")
+                
+        except Exception as e:
+            print(f"Error running timing analysis: {e}")
+            from PyQt5.QtWidgets import QMessageBox
+            QMessageBox.critical(self, "Lỗi", f"Lỗi khi phân tích thời gian: {str(e)}")
+            
+    def reset_timing_analysis(self):
+        """Reset timing analysis data"""
+        try:
+            # Reset timing analysis in the optimizer
+            self.bot_controller.timing_optimizer.timing_analysis = None
+            self.bot_controller.timing_optimizer.settings['optimal_timing'] = None
+            self.bot_controller.timing_optimizer.last_analysis_time = None
+            self.bot_controller.timing_optimizer._save_settings()
+            
+            # Clear visualization
+            self.update_timing_visualization()
+            
+            from PyQt5.QtWidgets import QMessageBox
+            QMessageBox.information(self, "Xóa phân tích", "Đã xóa dữ liệu phân tích thời gian.")
+            
+        except Exception as e:
+            print(f"Error resetting timing analysis: {e}")
+            
+    def update_timing_visualization(self):
+        """Update the visualization of timing analysis results"""
+        try:
+            # Clear the current figure
+            self.figure.clear()
+            
+            # Get the timing analysis results
+            timing_optimizer = self.bot_controller.timing_optimizer
+            optimal_timing = timing_optimizer.settings.get('optimal_timing')
+            
+            if not optimal_timing or not optimal_timing.get('best_hours'):
+                # No data available
+                ax = self.figure.add_subplot(111)
+                ax.text(0.5, 0.5, "Chưa có dữ liệu phân tích thời gian", 
+                       horizontalalignment='center', verticalalignment='center')
+                ax.axis('off')
+                self.canvas.draw()
+                
+                # Clear table
+                self.timing_table.setRowCount(0)
+                return
+            
+            # Plot hourly performance
+            ax = self.figure.add_subplot(111)
+            
+            # Get hourly performance data
+            hours = range(24)
+            returns = []
+            
+            for hour in hours:
+                hour_data = None
+                for h in optimal_timing.get('best_hours', []):
+                    if h['hour'] == hour:
+                        hour_data = h
+                        break
+                        
+                if not hour_data:
+                    for h in optimal_timing.get('worst_hours', []):
+                        if h['hour'] == hour:
+                            hour_data = h
+                            break
+                
+                returns.append(hour_data['avg_return'] if hour_data else 0)
+            
+            # Create bar colors based on returns
+            colors = ['green' if r > 0 else 'red' for r in returns]
+            
+            # Plot the bars
+            bars = ax.bar(hours, returns, color=colors, alpha=0.7)
+            
+            # Customize the plot
+            ax.set_xlabel('Giờ trong ngày')
+            ax.set_ylabel('Lợi nhuận trung bình (%)')
+            ax.set_title('Hiệu suất theo giờ trong ngày')
+            ax.set_xticks(hours)
+            ax.grid(True, linestyle='--', alpha=0.7)
+            
+            # Draw the figure
+            self.canvas.draw()
+            
+            # Update the table
+            self.update_timing_table(optimal_timing)
+            
+        except Exception as e:
+            print(f"Error updating timing visualization: {e}")
+            
+    def update_timing_table(self, optimal_timing):
+        """Update the table showing best and worst trading times"""
+        try:
+            # Clear existing rows
+            self.timing_table.setRowCount(0)
+            
+            # Add best hours
+            best_hours = optimal_timing.get('best_hours', [])
+            for i, hour_data in enumerate(best_hours[:3]):  # Top 3 best hours
+                row = self.timing_table.rowCount()
+                self.timing_table.insertRow(row)
+                
+                hour_text = f"{hour_data['hour']}:00 (Tốt nhất)"
+                self.timing_table.setItem(row, 0, QTableWidgetItem(hour_text))
+                self.timing_table.setItem(row, 1, QTableWidgetItem(f"{hour_data['avg_return']:.2f}%"))
+                self.timing_table.setItem(row, 2, QTableWidgetItem(f"{hour_data['win_rate']*100:.1f}%"))
+                
+                # Set green background for good hours
+                for col in range(3):
+                    self.timing_table.item(row, col).setBackground(Qt.green)
+                    self.timing_table.item(row, col).setForeground(Qt.black)
+            
+            # Add worst hours
+            worst_hours = optimal_timing.get('worst_hours', [])
+            for i, hour_data in enumerate(worst_hours[:3]):  # Top 3 worst hours
+                row = self.timing_table.rowCount()
+                self.timing_table.insertRow(row)
+                
+                hour_text = f"{hour_data['hour']}:00 (Kém nhất)"
+                self.timing_table.setItem(row, 0, QTableWidgetItem(hour_text))
+                self.timing_table.setItem(row, 1, QTableWidgetItem(f"{hour_data['avg_return']:.2f}%"))
+                self.timing_table.setItem(row, 2, QTableWidgetItem(f"{hour_data['win_rate']*100:.1f}%"))
+                
+                # Set red background for bad hours
+                for col in range(3):
+                    self.timing_table.item(row, col).setBackground(Qt.red)
+                    self.timing_table.item(row, col).setForeground(Qt.white)
+                    
+            # Add best days
+            best_days = optimal_timing.get('best_days', [])
+            for i, day_data in enumerate(best_days[:2]):  # Top 2 best days
+                row = self.timing_table.rowCount()
+                self.timing_table.insertRow(row)
+                
+                day_text = f"{day_data['day']} (Tốt nhất)"
+                self.timing_table.setItem(row, 0, QTableWidgetItem(day_text))
+                self.timing_table.setItem(row, 1, QTableWidgetItem(f"{day_data['avg_return']:.2f}%"))
+                self.timing_table.setItem(row, 2, QTableWidgetItem(f"{day_data['win_rate']*100:.1f}%"))
+                
+                # Set light green background for good days
+                for col in range(3):
+                    self.timing_table.item(row, col).setBackground(Qt.cyan)
+                    self.timing_table.item(row, col).setForeground(Qt.black)
+                    
+            # Add worst days
+            worst_days = optimal_timing.get('worst_days', [])
+            for i, day_data in enumerate(worst_days[:2]):  # Top 2 worst days
+                row = self.timing_table.rowCount()
+                self.timing_table.insertRow(row)
+                
+                day_text = f"{day_data['day']} (Kém nhất)"
+                self.timing_table.setItem(row, 0, QTableWidgetItem(day_text))
+                self.timing_table.setItem(row, 1, QTableWidgetItem(f"{day_data['avg_return']:.2f}%"))
+                self.timing_table.setItem(row, 2, QTableWidgetItem(f"{day_data['win_rate']*100:.1f}%"))
+                
+                # Set orange background for bad days
+                for col in range(3):
+                    self.timing_table.item(row, col).setBackground(Qt.yellow)
+                    self.timing_table.item(row, col).setForeground(Qt.black)
+                
+        except Exception as e:
+            print(f"Error updating timing table: {e}")
     
     def update_ui(self):
         """Cập nhật thông tin hiển thị UI"""

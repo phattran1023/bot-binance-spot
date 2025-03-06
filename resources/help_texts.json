@@ -74,6 +74,21 @@
         "point4": "Giảm thời gian quản lý tham số thủ công"
       },
       "notes": "Lưu ý: Tính năng này hoạt động tốt nhất khi có đủ dữ liệu lịch sử và bot đã chạy trong một khoảng thời gian."
+    },
+    "timing_optimization": {
+      "title": "Tối ưu hóa thời điểm giao dịch",
+      "content": [
+        "Tab này cho phép bạn cấu hình và quản lý tối ưu hóa thời điểm giao dịch dựa trên phân tích lịch sử các giao dịch trước đó.",
+        "Bot sẽ xác định thời gian nào trong ngày và ngày nào trong tuần mang lại hiệu suất tốt nhất, và điều chỉnh chiến lược giao dịch tương ứng.",
+        "",
+        "Các cài đặt bao gồm:",
+        "- Bật/tắt tối ưu hóa thời điểm",
+        "- Hạn chế giao dịch vào thời điểm kém hiệu quả (tránh giờ và ngày có tỷ lệ thắng thấp)",
+        "- Điều chỉnh kích thước vị thế theo thời điểm (tăng vốn khi giao dịch vào giờ/ngày tốt)",
+        "- Cài đặt tăng/giảm kích thước vị thế tối đa",
+        "",
+        "Để phân tích thời điểm giao dịch, bạn cần có ít nhất 20 giao dịch trong lịch sử."
+      ]
     }
   },
   "advanced_analysis": {
