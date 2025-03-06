@@ -95,13 +95,19 @@ class SettingsController:
     
     def update_trading_params(self, params):
         """Cập nhật tham số giao dịch"""
-        # ...existing code...
-        
-        # Nếu symbol thay đổi, cần cập nhật tiêu đề cửa sổ
-        if 'symbol' in params and hasattr(self.bot_controller, 'market_controller'):
-            self.bot_controller.market_controller.price_updated.emit()
-        
-        # ...existing code...
+        try:
+            if 'symbol' in params:
+                Config.TRADING_SYMBOL = params['symbol']
+            if 'quantity' in params:
+                Config.QUANTITY = params['quantity']
+            
+            # Lưu vào file cấu hình
+            self._save_config_to_file()
+            
+            return True
+        except Exception as e:
+            logger.error(f"Error updating trading params: {e}")
+            return False
 
     def get_strategy_settings(self):
         """Lấy cài đặt chiến lược"""
