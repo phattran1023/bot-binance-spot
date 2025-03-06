@@ -17,6 +17,7 @@ pyqtgraph==0.13.1
 
 # Giao diện người dùng
 PyQt5==5.15.7
+PyQtChart==5.15.6  # Thêm PyQtChart cho chức năng biểu đồ
 
 # Tiện ích
 joblib==1.1.0  # Để lưu/tải mô hình

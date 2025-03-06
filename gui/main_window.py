@@ -15,6 +15,9 @@ from utils.logger import logger
 
 from datetime import datetime
 
+# Thêm import AdaptiveTab
+from gui.adaptive_tab import AdaptiveTab
+
 class MainWindow(QMainWindow):
     def __init__(self, bot_controller):
         super().__init__()
@@ -86,6 +89,10 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.settings_tab, "Cài đặt")
         self.positions_tab = PositionsTab(self.bot_controller)
         self.tabs.addTab(self.positions_tab, "Vị thế")
+
+        # Thêm tab Tham số động sau tab Giao dịch
+        self.adaptive_tab = AdaptiveTab(self.bot_controller)
+        self.tabs.addTab(self.adaptive_tab, "Tham số động")
         
         # Kết nối sự kiện chuyển tab để quản lý cập nhật biểu đồ
         self.tabs.currentChanged.connect(self.handle_tab_change)

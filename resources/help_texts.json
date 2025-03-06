@@ -24,6 +24,56 @@
     "positions": {
       "title": "Tab Vị thế",
       "description": "Tab này cho phép bạn cấu hình các thiết lập cho bot giao dịch."
+    },
+    "settings": {
+      "title": "Tab Cài đặt",
+      "description": "Tab này cho phép bạn cấu hình các thiết lập cho bot giao dịch.",
+      "api_settings": "Cài đặt API key và API secret cho tài khoản Binance.",
+      "trading_params": "Cài đặt cặp tiền và số lượng giao dịch mặc định.",
+      "strategy_settings": "Cài đặt tham số cho các chiến lược giao dịch.",
+      "risk_settings": "Cài đặt quản lý rủi ro như Stop Loss và Take Profit."
+    },
+    "adaptive": {
+      "title": "Tab Tham Số Động",
+      "description": "Tab này quản lý việc tự động điều chỉnh tham số chiến lược dựa trên giai đoạn thị trường.",
+      "introduction": "Tính năng Tham Số Động tự động điều chỉnh chiến lược giao dịch dựa trên phân tích giai đoạn thị trường hiện tại như 'Tăng giá ổn định', 'Giảm giá biến động cao', hoặc 'Sideway'.",
+      "overview_tab": "Tab Tổng quan hiển thị giai đoạn thị trường hiện tại và các tham số đang được áp dụng.",
+      "history_tab": "Tab Lịch sử hiển thị lịch sử các lần chuyển đổi giữa các giai đoạn thị trường.",
+      "regimes_tab": "Tab Giai đoạn thị trường cung cấp thông tin chi tiết về các giai đoạn và tham số tối ưu.",
+      "settings_tab": "Tab Cài đặt cho phép tùy chỉnh hành vi của chức năng tham số động.",
+      "usage": {
+        "title": "Cách sử dụng",
+        "step1": "Đảm bảo bạn đã kết nối với API và có đủ dữ liệu lịch sử.",
+        "step2": "Nhấn nút 'Phát hiện giai đoạn' để xác định giai đoạn thị trường hiện tại.",
+        "step3": "Bật chức năng tham số động trong tab Cài đặt để kích hoạt tính năng.",
+        "step4": "Theo dõi các thay đổi trong tab Lịch sử để đánh giá hiệu quả của tính năng."
+      },
+      "common_issues": {
+        "title": "Xử lý các vấn đề thường gặp",
+        "no_data": {
+          "title": "Không đủ dữ liệu lịch sử",
+          "description": "Khi gặp thông báo này, hãy đảm bảo rằng:",
+          "step1": "Bạn đã cài đặt đúng cặp giao dịch trong Cài đặt Giao dịch.",
+          "step2": "Bot đã chạy đủ lâu để thu thập dữ liệu (ít nhất 30 phút).",
+          "step3": "API key có quyền truy cập dữ liệu lịch sử.",
+          "step4": "Thử sử dụng cặp tiền có thanh khoản cao như BTC/USDT."
+        },
+        "not_initialized": {
+          "title": "Chức năng chưa được khởi tạo",
+          "description": "Khi gặp lỗi này, bạn có thể:",
+          "step1": "Chọn 'Có' khi được hỏi để khởi tạo thủ công.",
+          "step2": "Khởi động bot để khởi tạo tự động.",
+          "step3": "Kiểm tra log hệ thống để biết thêm chi tiết về lỗi."
+        }
+      },
+      "benefits": {
+        "title": "Lợi ích",
+        "point1": "Tự động điều chỉnh chiến lược theo điều kiện thị trường",
+        "point2": "Giảm thiểu tác động của biến động thị trường",
+        "point3": "Tối ưu hóa hiệu suất giao dịch trong các giai đoạn khác nhau",
+        "point4": "Giảm thời gian quản lý tham số thủ công"
+      },
+      "notes": "Lưu ý: Tính năng này hoạt động tốt nhất khi có đủ dữ liệu lịch sử và bot đã chạy trong một khoảng thời gian."
     }
   },
   "advanced_analysis": {

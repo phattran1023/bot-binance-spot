@@ -1,71 +1,214 @@
-from PyQt5.QtWidgets import QDialog, QVBoxLayout, QTextEdit, QLabel, QPushButton, QHBoxLayout
+import json
+import os
+from PyQt5.QtWidgets import QDialog, QVBoxLayout, QLabel, QPushButton, QScrollArea, QWidget, QTextBrowser, QTextEdit, QHBoxLayout
 from PyQt5.QtGui import QFont
 from PyQt5.QtCore import Qt
 from utils.text_provider import text_provider
 
 class HelpDialog(QDialog):
-    def __init__(self, help_section, parent=None):
+    """Dialog hiển thị nội dung trợ giúp từ file JSON"""
+    
+    def __init__(self, help_key, parent=None):
+        """
+        Khởi tạo dialog trợ giúp
+        
+        Parameters:
+        -----------
+        help_key : str
+            Key trong file help_texts.json để lấy nội dung trợ giúp
+            Ví dụ: "tabs.adaptive" sẽ lấy nội dung từ help_texts["tabs"]["adaptive"]
+        parent : QWidget
+            Widget cha
+        """
         super().__init__(parent)
-        self.help_section = help_section
-        self.setupUI()
+        self.help_key = help_key
+        self.help_data = self.load_help_data(help_key)
+        self.initUI()
         
-    def setupUI(self):
+    def load_help_data(self, key):
+        """
+        Tải dữ liệu trợ giúp từ file JSON dựa trên key
+        
+        Parameters:
+        -----------
+        key : str
+            Đường dẫn đến dữ liệu, phân tách bằng dấu chấm
+            Ví dụ: "tabs.adaptive" sẽ lấy help_texts["tabs"]["adaptive"]
+            
+        Returns:
+        --------
+        dict
+            Dữ liệu trợ giúp, hoặc None nếu không tìm thấy
+        """
+        try:
+            # Tải file JSON
+            json_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'resources', 'help_texts.json')
+            
+            if not os.path.exists(json_path):
+                return {"title": "Không tìm thấy file trợ giúp", "description": "File help_texts.json không tồn tại."}
+            
+            with open(json_path, 'r', encoding='utf-8') as f:
+                help_texts = json.load(f)
+            
+            # Phân tích key và truy cập dữ liệu
+            keys = key.split('.')
+            data = help_texts
+            
+            for k in keys:
+                if k in data:
+                    data = data[k]
+                else:
+                    return {"title": "Không tìm thấy nội dung", "description": f"Không tìm thấy nội dung trợ giúp cho key '{key}'."}
+            
+            return data
+            
+        except Exception as e:
+            return {"title": "Lỗi tải nội dung trợ giúp", "description": f"Lỗi: {str(e)}"}
+    
+    def initUI(self):
+        """Khởi tạo giao diện dialog"""
+        # Đặt các thuộc tính cơ bản của dialog
         self.setWindowTitle("Trợ giúp")
-        self.setMinimumSize(500, 300)
+        self.setMinimumSize(700, 500)
+        self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
         
+        # Layout chính
         layout = QVBoxLayout(self)
         
-        # Get help text from text provider
-        help_title = text_provider.get_text(f"{self.help_section}.title", "Trợ giúp")
-        help_description = text_provider.get_text(f"{self.help_section}.description", "Không có thông tin trợ giúp nào.")
+        # Tạo nội dung HTML từ dữ liệu trợ giúp
+        html_content = self.create_html_content()
         
-        # Title
-        title_label = QLabel(help_title)
-        title_font = QFont()
-        title_font.setPointSize(14)
-        title_font.setBold(True)
-        title_label.setFont(title_font)
-        layout.addWidget(title_label)
+        # Hiển thị nội dung HTML
+        text_browser = QTextBrowser()
+        text_browser.setHtml(html_content)
+        text_browser.setOpenExternalLinks(True)
+        layout.addWidget(text_browser)
         
-        # Add text edit for detailed help
-        help_text = QTextEdit()
-        help_text.setReadOnly(True)
-        
-        # Combine all help text
-        # Đơn giản hóa cách xử lý dữ liệu để tránh lỗi không tìm thấy các trường _title
-        full_help_text = help_description + "\n\n"
-        
-        # SLTP Help có các trường bổ sung để hiển thị
-        if self.help_section == 'sltp_help':
-            for field in ['stop_loss_explanation', 'take_profit_explanation', 'calculation', 
-                         'auto_mode', 'demo_note', 'live_note', 'settings_tip']:
-                field_text = text_provider.get_text(f"{self.help_section}.{field}", "")
-                if field_text:
-                    # Tạo tiêu đề từ tên trường
-                    title = field.replace('_', ' ').title()
-                    full_help_text += f"<b>{title}</b><br>{field_text}<br><br>"
-                    
-        elif self.help_section == 'trailing_stop_help':
-            for field in ['how_it_works', 'benefits', 'implementation', 'example']:
-                field_text = text_provider.get_text(f"{self.help_section}.{field}", "")
-                if field_text:
-                    # Tạo tiêu đề từ tên trường
-                    title = field.replace('_', ' ').title()
-                    full_help_text += f"<b>{title}</b><br>{field_text}<br><br>"
-        
-        # Set the rich text
-        help_text.setHtml(full_help_text.replace("\n", "<br>"))
-        
-        layout.addWidget(help_text)
-        
-        # Add close button
+        # Nút đóng
         button_layout = QHBoxLayout()
+        button_layout.addStretch()
         close_button = QPushButton("Đóng")
         close_button.clicked.connect(self.accept)
-        button_layout.addStretch()
+        close_button.setFixedWidth(100)
         button_layout.addWidget(close_button)
-        
         layout.addLayout(button_layout)
+        
+    def create_html_content(self):
+        """
+        Tạo nội dung HTML đầy đủ từ dữ liệu trợ giúp
+        
+        Returns:
+        --------
+        str
+            Nội dung HTML
+        """
+        # Khởi tạo văn bản HTML với CSS cơ bản
+        html_content = """
+        <html>
+        <head>
+        <style>
+            body { font-family: Arial, sans-serif; line-height: 1.5; }
+            h1 { color: #2c3e50; font-size: 24px; margin-bottom: 15px; }
+            h2 { color: #3498db; font-size: 20px; margin-top: 25px; margin-bottom: 10px; }
+            h3 { color: #2980b9; font-size: 16px; margin-top: 15px; }
+            p { margin: 8px 0; }
+            ul { margin-top: 5px; margin-bottom: 15px; }
+            li { margin-bottom: 5px; }
+            .benefit { background-color: #e8f4fc; padding: 8px; border-left: 4px solid #3498db; margin: 10px 0; }
+            .warning { background-color: #fff5e6; padding: 8px; border-left: 4px solid #e67e22; margin: 10px 0; }
+            .note { background-color: #f8f9fa; padding: 8px; border-left: 4px solid #7f8c8d; margin: 10px 0; font-style: italic; }
+        </style>
+        </head>
+        <body>
+        """
+        
+        # Thêm tiêu đề
+        title = self.help_data.get("title", "Trợ giúp")
+        html_content += f"<h1>{title}</h1>"
+        
+        # Thêm mô tả chính
+        description = self.help_data.get("description", "")
+        if description:
+            html_content += f"<p>{description}</p>"
+            
+        # Thêm phần giới thiệu nếu có
+        introduction = self.help_data.get("introduction", "")
+        if introduction:
+            html_content += f"<p>{introduction}</p>"
+            
+        # Thêm thông tin về các tab nếu có
+        for tab_key in ["overview_tab", "history_tab", "regimes_tab", "settings_tab"]:
+            tab_info = self.help_data.get(tab_key, "")
+            if tab_info:
+                tab_name = tab_key.replace("_tab", "").capitalize()
+                html_content += f"<p><strong>Tab {tab_name}:</strong> {tab_info}</p>"
+                
+        # Thêm phần hướng dẫn sử dụng nếu có
+        usage = self.help_data.get("usage", {})
+        if usage:
+            html_content += f"<h2>{usage.get('title', 'Cách sử dụng')}</h2>"
+            html_content += "<ol>"
+            for i in range(1, 10):  # Giả định tối đa 10 bước
+                step_key = f"step{i}"
+                if step_key in usage:
+                    html_content += f"<li>{usage[step_key]}</li>"
+            html_content += "</ol>"
+            
+        # Thêm phần vấn đề thường gặp
+        common_issues = self.help_data.get("common_issues", {})
+        if common_issues:
+            html_content += f"<h2>{common_issues.get('title', 'Xử lý vấn đề thường gặp')}</h2>"
+            
+            # Vấn đề 1: Không đủ dữ liệu
+            no_data = common_issues.get("no_data", {})
+            if no_data:
+                html_content += f"<h3>{no_data.get('title', 'Không đủ dữ liệu')}</h3>"
+                html_content += f"<p>{no_data.get('description', '')}</p>"
+                
+                html_content += "<ul>"
+                for i in range(1, 10):
+                    step_key = f"step{i}"
+                    if step_key in no_data:
+                        html_content += f"<li>{no_data[step_key]}</li>"
+                html_content += "</ul>"
+                
+            # Vấn đề 2: Chưa được khởi tạo
+            not_initialized = common_issues.get("not_initialized", {})
+            if not_initialized:
+                html_content += f"<h3>{not_initialized.get('title', 'Chức năng chưa được khởi tạo')}</h3>"
+                html_content += f"<p>{not_initialized.get('description', '')}</p>"
+                
+                html_content += "<ul>"
+                for i in range(1, 10):
+                    step_key = f"step{i}"
+                    if step_key in not_initialized:
+                        html_content += f"<li>{not_initialized[step_key]}</li>"
+                html_content += "</ul>"
+                
+        # Thêm phần lợi ích
+        benefits = self.help_data.get("benefits", {})
+        if benefits:
+            html_content += f"<h2>{benefits.get('title', 'Lợi ích')}</h2>"
+            html_content += "<div class='benefit'><ul>"
+            
+            for i in range(1, 10):
+                benefit_key = f"point{i}"
+                if benefit_key in benefits:
+                    html_content += f"<li>{benefits[benefit_key]}</li>"
+                    
+            html_content += "</ul></div>"
+            
+        # Thêm ghi chú cuối cùng
+        notes = self.help_data.get("notes", "")
+        if notes:
+            html_content += f"<div class='note'>{notes}</div>"
+            
+        html_content += """
+        </body>
+        </html>
+        """
+        
+        return html_content
 
 class MainHelpDialog(QDialog):
     def __init__(self, parent=None):

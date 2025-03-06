@@ -21,15 +21,21 @@ class StyleSheet:
         }
     """
 
-def create_label(text, bold=False, size=None):
-    """Create a label with optional formatting"""
+def create_label(text, bold=False, size=None, color=None):
+    """Create a QLabel with specified styling"""
     label = QLabel(text)
-    font = label.font()
+    
+    style = []
     if bold:
-        font.setBold(True)
+        style.append("font-weight: bold")
     if size:
-        font.setPointSize(size)
-    label.setFont(font)
+        style.append(f"font-size: {size}px")
+    if color:
+        style.append(f"color: {color}")
+        
+    if style:
+        label.setStyleSheet("; ".join(style))
+        
     return label
 
 def create_button(text, icon_path=None, callback=None):
@@ -41,13 +47,22 @@ def create_button(text, icon_path=None, callback=None):
         button.clicked.connect(callback)
     return button
 
-def add_help_button(widget, layout, help_section):
-    """Add a help button to a layout"""
+def add_help_button(parent, layout, help_key):
+    """
+    Thêm nút trợ giúp vào layout với key để lấy nội dung trợ giúp từ help_texts.json
+    
+    Parameters:
+    -----------
+    parent : QWidget
+        Widget cha để gắn HelpDialog
+    layout : QLayout
+        Layout để thêm nút trợ giúp
+    help_key : str
+        Key trong file help_texts.json để lấy nội dung trợ giúp
+    """
     help_btn = QPushButton()
     help_btn.setFixedSize(22, 22)
-    help_btn.setToolTip("Trợ giúp")
-    
-    # Thiết lập stylesheet riêng cho nút help để loại bỏ nền màu xanh
+    help_btn.setToolTip("Xem hướng dẫn")
     help_btn.setStyleSheet("""
         QPushButton {
             background-color: transparent;
@@ -58,19 +73,21 @@ def add_help_button(widget, layout, help_section):
         }
     """)
     
-    # Kiểm tra và tải biểu tượng trợ giúp
+    # Tìm icon help
     icon_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'resources', 'help_icon.png')
     if os.path.exists(icon_path):
         help_btn.setIcon(QIcon(icon_path))
     else:
         help_btn.setText("?")
     
+    # Tạo hàm hiển thị help dialog
     def show_help():
-        dialog = HelpDialog(help_section, widget)
+        dialog = HelpDialog(help_key, parent)
         dialog.exec_()
     
     help_btn.clicked.connect(show_help)
-    layout.addWidget(help_btn)
+    layout.addWidget(help_btn, 0, Qt.AlignRight)
+    
     return help_btn
 
 class HelpableWidget:

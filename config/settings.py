@@ -55,3 +55,9 @@ class Config:
     USE_TAKE_PROFIT = True
     MAX_OPEN_TRADES = 3
     MIN_VOLUME_24H = 1000000  # Minimum 24h volume in USD to trade a pair
+
+    # Adaptive Parameters
+    ADAPTIVE_PARAMETERS_ENABLED = True
+    ADAPTIVE_UPDATE_INTERVAL = 30  # minutes
+    ADAPTIVE_CONFIDENCE_THRESHOLD = 0.6  # 0-1
+    ADAPTIVE_REGIMES_COUNT = 3  # Number of market regimes to detect

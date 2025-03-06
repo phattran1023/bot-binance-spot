@@ -20,6 +20,9 @@ from strategies.strategy_factory import StrategyFactory
 # Thêm import
 from analysis.advanced_analyzer import AdvancedAnalyzer
 
+# Thêm import mới
+from adaptive.adaptive_integration import AdaptiveIntegration
+
 class BotController:
     def __init__(self):
         # Trạng thái của bot
@@ -36,6 +39,12 @@ class BotController:
         
         # Kết nối và khởi tạo các controller con
         self.connect()
+        
+        # Khởi tạo module tham số động sau khi đã kết nối
+        self.adaptive_integration = AdaptiveIntegration(self)
+        
+        # Khởi tạo tích hợp thích ứng ngay lập tức thay vì chờ bot chạy
+        self.adaptive_integration.initialize()
     
     def connect(self):
         """Kết nối tới Binance API"""
@@ -144,11 +153,18 @@ class BotController:
                 self._process_kline_message
             )
             
+            # Đảm bảo tích hợp thích ứng đã được khởi tạo
+            if not self.adaptive_integration.initialized:
+                self.adaptive_integration.initialize()
+            
             # Loop chính của bot
             while self.running:
                 # Cập nhật thông tin thị trường và lệnh mở
                 self.market_controller.update_market_data()
                 self.trade_controller.update_open_orders()
+                
+                # Cập nhật chiến lược thích ứng định kỳ
+                self.adaptive_integration.update_check()
                 
                 # Ngủ một lúc để tránh quá tải
                 time.sleep(10)
@@ -190,8 +206,13 @@ class BotController:
                 logger.important(f"⚠️ Phát hiện biến động thị trường cao cho {symbol}, tạm dừng giao dịch tự động")
                 return
             
-            # Phân tích dữ liệu thị trường
-            analysis = self.strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE)
+            # Phân tích dữ liệu thị trường - sử dụng chiến lược từ adaptive_integration nếu có
+            if self.adaptive_integration.initialized:
+                strategy = self.adaptive_integration.adaptive_manager.get_current_strategy()
+                analysis = strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE)
+            else:
+                analysis = self.strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE)
+                
             if analysis:
                 # Lấy timestamp hiện tại định dạng HH:MM
                 current_time = datetime.now().strftime('%H:%M')
@@ -503,3 +524,58 @@ class BotController:
         
     def auto_optimize_strategy(self, backtest_results, strategy_name, current_params):
         """Tự động tối ưu hóa tham số chiến lược dựa trên kết quả backtest"""
+        # Triển khai tối ưu hóa tham số tại đây
+        pass
+        
+    # --- Thêm các phương thức quản lý tham số động ---
+    
+    def get_adaptive_status(self):
+        """Lấy trạng thái hệ thống tham số động"""
+        if not hasattr(self, 'adaptive_integration') or not self.adaptive_integration:
+            return {
+                'enabled': False,
+                'initialized': False,
+                'current_regime': None,
+                'message': 'Chức năng thích ứng chưa được khởi tạo'
+            }
+            
+        if not self.adaptive_integration.initialized:
+            return {
+                'enabled': False,
+                'initialized': False,
+                'current_regime': None,
+                'message': 'Chức năng thích ứng chưa được khởi tạo'
+            }
+            
+        return {
+            'enabled': self.adaptive_integration.enabled,
+            'initialized': self.adaptive_integration.initialized,
+            'current_regime': self.adaptive_integration.get_current_regime(),
+            'market_conditions': self.adaptive_integration.get_market_conditions()
+        }
+        
+    def set_adaptive_mode(self, enabled=True, update_interval_minutes=None):
+        """Bật/tắt chế độ tham số động và cập nhật thời gian cập nhật"""
+        if not hasattr(self, 'adaptive_integration') or not self.adaptive_integration:
+            return False
+        
+        # Cập nhật thời gian nếu được chỉ định
+        if update_interval_minutes is not None and hasattr(self.adaptive_integration, 'set_update_interval'):
+            self.adaptive_integration.set_update_interval(update_interval_minutes)
+        
+        return self.adaptive_integration.set_enabled(enabled)
+        
+    def detect_market_regime(self, force_update=False):
+        """Phát hiện giai đoạn thị trường thủ công"""
+        if not hasattr(self, 'adaptive_integration') or not self.adaptive_integration:
+            return {
+                'success': False,
+                'message': 'Chức năng thích ứng chưa được khởi tạo'
+            }
+        return self.adaptive_integration.manual_detect_regime(force_update)
+        
+    def get_regime_history(self):
+        """Lấy lịch sử thay đổi giai đoạn thị trường"""
+        if not hasattr(self, 'adaptive_integration') or not self.adaptive_integration:
+            return []
+        return self.adaptive_integration.get_regime_change_history()
