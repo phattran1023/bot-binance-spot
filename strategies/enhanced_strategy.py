@@ -1,0 +1,330 @@
+from strategies.base_strategy import BaseStrategy
+import pandas as pd
+import numpy as np
+# Thay thế import talib bằng technical_indicators
+from utils.technical_indicators import TechnicalIndicators as ti
+from utils.logger import logger
+from datetime import datetime
+
+class EnhancedStrategy(BaseStrategy):
+    """
+    Chiến lược nâng cao kết hợp nhiều chỉ báo kỹ thuật
+    - Moving Average (MA) - Xác định xu hướng
+    - Relative Strength Index (RSI) - Xác định vùng quá mua/quá bán
+    - MACD - Xác định động lượng và xu hướng
+    - Bollinger Bands - Xác định biến động và kênh giá
+    - Volume - Xác nhận sức mạnh của chuyển động giá
+    """
+    
+    def __init__(self, market_data, trade_executor, 
+                 ma_short=9, ma_long=21, ma_trend=50, 
+                 rsi_period=14, rsi_overbought=70, rsi_oversold=30,
+                 macd_fast=12, macd_slow=26, macd_signal=9,
+                 bb_period=20, bb_std=2.0,
+                 min_confirmation=3, min_volatility=0.5):
+        super().__init__(market_data, trade_executor)
+        
+        # Tham số Moving Average
+        self.ma_short = ma_short  # MA ngắn hạn
+        self.ma_long = ma_long    # MA trung hạn
+        self.ma_trend = ma_trend  # MA xu hướng dài hạn
+        
+        # Tham số RSI
+        self.rsi_period = rsi_period
+        self.rsi_overbought = rsi_overbought
+        self.rsi_oversold = rsi_oversold
+        
+        # Tham số MACD
+        self.macd_fast = macd_fast
+        self.macd_slow = macd_slow
+        self.macd_signal = macd_signal
+        
+        # Tham số Bollinger Bands
+        self.bb_period = bb_period
+        self.bb_std = bb_std
+        
+        # Tham số xác nhận 
+        self.min_confirmation = min_confirmation  # Số chỉ báo tối thiểu cần xác nhận
+        self.min_volatility = min_volatility      # Biến động tối thiểu (%)
+        
+        # Biến lưu trữ trạng thái
+        self.signal = "HOLD"
+        self.last_analysis = None
+        self.confirmation_count = 0  # Đếm số lần xác nhận liên tiếp
+        
+        # Biến theo dõi các tín hiệu trước đó
+        self.previous_signals = []
+        
+        logger.info(f"Khởi tạo EnhancedStrategy với {min_confirmation} xác nhận tối thiểu")
+    
+    def analyze(self, symbol, timeframe):
+        """Phân tích thị trường sử dụng nhiều chỉ báo kỹ thuật"""
+        try:
+            # Lấy dữ liệu lịch sử
+            klines = self.market_data.get_historical_klines(
+                symbol, timeframe, f"{self.ma_trend + 50} candles"
+            )
+            
+            if not klines:
+                logger.error("Failed to get klines data")
+                return False
+                
+            # Xử lý dữ liệu
+            df = pd.DataFrame(klines, columns=[
+                'timestamp', 'open', 'high', 'low', 'close', 'volume', 
+                'close_time', 'quote_volume', 'trades', 'taker_buy_base', 
+                'taker_buy_quote', 'ignored'
+            ])
+            
+            # Chuyển đổi kiểu dữ liệu
+            for col in ['open', 'high', 'low', 'close', 'volume']:
+                df[col] = df[col].astype(float)
+                
+            # 1. Tính toán các đường Moving Average - sử dụng TechnicalIndicators thay vì talib
+            df['ma_short'] = ti.SMA(df['close'].values, self.ma_short)
+            df['ma_long'] = ti.SMA(df['close'].values, self.ma_long)
+            df['ma_trend'] = ti.SMA(df['close'].values, self.ma_trend)
+            
+            # 2. Tính RSI
+            df['rsi'] = ti.RSI(df['close'].values, self.rsi_period)
+            
+            # 3. Tính MACD
+            macd, signal, hist = ti.MACD(
+                df['close'].values, 
+                fast_period=self.macd_fast, 
+                slow_period=self.macd_slow, 
+                signal_period=self.macd_signal
+            )
+            df['macd'] = macd
+            df['macd_signal'] = signal
+            df['macd_hist'] = hist
+            
+            # 4. Tính Bollinger Bands
+            upper, middle, lower = ti.BBANDS(
+                df['close'].values,
+                period=self.bb_period,
+                std_dev=self.bb_std
+            )
+            df['bb_upper'] = upper
+            df['bb_middle'] = middle
+            df['bb_lower'] = lower
+            
+            # 5. Tính biến động
+            df['volatility'] = (df['high'] - df['low']) / df['close'] * 100
+            
+            # 6. Xác định các mẫu nến Nhật
+            self._add_candlestick_patterns(df)
+            
+            # 7. Xác định Volume Trend
+            df['volume_sma'] = ti.SMA(df['volume'].values, 10)
+            # Tránh chia cho 0
+            df['volume_sma'] = np.where(df['volume_sma'] == 0, 0.001, df['volume_sma'])
+            df['volume_trend'] = df['volume'] / df['volume_sma']
+            
+            # Lấy dữ liệu hiện tại (dòng cuối cùng)
+            current = df.iloc[-1]
+            previous = df.iloc[-2]
+            
+            # Phân tích tín hiệu
+            buy_signals = self._check_buy_signals(df, current, previous)
+            sell_signals = self._check_sell_signals(df, current, previous)
+            
+            # Quyết định tín hiệu dựa trên số lượng tín hiệu mua/bán và điều kiện xác nhận
+            self._make_trading_decision(buy_signals, sell_signals, df, current)
+            
+            # Tạo kết quả phân tích
+            analysis_result = {
+                'signal': self.signal,
+                'short_ma': current['ma_short'],
+                'long_ma': current['ma_long'],
+                'rsi': current['rsi'],
+                'macd': current['macd'],
+                'macd_signal': current['macd_signal'],
+                'volatility': current['volatility'],
+                'buy_signals': len(buy_signals),
+                'sell_signals': len(sell_signals),
+                'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                'last_price': current['close'],
+                'confirmation_count': self.confirmation_count,
+            }
+            
+            # Lưu kết quả phân tích
+            self.last_analysis = analysis_result
+            
+            # Thêm thông tin debug
+            if self.signal != "HOLD":
+                logger.info(f"EnhancedStrategy signal: {self.signal} | Confirmations: {self.confirmation_count}/{self.min_confirmation}")
+                logger.info(f"Buy signals: {len(buy_signals)}, Sell signals: {len(sell_signals)}")
+                if len(buy_signals) > 0:
+                    logger.info(f"Buy signal details: {', '.join(buy_signals)}")
+                if len(sell_signals) > 0:
+                    logger.info(f"Sell signal details: {', '.join(sell_signals)}")
+                
+            return analysis_result
+                
+        except Exception as e:
+            logger.error(f"Error in EnhancedStrategy.analyze: {e}")
+            return False
+    
+    def _check_buy_signals(self, df, current, previous):
+        """Kiểm tra các tín hiệu mua"""
+        buy_signals = []
+        
+        # 1. Tín hiệu MA: MA ngắn cắt lên trên MA dài
+        if previous['ma_short'] <= previous['ma_long'] and current['ma_short'] > current['ma_long']:
+            buy_signals.append("MA Crossover")
+        
+        # 2. Tín hiệu RSI: Từ vùng quá bán đi lên
+        if previous['rsi'] < self.rsi_oversold and current['rsi'] >= self.rsi_oversold:
+            buy_signals.append("RSI Oversold")
+        
+        # 3. Tín hiệu MACD: MACD cắt lên Signal
+        if previous['macd'] <= previous['macd_signal'] and current['macd'] > current['macd_signal']:
+            buy_signals.append("MACD Crossover")
+        
+        # 4. Tín hiệu Bollinger Bands: Giá đi lên từ Band dưới
+        if previous['close'] <= previous['bb_lower'] and current['close'] > current['bb_lower']:
+            buy_signals.append("BB Lower Bounce")
+            
+        # 5. Tín hiệu Volume: Volume tăng
+        if current['volume_trend'] > 1.5:  # Volume cao hơn 50% so với trung bình
+            buy_signals.append("Volume Spike")
+            
+        # 6. Xác nhận xu hướng: Giá trên MA dài hạn
+        if current['close'] > current['ma_trend']:
+            buy_signals.append("Above Trend MA")
+            
+        # 7. Tín hiệu mẫu nến
+        if current['bullish_engulfing'] == 1:
+            buy_signals.append("Bullish Engulfing")
+            
+        if current['hammer'] == 1:
+            buy_signals.append("Hammer")
+        
+        return buy_signals
+        
+    def _check_sell_signals(self, df, current, previous):
+        """Kiểm tra các tín hiệu bán"""
+        sell_signals = []
+        
+        # 1. Tín hiệu MA: MA ngắn cắt xuống dưới MA dài
+        if previous['ma_short'] >= previous['ma_long'] and current['ma_short'] < current['ma_long']:
+            sell_signals.append("MA Crossover")
+        
+        # 2. Tín hiệu RSI: Từ vùng quá mua đi xuống
+        if previous['rsi'] > self.rsi_overbought and current['rsi'] <= self.rsi_overbought:
+            sell_signals.append("RSI Overbought")
+        
+        # 3. Tín hiệu MACD: MACD cắt xuống dưới Signal
+        if previous['macd'] >= previous['macd_signal'] and current['macd'] < current['macd_signal']:
+            sell_signals.append("MACD Crossover")
+        
+        # 4. Tín hiệu Bollinger Bands: Giá đi xuống từ Band trên
+        if previous['close'] >= previous['bb_upper'] and current['close'] < current['bb_upper']:
+            sell_signals.append("BB Upper Rejection")
+            
+        # 5. Tín hiệu Volume: Volume tăng
+        if current['volume_trend'] > 1.5:  # Volume cao hơn 50% so với trung bình
+            sell_signals.append("Volume Spike")
+            
+        # 6. Xác nhận xu hướng: Giá dưới MA dài hạn
+        if current['close'] < current['ma_trend']:
+            sell_signals.append("Below Trend MA")
+            
+        # 7. Tín hiệu mẫu nến
+        if current['bearish_engulfing'] == 1:
+            sell_signals.append("Bearish Engulfing") 
+            
+        if current['shooting_star'] == 1:
+            sell_signals.append("Shooting Star")
+        
+        return sell_signals
+        
+    def _make_trading_decision(self, buy_signals, sell_signals, df, current):
+        """Quyết định tín hiệu giao dịch dựa trên các tín hiệu và điều kiện xác nhận"""
+        # Lưu tín hiệu trước đó
+        previous_signal = self.signal
+        
+        # Chỉ xử lý khi biến động thị trường đủ lớn
+        if current['volatility'] < self.min_volatility:
+            self.signal = "HOLD"
+            self.previous_signals.append("HOLD")
+            return
+            
+        # Đếm số lượng tín hiệu mua và bán
+        buy_count = len(buy_signals)
+        sell_count = len(sell_signals)
+        
+        # Xác định tín hiệu mới dựa trên số tín hiệu mua/bán
+        new_signal = "HOLD"
+        if buy_count > sell_count and buy_count >= self.min_confirmation:
+            new_signal = "BUY"
+        elif sell_count > buy_count and sell_count >= self.min_confirmation:
+            new_signal = "SELL"
+        
+        # Kiểm tra xác nhận liên tiếp
+        if new_signal == previous_signal and new_signal != "HOLD":
+            self.confirmation_count += 1
+        elif new_signal != "HOLD":
+            self.confirmation_count = 1
+        else:
+            self.confirmation_count = 0
+            
+        # Lưu tín hiệu mới vào lịch sử
+        self.previous_signals.append(new_signal)
+        if len(self.previous_signals) > 5:
+            self.previous_signals.pop(0)
+            
+        # Chỉ phát tín hiệu khi đã có đủ xác nhận liên tiếp
+        if self.confirmation_count >= self.min_confirmation:
+            self.signal = new_signal
+        else:
+            self.signal = "HOLD"
+    
+    def _add_candlestick_patterns(self, df):
+        """Thêm nhận diện mẫu nến Nhật vào DataFrame"""
+        # Các mẫu nến tăng
+        df['hammer'] = ti.HAMMER(
+            df['open'].values, df['high'].values, 
+            df['low'].values, df['close'].values
+        )
+        
+        df['bullish_engulfing'] = ti.CDLENGULFING(
+            df['open'].values, df['high'].values, 
+            df['low'].values, df['close'].values
+        )
+        # Chuyển đổi giá trị 100 thành 1
+        df['bullish_engulfing'] = np.where(df['bullish_engulfing'] > 0, 1, 0)
+        
+        df['morning_star'] = ti.CDLMORNINGSTAR(
+            df['open'].values, df['high'].values, 
+            df['low'].values, df['close'].values
+        )
+        # Chuyển đổi giá trị 100 thành 1
+        df['morning_star'] = np.where(df['morning_star'] > 0, 1, 0)
+        
+        # Các mẫu nến giảm
+        df['shooting_star'] = ti.CDLSHOOTINGSTAR(
+            df['open'].values, df['high'].values, 
+            df['low'].values, df['close'].values
+        )
+        # Chuyển đổi giá trị -100 thành 1
+        df['shooting_star'] = np.where(df['shooting_star'] < 0, 1, 0)
+        
+        df['bearish_engulfing'] = ti.CDLENGULFING(
+            df['open'].values, df['high'].values, 
+            df['low'].values, df['close'].values
+        )
+        # Chuyển đổi giá trị -100 thành 1
+        df['bearish_engulfing'] = np.where(df['bearish_engulfing'] < 0, 1, 0)
+        
+        df['evening_star'] = ti.CDLEVENINGSTAR(
+            df['open'].values, df['high'].values, 
+            df['low'].values, df['close'].values
+        )
+        # Chuyển đổi giá trị -100 thành 1
+        df['evening_star'] = np.where(df['evening_star'] < 0, 1, 0)
+    
+    def get_signal(self):
+        """Trả về tín hiệu giao dịch hiện tại"""
+        return self.signal

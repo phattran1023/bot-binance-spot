@@ -10,29 +10,48 @@ class Config:
     API_SECRET = os.getenv('BINANCE_API_SECRET')
     
     # Trading Parameters
-    TRADING_SYMBOL = 'DOGEUSDT'
-    QUANTITY = 1000  # DOGE
+    TRADING_SYMBOL = 'BTCUSDT'
+    QUANTITY = 0.001  # Default BTC quantity
     
     # Strategy Parameters
-    STRATEGY_NAME = "moving_average"  # 'moving_average' hoặc 'rsi'
+    STRATEGY_NAME = 'enhanced'  # Changed from 'moving_average' to 'enhanced'
+    
+    # Moving Average Parameters
     SHORT_MA_PERIOD = 9
-    LONG_MA_PERIOD = 20
+    LONG_MA_PERIOD = 21
+    
+    # RSI Parameters
     RSI_PERIOD = 14
-    RSI_OVERBOUGHT = 70
+    RSI_OVERBOUGHT = 70 
     RSI_OVERSOLD = 30
     
+    # Enhanced Strategy Parameters
+    ENHANCED_MA_SHORT = 9
+    ENHANCED_MA_LONG = 21
+    ENHANCED_MA_TREND = 50
+    ENHANCED_RSI_PERIOD = 14
+    ENHANCED_RSI_OVERBOUGHT = 70
+    ENHANCED_RSI_OVERSOLD = 30
+    ENHANCED_MACD_FAST = 12
+    ENHANCED_MACD_SLOW = 26
+    ENHANCED_MACD_SIGNAL = 9
+    ENHANCED_BB_PERIOD = 20
+    ENHANCED_BB_STD = 2.0
+    ENHANCED_MIN_CONFIRMATION = 3
+    ENHANCED_MIN_VOLATILITY = 0.5
+    
     # Risk Management
-    RISK_PERCENT_PER_TRADE = 1.0  # Risk 1% of account per trade
-    STOP_LOSS_PERCENT = 0.02  # 2% stop loss
-    TAKE_PROFIT_PERCENT = 0.04  # 4% take profit
-    USE_TRAILING_STOP = True  # Sử dụng trailing stop
-    TRAILING_STOP_OFFSET = 0.02  # Khoảng cách trailing stop (2%)
+    RISK_PERCENT_PER_TRADE = 1.0
+    STOP_LOSS_PERCENT = 0.02
+    TAKE_PROFIT_PERCENT = 0.04
+    USE_TRAILING_STOP = True
+    TRAILING_STOP_OFFSET = 0.01  # 1%
     
     # Mode settings
-    DEMO_MODE = True  # Set to False for real trading
+    DEMO_MODE = True
     
     # Advanced trading settings
     USE_STOP_LOSS = True
     USE_TAKE_PROFIT = True
-    MAX_OPEN_TRADES = 3  # Maximum number of open trades at once
+    MAX_OPEN_TRADES = 3
     MIN_VOLUME_24H = 1000000  # Minimum 24h volume in USD to trade a pair

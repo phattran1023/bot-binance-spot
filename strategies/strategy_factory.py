@@ -18,6 +18,8 @@ class StrategyFactory:
 # Đăng ký các chiến lược
 from strategies.moving_average_strategy import MovingAverageStrategy
 from strategies.rsi_strategy import RSIStrategy
+from strategies.enhanced_strategy import EnhancedStrategy
 
 StrategyFactory.register_strategy("moving_average", MovingAverageStrategy)
 StrategyFactory.register_strategy("rsi", RSIStrategy)
+StrategyFactory.register_strategy("enhanced", EnhancedStrategy)  # Đăng ký chiến lược mới

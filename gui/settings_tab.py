@@ -142,7 +142,7 @@ class StrategySettingsWidget(QWidget):
         
         # Chiến lược
         self.strategy_combo = QComboBox()
-        self.strategy_combo.addItems(["Moving Average Crossover", "RSI"])
+        self.strategy_combo.addItems(["Moving Average Crossover", "RSI", "Enhanced Strategy"])
         self.strategy_combo.currentIndexChanged.connect(self.on_strategy_changed)
         layout.addRow("Chiến lược:", self.strategy_combo)
         
@@ -177,6 +177,38 @@ class StrategySettingsWidget(QWidget):
         self.rsi_oversold_input.setValue(30)
         self.strategy_params_layout.addRow("RSI quá bán:", self.rsi_oversold_input)
         
+        # Enhanced Strategy Parameters
+        self.ma_trend_input = QSpinBox()
+        self.ma_trend_input.setRange(20, 200)
+        self.ma_trend_input.setValue(50)
+        self.strategy_params_layout.addRow("MA xu hướng:", self.ma_trend_input)
+        
+        self.macd_fast_input = QSpinBox()
+        self.macd_fast_input.setRange(5, 20)
+        self.macd_fast_input.setValue(12)
+        self.strategy_params_layout.addRow("MACD Fast:", self.macd_fast_input)
+        
+        self.macd_slow_input = QSpinBox()
+        self.macd_slow_input.setRange(10, 40)
+        self.macd_slow_input.setValue(26)
+        self.strategy_params_layout.addRow("MACD Slow:", self.macd_slow_input)
+        
+        self.macd_signal_input = QSpinBox()
+        self.macd_signal_input.setRange(5, 15)
+        self.macd_signal_input.setValue(9)
+        self.strategy_params_layout.addRow("MACD Signal:", self.macd_signal_input)
+        
+        self.min_confirmation_input = QSpinBox()
+        self.min_confirmation_input.setRange(1, 5)
+        self.min_confirmation_input.setValue(3)
+        self.strategy_params_layout.addRow("Xác nhận tối thiểu:", self.min_confirmation_input)
+        
+        self.min_volatility_input = QDoubleSpinBox()
+        self.min_volatility_input.setRange(0.1, 3.0)
+        self.min_volatility_input.setSingleStep(0.1)
+        self.min_volatility_input.setValue(0.5)
+        self.strategy_params_layout.addRow("Biến động tối thiểu (%):", self.min_volatility_input)
+        
         layout.addRow("", self.strategy_params_widget)
         
         # Nút Lưu
@@ -210,6 +242,18 @@ class StrategySettingsWidget(QWidget):
             self.rsi_overbought_input.setVisible(False)
             self.strategy_params_layout.labelForField(self.rsi_oversold_input).setVisible(False)
             self.rsi_oversold_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.ma_trend_input).setVisible(False)
+            self.ma_trend_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.macd_fast_input).setVisible(False)
+            self.macd_fast_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.macd_slow_input).setVisible(False)
+            self.macd_slow_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.macd_signal_input).setVisible(False)
+            self.macd_signal_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.min_confirmation_input).setVisible(False)
+            self.min_confirmation_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.min_volatility_input).setVisible(False)
+            self.min_volatility_input.setVisible(False)
         elif index == 1:  # RSI
             self.strategy_params_layout.labelForField(self.short_ma_input).setVisible(False)
             self.short_ma_input.setVisible(False)
@@ -221,6 +265,41 @@ class StrategySettingsWidget(QWidget):
             self.rsi_overbought_input.setVisible(True)
             self.strategy_params_layout.labelForField(self.rsi_oversold_input).setVisible(True)
             self.rsi_oversold_input.setVisible(True)
+            self.strategy_params_layout.labelForField(self.ma_trend_input).setVisible(False)
+            self.ma_trend_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.macd_fast_input).setVisible(False)
+            self.macd_fast_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.macd_slow_input).setVisible(False)
+            self.macd_slow_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.macd_signal_input).setVisible(False)
+            self.macd_signal_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.min_confirmation_input).setVisible(False)
+            self.min_confirmation_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.min_volatility_input).setVisible(False)
+            self.min_volatility_input.setVisible(False)
+        elif index == 2:  # Enhanced Strategy
+            self.strategy_params_layout.labelForField(self.short_ma_input).setVisible(False)
+            self.short_ma_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.long_ma_input).setVisible(False)
+            self.long_ma_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.rsi_input).setVisible(False)
+            self.rsi_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.rsi_overbought_input).setVisible(False)
+            self.rsi_overbought_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.rsi_oversold_input).setVisible(False)
+            self.rsi_oversold_input.setVisible(False)
+            self.strategy_params_layout.labelForField(self.ma_trend_input).setVisible(True)
+            self.ma_trend_input.setVisible(True)
+            self.strategy_params_layout.labelForField(self.macd_fast_input).setVisible(True)
+            self.macd_fast_input.setVisible(True)
+            self.strategy_params_layout.labelForField(self.macd_slow_input).setVisible(True)
+            self.macd_slow_input.setVisible(True)
+            self.strategy_params_layout.labelForField(self.macd_signal_input).setVisible(True)
+            self.macd_signal_input.setVisible(True)
+            self.strategy_params_layout.labelForField(self.min_confirmation_input).setVisible(True)
+            self.min_confirmation_input.setVisible(True)
+            self.strategy_params_layout.labelForField(self.min_volatility_input).setVisible(True)
+            self.min_volatility_input.setVisible(True)
         
     def load_settings(self):
         strategy_settings = self.bot_controller.get_strategy_settings()
