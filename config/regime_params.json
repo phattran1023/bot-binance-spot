@@ -1,0 +1,92 @@
+{
+    "0": {
+        "moving_average": {
+            "short_window": 10,
+            "long_window": 21
+        },
+        "rsi": {
+            "period": 14,
+            "overbought": 75,
+            "oversold": 25
+        },
+        "risk": {
+            "stop_loss_percent": 0.03,
+            "take_profit_percent": 0.06
+        },
+        "enhanced": {
+            "ma_short": 10,
+            "ma_long": 21,
+            "ma_trend": 42,
+            "rsi_period": 14,
+            "rsi_overbought": 75,
+            "rsi_oversold": 25,
+            "macd_fast": 12,
+            "macd_slow": 26,
+            "macd_signal": 9,
+            "bb_period": 20,
+            "bb_std": 2.0,
+            "min_confirmation": 3,
+            "min_volatility": 0.5
+        }
+    },
+    "1": {
+        "moving_average": {
+            "short_window": 5,
+            "long_window": 15
+        },
+        "rsi": {
+            "period": 9,
+            "overbought": 65,
+            "oversold": 35
+        },
+        "risk": {
+            "stop_loss_percent": 0.015,
+            "take_profit_percent": 0.025
+        },
+        "enhanced": {
+            "ma_short": 5,
+            "ma_long": 15,
+            "ma_trend": 30,
+            "rsi_period": 9,
+            "rsi_overbought": 65,
+            "rsi_oversold": 35,
+            "macd_fast": 12,
+            "macd_slow": 26,
+            "macd_signal": 9,
+            "bb_period": 20,
+            "bb_std": 2.0,
+            "min_confirmation": 2,
+            "min_volatility": 0.3
+        }
+    },
+    "2": {
+        "moving_average": {
+            "short_window": 7,
+            "long_window": 15
+        },
+        "rsi": {
+            "period": 14,
+            "overbought": 70,
+            "oversold": 30
+        },
+        "risk": {
+            "stop_loss_percent": 0.02,
+            "take_profit_percent": 0.04
+        },
+        "enhanced": {
+            "ma_short": 7,
+            "ma_long": 15,
+            "ma_trend": 30,
+            "rsi_period": 14,
+            "rsi_overbought": 70,
+            "rsi_oversold": 30,
+            "macd_fast": 12,
+            "macd_slow": 26,
+            "macd_signal": 9,
+            "bb_period": 20,
+            "bb_std": 2.0,
+            "min_confirmation": 3,
+            "min_volatility": 0.5
+        }
+    }
+}

@@ -36,7 +36,7 @@ Bot được xây dựng theo mô hình Model-View-Controller (MVC) với các t
 1. Clone hoặc tải repository về máy
 2. Cài đặt môi trường ảo:
 
-   ```
+   ```python
    python -m venv venv
    ```
 
@@ -45,7 +45,7 @@ Bot được xây dựng theo mô hình Model-View-Controller (MVC) với các t
    - Linux/Mac: `source venv/bin/activate`
 4. Cài đặt các thư viện cần thiết:
 
-   ```
+   ```python
    pip install -r requirements.txt
    ```
 
@@ -54,7 +54,7 @@ Bot được xây dựng theo mô hình Model-View-Controller (MVC) với các t
 1. Tạo API key từ tài khoản Binance của bạn
 2. Sửa file `.env` và điền thông tin API:
 
-   ```
+   ```keyvalue
    BINANCE_API_KEY=your_api_key_here
    BINANCE_API_SECRET=your_api_secret_here
    ```
@@ -69,7 +69,7 @@ Bot có thể được sử dụng theo hai cách: giao diện dòng lệnh (CLI
 
 Để chạy bot với giao diện dòng lệnh:
 
-```
+```python
 python main.py
 ```
 
@@ -85,7 +85,7 @@ python main.py
 
 Để chạy bot với giao diện đồ họa:
 
-```
+python
 python gui_app.py
 ```
 

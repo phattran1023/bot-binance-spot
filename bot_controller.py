@@ -4,7 +4,6 @@ from binance.client import Client
 from threading import Thread, Lock
 from config.settings import Config
 from data.websocket_client import BinanceWebsocket
-from strategies.moving_average_strategy import MovingAverageStrategy
 from utils.logger import logger
 from collections import deque
 

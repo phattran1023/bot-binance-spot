@@ -4,7 +4,6 @@ import threading
 from datetime import datetime, timedelta
 from utils.logger import logger
 from adaptive.strategy_manager import AdaptiveStrategyManager
-from adaptive.market_regime_detector import MarketRegimeDetector
 
 class AdaptiveIntegration:
     """
