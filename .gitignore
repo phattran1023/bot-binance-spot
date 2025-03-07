@@ -13,4 +13,5 @@ obfuscated/
 data/backtest_results
 reports/
 config.json
-regime_params.json
+timing_optimization.json
+data/sample_trades.json
