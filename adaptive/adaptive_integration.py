@@ -529,3 +529,23 @@ class AdaptiveIntegration:
         self.update_interval = timedelta(minutes=minutes)
         logger.info(f"Đã thiết lập khoảng thời gian cập nhật thành {minutes} phút")
         return True
+
+    def check_for_regime_update(self):
+        """Kiểm tra và cập nhật giai đoạn thị trường nếu cần"""
+        if not self.initialized or not self.enabled:
+            return False
+            
+        current_time = datetime.now()
+        
+        # Kiểm tra xem đã đến thời điểm cập nhật chưa
+        if self.last_update_time:
+            # Sửa: Chuyển đổi thành delta time để so sánh
+            time_since_last_update = current_time - self.last_update_time
+            # Thay vì so sánh với số nguyên, so sánh với timedelta
+            if time_since_last_update < self.update_interval:
+                return False
+        
+        # Thực hiện phát hiện và cập nhật giai đoạn thị trường
+        self.detect_and_update_regime()
+        self.last_update_time = current_time
+        return True
