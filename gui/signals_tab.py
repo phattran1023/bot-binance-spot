@@ -75,8 +75,13 @@ class ManualTradingWidget(QGroupBox):
         self.quantity_input = QDoubleSpinBox()
         self.quantity_input.setRange(1, 100000)
         self.quantity_input.setValue(100)
+        self.quantity_input.valueChanged.connect(self.calculate_total_cost)
         quantity_layout.addWidget(self.quantity_input)
         layout.addLayout(quantity_layout)
+        
+        # Hiển thị tổng tiền
+        self.total_cost_label = QLabel("Tổng tiền: 0.00 USDT")
+        layout.addWidget(self.total_cost_label)
         
         # Nút mua/bán
         button_layout = QHBoxLayout()
@@ -105,27 +110,61 @@ class ManualTradingWidget(QGroupBox):
             self.mode_label.setText("Chế độ: LIVE (Giao dịch thật)")
             self.mode_label.setStyleSheet("color: red; font-weight: bold;")
         
+    def calculate_total_cost(self):
+        try:
+            quantity = self.quantity_input.value()
+            current_price = self.bot_controller.get_current_price()
+            total_cost = quantity * current_price
+            self.total_cost_label.setText(f"Tổng tiền: {total_cost:.2f} USDT")
+        except Exception as e:
+            self.total_cost_label.setText(f"Lỗi tính toán: {str(e)}")
+        
     def execute_buy(self):
         quantity = self.quantity_input.value()
         result = self.bot_controller.execute_buy(quantity)
-        if result:
-            from PyQt5.QtWidgets import QMessageBox
-            QMessageBox.information(self, "Giao dịch thành công", 
-                                   f"Đã thực hiện MUA {quantity} tại giá {result['price']}")
-        else:
-            from PyQt5.QtWidgets import QMessageBox
+        
+        from PyQt5.QtWidgets import QMessageBox
+        
+        if result is None:
             QMessageBox.warning(self, "Lỗi giao dịch", "Không thể thực hiện lệnh mua")
+        elif isinstance(result, dict):
+            if 'success' in result and result['success'] == False:
+                # This is an explicit error response
+                QMessageBox.warning(self, "Lỗi giao dịch", result.get('error', 'Không thể thực hiện lệnh mua'))
+            elif 'price' in result:
+                # This is a success response
+                QMessageBox.information(self, "Giao dịch thành công", 
+                                      f"Đã thực hiện MUA {quantity} tại giá {result.get('price', 'N/A')}")
+            else:
+                # This is an unknown response format
+                QMessageBox.warning(self, "Lỗi giao dịch", "Phản hồi không xác định từ hệ thống")
+        else:
+            # This is an unexpected response type
+            QMessageBox.warning(self, "Lỗi giao dịch", "Phản hồi không xác định từ hệ thống")
     
     def execute_sell(self):
         quantity = self.quantity_input.value()
         result = self.bot_controller.execute_sell(quantity)
-        if result:
-            from PyQt5.QtWidgets import QMessageBox
-            QMessageBox.information(self, "Giao dịch thành công", 
-                                   f"Đã thực hiện BÁN {quantity} tại giá {result['price']}")
-        else:
-            from PyQt5.QtWidgets import QMessageBox
+        
+        from PyQt5.QtWidgets import QMessageBox
+        
+        # Improved error detection - handle both formats of error response
+        if result is None:
             QMessageBox.warning(self, "Lỗi giao dịch", "Không thể thực hiện lệnh bán")
+        elif isinstance(result, dict):
+            if 'success' in result and result['success'] == False:
+                # This is an explicit error response
+                QMessageBox.warning(self, "Lỗi giao dịch", result.get('error', 'Không thể thực hiện lệnh bán'))
+            elif 'price' in result:
+                # This is a success response
+                QMessageBox.information(self, "Giao dịch thành công", 
+                                      f"Đã thực hiện BÁN {quantity} tại giá {result.get('price', 'N/A')}")
+            else:
+                # This is an unknown response format
+                QMessageBox.warning(self, "Lỗi giao dịch", "Phản hồi không xác định từ hệ thống")
+        else:
+            # This is an unexpected response type
+            QMessageBox.warning(self, "Lỗi giao dịch", "Phản hồi không xác định từ hệ thống")
 
 
 class OpenOrdersWidget(QGroupBox):

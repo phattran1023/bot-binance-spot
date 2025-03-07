@@ -426,12 +426,38 @@ class BotController:
     # --- Phương thức giao dịch thủ công cho GUI ---
     def execute_buy(self, quantity):
         """Thực hiện lệnh mua thủ công"""
-        return self.trade_controller.execute_buy(quantity)
+        try:
+            result = self.trade_controller.execute_buy(quantity)
+            
+            if isinstance(result, dict) and 'success' in result and result['success'] == False:
+                logger.warning(f"Buy execution returned error: {result.get('error', 'Unknown error')}")
+            
+            return result
+        except Exception as e:
+            logger.error(f"Exception in execute_buy: {str(e)}")
+            return {'success': False, 'error': str(e)}
     
     def execute_sell(self, quantity):
         """Thực hiện lệnh bán thủ công"""
-        return self.trade_controller.execute_sell(quantity)
+        try:
+            result = self.trade_controller.execute_sell(quantity)
+            
+            # Log the result for debugging
+            if isinstance(result, dict) and 'success' in result and result['success'] == False:
+                logger.warning(f"Sell execution returned error: {result.get('error', 'Unknown error')}")
+                
+            return result
+        except Exception as e:
+            logger.error(f"Exception in execute_sell: {str(e)}")
+            return {'success': False, 'error': str(e)}
     
+    def get_current_price(self):
+        """Lấy giá hiện tại của symbol đang giao dịch"""
+        market_data = self.market_controller.get_market_data()
+        if (market_data and 'price' in market_data):
+            return float(market_data['price'])
+        return 0.0
+        
     # --- Thêm các phương thức liên quan đến vị thế ---
         
     def get_open_positions(self, symbol=None):

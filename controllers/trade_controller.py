@@ -26,9 +26,16 @@ class TradeController:
         except Exception as e:
             logger.error(f"Lỗi cập nhật lệnh đang mở: {e}")
     
-    def execute_buy(self, symbol, quantity, price=None):
+    def execute_buy(self, quantity=None, symbol=None, price=None):
         """Thực hiện lệnh mua"""
         try:
+            if symbol is None and quantity is not None:
+                symbol = Config.TRADING_SYMBOL
+                
+            elif symbol is not None and quantity is None:
+                quantity = symbol
+                symbol = Config.TRADING_SYMBOL
+            
             if Config.DEMO_MODE:
                 # Giả lập mua trong chế độ demo
                 trade = self.trade_tracker.add_trade(symbol, 'BUY', quantity, price)
@@ -44,12 +51,27 @@ class TradeController:
                     return {'price': price, 'quantity': quantity, 'order_id': order['orderId']}
                 return None
         except Exception as e:
-            logger.error(f"Lỗi thực hiện lệnh mua: {e}")
-            return None
+            error_msg = str(e)
+            logger.error(f"Lỗi thực hiện lệnh mua: {error_msg}")
+            
+            # Return the error information instead of None
+            if "insufficient balance" in error_msg.lower():
+                return {'success': False, 'error': 'Số dư không đủ để thực hiện giao dịch này'}
+            else:
+                return {'success': False, 'error': f'Lỗi: {error_msg}'}
     
-    def execute_sell(self, symbol, quantity, price=None):
+    def execute_sell(self, quantity=None, symbol=None, price=None):
         """Thực hiện lệnh bán"""
         try:
+            # If only quantity is provided (based on how bot_controller.py calls it)
+            if symbol is None and quantity is not None:
+                symbol = Config.TRADING_SYMBOL
+                
+            # If called with symbol as first arg and quantity as second (original signature)
+            elif symbol is not None and quantity is None:
+                quantity = symbol
+                symbol = Config.TRADING_SYMBOL
+            
             if Config.DEMO_MODE:
                 # Giả lập bán trong chế độ demo
                 trade = self.trade_tracker.add_trade(symbol, 'SELL', quantity, price)
@@ -65,8 +87,13 @@ class TradeController:
                     return {'price': price, 'quantity': quantity, 'order_id': order['orderId']}
                 return None
         except Exception as e:
-            logger.error(f"Lỗi thực hiện lệnh bán: {e}")
-            return None
+            error_msg = str(e)
+            logger.error(f"Lỗi thực hiện lệnh bán: {error_msg}")
+            
+            if "insufficient balance" in error_msg.lower():
+                return {'success': False, 'error': 'Số dư không đủ để thực hiện giao dịch này'}
+            else:
+                return {'success': False, 'error': f'Lỗi: {error_msg}'}
     
     def get_recent_trades(self, symbol=None, limit=10):
         """Lấy danh sách giao dịch gần đây"""
