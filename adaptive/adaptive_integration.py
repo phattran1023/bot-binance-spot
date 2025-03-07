@@ -50,7 +50,7 @@ class AdaptiveIntegration:
             # Phát hiện giai đoạn thị trường hiện tại ngay khi khởi tạo
             try:
                 symbol = self.bot_controller.settings_controller.get_trading_params().get('symbol', 'BTCUSDT')
-                recent_data = self._get_historical_data(symbol, days=10)
+                recent_data = self._get_historical_data(symbol, days=30)
                 
                 if recent_data is not None and len(recent_data) >= 30:
                     self.adaptive_manager.update(recent_data)
@@ -114,7 +114,7 @@ class AdaptiveIntegration:
         finally:
             self.training_in_progress = False
     
-    def _get_historical_data(self, symbol, days=90, interval='1d'):
+    def _get_historical_data(self, symbol, days=120, interval='1d'):
         """Lấy dữ liệu lịch sử cho huấn luyện"""
         try:
             # Lấy dữ liệu từ Binance
@@ -185,7 +185,7 @@ class AdaptiveIntegration:
         except Exception as e:
             logger.error(f"Lỗi khi lấy dữ liệu lịch sử: {e}")
             return None
-            
+       
     def update_check(self):
         """Kiểm tra và cập nhật chiến lược định kỳ"""
         if not self.enabled or not self.initialized:

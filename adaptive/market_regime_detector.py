@@ -177,33 +177,84 @@ class MarketRegimeDetector:
                 logger.error(f"Lỗi khi chuẩn hóa dữ liệu: {e}")
                 return {'regime': None, 'regime_name': 'Unknown', 'confidence': 0, 'error': f'Lỗi chuẩn hóa dữ liệu: {str(e)}'}
             
-            # Dự đoán giai đoạn
-            try:
-                regime = int(self.regime_model.predict(latest_features_normalized)[0])
-                
-                # Tính độ tin cậy (khoảng cách từ điểm đến tâm cụm)
-                centroid_distances = self.regime_model.transform(latest_features_normalized)
-                confidence = 1.0 / (1.0 + centroid_distances[0][regime])  # Chuyển khoảng cách thành độ tin cậy (0-1)
-                confidence = float(min(max(confidence, 0), 1))  # Đảm bảo giá trị trong khoảng 0-1
-                
-                # Cập nhật giai đoạn hiện tại
-                self.current_regime = regime
-                
-                return {
-                    'regime': regime,
-                    'regime_name': self.regime_names.get(regime, f"Regime {regime}"),
-                    'confidence': confidence,
-                    'parameters': self.regime_params.get(regime, {}),
-                    'description': self._get_regime_description(regime)
-                }
-                
-            except Exception as e:
-                logger.error(f"Lỗi khi dự đoán giai đoạn thị trường: {e}")
-                return {'regime': None, 'regime_name': 'Error', 'confidence': 0, 'error': f'Lỗi dự đoán giai đoạn: {str(e)}'}
+            # Thay thế phương pháp dự đoán đơn thuần bằng ensemble approach
+            regime_predictions = self._ensemble_predict(latest_features_normalized)
+            regime = regime_predictions['regime']
+            confidence = regime_predictions['confidence']
+            
+            # Cập nhật giai đoạn hiện tại
+            self.current_regime = regime
+            
+            return {
+                'regime': regime,
+                'regime_name': self.regime_names.get(regime, f"Regime {regime}"),
+                'confidence': confidence,
+                'parameters': self.regime_params.get(regime, {}),
+                'description': self._get_regime_description(regime)
+            }
             
         except Exception as e:
             logger.error(f"Lỗi khi dự đoán giai đoạn thị trường: {e}")
-            return {'regime': None, 'regime_name': 'Error', 'confidence': 0, 'error': f'Lỗi không xác định: {str(e)}'}
+            return {'regime': None, 'regime_name': 'Error', 'confidence': 0, 'error': f'Lỗi dự đoán giai đoạn: {str(e)}'}
+            
+    def _ensemble_predict(self, features):
+        """Sử dụng nhiều phương pháp để cải thiện độ tin cậy"""
+        predictions = {}
+        confidences = []
+        
+        # Phương pháp 1: KMeans clustering (phương pháp chính)
+        kmeans_regime = int(self.regime_model.predict(features)[0])
+        centroid_distances = self.regime_model.transform(features)
+        kmeans_confidence = 1.0 / (1.0 + centroid_distances[0][kmeans_regime])
+        kmeans_confidence = min(max(kmeans_confidence, 0), 1)
+        predictions[kmeans_regime] = predictions.get(kmeans_regime, 0) + (kmeans_confidence * 0.6)  # Trọng số 0.6
+        confidences.append(kmeans_confidence * 0.6)
+        
+        # Phương pháp 2: Phân tích thống kê đơn giản
+        # Lấy 3 chỉ số quan trọng nhất từ features để phân loại
+        volatility = features[0][0]  # volatility
+        trend = features[0][1]       # trend
+        rsi = features[0][4]         # rsi
+        
+        stats_regime = self._statistical_regime_detection(volatility, trend, rsi)
+        stats_confidence = 0.4  # Độ tin cậy cố định cho phương pháp thống kê
+        predictions[stats_regime] = predictions.get(stats_regime, 0) + (stats_confidence * 0.3)  # Trọng số 0.3
+        confidences.append(stats_confidence * 0.3)
+        
+        # Phương pháp 3: Đánh giá từ lịch sử gần đây
+        # Sử dụng regime đã được dự đoán trước đó nếu có
+        if self.current_regime is not None:
+            history_confidence = 0.2  # Độ tin cậy thấp cho lịch sử
+            predictions[self.current_regime] = predictions.get(self.current_regime, 0) + (history_confidence * 0.1)  # Trọng số 0.1
+            confidences.append(history_confidence * 0.1)
+        
+        # Chọn giai đoạn có tổng trọng số cao nhất
+        final_regime = max(predictions, key=predictions.get)
+        final_confidence = predictions[final_regime] / sum(confidences) if sum(confidences) > 0 else 0
+        
+        return {
+            'regime': final_regime, 
+            'confidence': min(max(final_confidence, 0), 1)  # Đảm bảo trong khoảng 0-1
+        }
+    
+    def _statistical_regime_detection(self, volatility, trend, rsi):
+        """Phân loại giai đoạn thị trường dựa trên phân tích thống kê đơn giản"""
+        # Phân loại dựa trên các ngưỡng đơn giản
+        if trend > 0.5:  # Xu hướng tăng
+            if volatility > 0.15:  # Biến động cao
+                return 1  # Tăng giá biến động cao
+            else:
+                return 0  # Tăng giá ổn định
+        elif trend < -0.5:  # Xu hướng giảm
+            if volatility > 0.15:  # Biến động cao
+                return 3  # Giảm giá biến động cao
+            else:
+                return 2  # Giảm giá ổn định
+        else:  # Sideway
+            if volatility > 0.12:  # Biến động cao
+                return 5  # Sideway biến động cao
+            else:
+                return 4  # Sideway biến động thấp
     
     def get_optimal_parameters(self, regime_id=None):
         """

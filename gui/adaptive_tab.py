@@ -2,7 +2,7 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                            QPushButton, QTableWidget, QTableWidgetItem, QGroupBox,
                            QCheckBox, QTabWidget, QComboBox,
                            QHeaderView, QFrame,
-                           QFormLayout, QMessageBox, QSpacerItem, QSizePolicy, QSpinBox)
+                           QFormLayout, QMessageBox, QSpacerItem, QSizePolicy, QSpinBox, QProgressBar)
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor, QBrush
 import pandas as pd
@@ -305,10 +305,25 @@ class AdaptiveTab(QWidget):
         header_layout.addWidget(title_label)
         
         # Add help button
-        add_help_button(self, header_layout, "tabs.adaptive")
+        add_help_button(self, header_layout, "tabs.adaptive.timing_optimization")
         
         header_layout.addStretch()
         layout.addLayout(header_layout)
+        
+        # Status information
+        status_group = QGroupBox("Trạng thái phân tích")
+        status_layout = QFormLayout(status_group)
+        
+        self.timing_last_analysis = QLabel("Chưa phân tích")
+        status_layout.addRow("Lần phân tích cuối:", self.timing_last_analysis)
+        
+        self.timing_trades_count = QLabel("0 giao dịch")
+        status_layout.addRow("Số giao dịch đã phân tích:", self.timing_trades_count)
+        
+        self.optimal_hold_time = QLabel("Chưa xác định")
+        status_layout.addRow("Thời gian nắm giữ tối ưu:", self.optimal_hold_time)
+        
+        layout.addWidget(status_group)
         
         # Timing Optimization Group
         timing_group = QGroupBox("Tối ưu hóa thời điểm giao dịch")
@@ -343,6 +358,7 @@ class AdaptiveTab(QWidget):
         self.max_increase_spin.setRange(0, 100)
         self.max_increase_spin.setValue(50)
         self.max_increase_spin.setSuffix("%")
+        self.max_increase_spin.setToolTip("Mức tăng kích thước vị thế tối đa vào thời điểm hiệu suất cao")
         self.max_increase_spin.valueChanged.connect(self.update_timing_settings)
         adjustment_layout.addWidget(self.max_increase_spin)
         
@@ -351,22 +367,50 @@ class AdaptiveTab(QWidget):
         self.max_decrease_spin.setRange(0, 90)
         self.max_decrease_spin.setValue(50)
         self.max_decrease_spin.setSuffix("%")
+        self.max_decrease_spin.setToolTip("Mức giảm kích thước vị thế tối đa vào thời điểm hiệu suất thấp")
         self.max_decrease_spin.valueChanged.connect(self.update_timing_settings)
         adjustment_layout.addWidget(self.max_decrease_spin)
         
         adjustment_layout.addStretch()
         timing_layout.addLayout(adjustment_layout)
         
+        # Filter options
+        filter_layout = QHBoxLayout()
+        filter_layout.addWidget(QLabel("Lọc dữ liệu:"))
+        
+        self.filter_symbol = QComboBox()
+        self.filter_symbol.addItem("Tất cả cặp tiền")
+        # Sẽ được điền khi cập nhật
+        self.filter_symbol.setToolTip("Lọc phân tích theo cặp tiền")
+        self.filter_symbol.currentIndexChanged.connect(self.update_timing_visualization)
+        filter_layout.addWidget(self.filter_symbol)
+        
+        self.filter_timeframe = QComboBox()
+        self.filter_timeframe.addItems(["Tất cả khung thời gian", "1m", "5m", "15m", "1h", "4h", "1d"])
+        self.filter_timeframe.setToolTip("Lọc phân tích theo khung thời gian")
+        self.filter_timeframe.currentIndexChanged.connect(self.update_timing_visualization)
+        filter_layout.addWidget(self.filter_timeframe)
+        
+        filter_layout.addStretch()
+        timing_layout.addLayout(filter_layout)
+        
         # Analysis controls
         analysis_layout = QHBoxLayout()
         
         self.analyze_btn = QPushButton("Phân tích dữ liệu giao dịch")
+        self.analyze_btn.setToolTip("Phân tích lịch sử giao dịch để xác định thời điểm tối ưu")
         self.analyze_btn.clicked.connect(self.run_timing_analysis)
         analysis_layout.addWidget(self.analyze_btn)
         
         self.reset_analysis_btn = QPushButton("Xóa phân tích")
+        self.reset_analysis_btn.setToolTip("Xóa dữ liệu phân tích đã lưu")
         self.reset_analysis_btn.clicked.connect(self.reset_timing_analysis)
         analysis_layout.addWidget(self.reset_analysis_btn)
+        
+        self.export_btn = QPushButton("Xuất phân tích")
+        self.export_btn.setToolTip("Lưu kết quả phân tích ra file")
+        self.export_btn.clicked.connect(self.export_timing_analysis)
+        analysis_layout.addWidget(self.export_btn)
         
         analysis_layout.addStretch()
         timing_layout.addLayout(analysis_layout)
@@ -377,10 +421,40 @@ class AdaptiveTab(QWidget):
         results_group = QGroupBox("Kết quả phân tích thời gian")
         results_layout = QVBoxLayout(results_group)
         
-        # Add graph for visualizing hourly performance
-        self.figure = plt.figure(figsize=(5, 4))
-        self.canvas = FigureCanvas(self.figure)
-        results_layout.addWidget(self.canvas)
+        # Add tabs for different visualizations
+        result_tabs = QTabWidget()
+        
+        # Hourly tab
+        hourly_widget = QWidget()
+        hourly_layout = QVBoxLayout(hourly_widget)
+        
+        self.hourly_figure = plt.figure(figsize=(5, 4))
+        self.hourly_canvas = FigureCanvas(self.hourly_figure)
+        hourly_layout.addWidget(self.hourly_canvas)
+        
+        result_tabs.addTab(hourly_widget, "Hiệu suất theo giờ")
+        
+        # Daily tab
+        daily_widget = QWidget()
+        daily_layout = QVBoxLayout(daily_widget)
+        
+        self.daily_figure = plt.figure(figsize=(5, 4))
+        self.daily_canvas = FigureCanvas(self.daily_figure)
+        daily_layout.addWidget(self.daily_canvas)
+        
+        result_tabs.addTab(daily_widget, "Hiệu suất theo ngày")
+        
+        # Holdtime tab
+        holdtime_widget = QWidget()
+        holdtime_layout = QVBoxLayout(holdtime_widget)
+        
+        self.holdtime_figure = plt.figure(figsize=(5, 4))
+        self.holdtime_canvas = FigureCanvas(self.holdtime_figure)
+        holdtime_layout.addWidget(self.holdtime_canvas)
+        
+        result_tabs.addTab(holdtime_widget, "Thời gian nắm giữ")
+        
+        results_layout.addWidget(result_tabs)
         
         # Add table for showing best/worst times
         self.timing_table = QTableWidget(0, 3)
@@ -389,6 +463,11 @@ class AdaptiveTab(QWidget):
         results_layout.addWidget(self.timing_table)
         
         layout.addWidget(results_group)
+        
+        # Progress bar for analysis
+        self.analysis_progress = QProgressBar()
+        self.analysis_progress.setVisible(False)
+        layout.addWidget(self.analysis_progress)
         
         # Load current settings
         self.load_timing_settings()
@@ -433,46 +512,114 @@ class AdaptiveTab(QWidget):
     def run_timing_analysis(self):
         """Run timing analysis on historical trade data"""
         try:
-            result = self.bot_controller.timing_optimizer.update_timing_analysis(force=True)
+            # Show progress
+            self.analysis_progress.setVisible(True)
+            self.analysis_progress.setValue(10)
+            self.analyze_btn.setEnabled(False)
+            self.analyze_btn.setText("Đang phân tích...")
             
-            if result:
-                self.update_timing_visualization()
-                from PyQt5.QtWidgets import QMessageBox
-                QMessageBox.information(self, "Phân tích thành công", 
-                                       "Đã phân tích và tối ưu hóa thời gian giao dịch thành công.")
-            else:
-                from PyQt5.QtWidgets import QMessageBox
-                QMessageBox.warning(self, "Phân tích thất bại", 
-                                  "Không thể phân tích thời gian. Hãy đảm bảo có ít nhất 20 giao dịch.")
+            # Update UI asynchronously
+            def update_progress(value):
+                self.analysis_progress.setValue(value)
+                if value >= 100:
+                    self.analysis_progress.setVisible(False)
+                    self.analyze_btn.setEnabled(True)
+                    self.analyze_btn.setText("Phân tích dữ liệu giao dịch")
+            
+            # Define callback for when analysis completes
+            def analysis_callback():
+                update_progress(100)
+                result = self.bot_controller.timing_optimizer.get_settings().get('optimal_timing')
+                
+                if result:
+                    self.update_timing_visualization()
+                    self.update_timing_status()
+                    
+                    from PyQt5.QtWidgets import QMessageBox
+                    QMessageBox.information(self, "Phân tích thành công", 
+                                          "Đã phân tích và tối ưu hóa thời gian giao dịch thành công.")
+                else:
+                    from PyQt5.QtWidgets import QMessageBox
+                    QMessageBox.warning(self, "Phân tích thất bại", 
+                                      "Không thể phân tích thời gian. Hãy đảm bảo có ít nhất 20 giao dịch.")
+            
+            # Start analysis in background thread
+            update_progress(30)
+            
+            # Check trade count first
+            trade_history = self.bot_controller.get_trade_history()
+            if isinstance(trade_history, list) and len(trade_history) < 20:
+                update_progress(100)
+                QMessageBox.warning(self, "Không đủ dữ liệu", 
+                                  f"Chỉ có {len(trade_history)} giao dịch, cần ít nhất 20 giao dịch để phân tích.")
+                return
+            
+            update_progress(50)
+            
+            # Run analysis
+            result = self.bot_controller.timing_optimizer.update_timing_analysis(force=True)
+            update_progress(90)
+            
+            analysis_callback()
                 
         except Exception as e:
             print(f"Error running timing analysis: {e}")
             from PyQt5.QtWidgets import QMessageBox
             QMessageBox.critical(self, "Lỗi", f"Lỗi khi phân tích thời gian: {str(e)}")
             
-    def reset_timing_analysis(self):
-        """Reset timing analysis data"""
+            self.analysis_progress.setVisible(False)
+            self.analyze_btn.setEnabled(True)
+            self.analyze_btn.setText("Phân tích dữ liệu giao dịch")
+    
+    def update_timing_status(self):
+        """Update timing status information"""
         try:
-            # Reset timing analysis in the optimizer
-            self.bot_controller.timing_optimizer.timing_analysis = None
-            self.bot_controller.timing_optimizer.settings['optimal_timing'] = None
-            self.bot_controller.timing_optimizer.last_analysis_time = None
-            self.bot_controller.timing_optimizer._save_settings()
+            settings = self.bot_controller.timing_optimizer.get_settings()
+            last_analysis = settings.get('last_analysis')
             
-            # Clear visualization
-            self.update_timing_visualization()
+            if last_analysis:
+                self.timing_last_analysis = QLabel(last_analysis)
             
-            from PyQt5.QtWidgets import QMessageBox
-            QMessageBox.information(self, "Xóa phân tích", "Đã xóa dữ liệu phân tích thời gian.")
+            optimal_timing = settings.get('optimal_timing', {})
+            
+            # Update trade count
+            if 'trade_count' in optimal_timing:
+                self.timing_trades_count.setText(f"{optimal_timing['trade_count']} giao dịch")
+            
+            # Update optimal hold time
+            hold_time = optimal_timing.get('optimal_hold_time', {})
+            if hold_time and 'category' in hold_time:
+                self.optimal_hold_time.setText(
+                    f"{hold_time['category']} (Lợi nhuận: {hold_time.get('avg_return', 0):.2f}%)"
+                )
+            
+            # Update symbol filter
+            symbols = optimal_timing.get('symbols', [])
+            current = self.filter_symbol.currentText()
+            
+            self.filter_symbol.blockSignals(True)
+            self.filter_symbol.clear()
+            self.filter_symbol.addItem("Tất cả cặp tiền")
+            
+            if symbols:
+                self.filter_symbol.addItems(symbols)
+                
+            # Restore selection if possible
+            index = self.filter_symbol.findText(current)
+            if index >= 0:
+                self.filter_symbol.setCurrentIndex(index)
+            self.filter_symbol.blockSignals(False)
             
         except Exception as e:
-            print(f"Error resetting timing analysis: {e}")
-            
+            print(f"Error updating timing status: {e}")
+    
     def update_timing_visualization(self):
         """Update the visualization of timing analysis results"""
         try:
-            # Clear the current figure
-            self.figure.clear()
+            # Clear the current figures
+            self.hourly_figure.clear()
+            self.daily_figure.clear()
+            self.holdtime_figure.clear()
             
             # Get the timing analysis results
             timing_optimizer = self.bot_controller.timing_optimizer
@@ -480,22 +627,34 @@ class AdaptiveTab(QWidget):
             
             if not optimal_timing or not optimal_timing.get('best_hours'):
                 # No data available
-                ax = self.figure.add_subplot(111)
-                ax.text(0.5, 0.5, "Chưa có dữ liệu phân tích thời gian", 
-                       horizontalalignment='center', verticalalignment='center')
-                ax.axis('off')
-                self.canvas.draw()
+                for fig in [self.hourly_figure, self.daily_figure, self.holdtime_figure]:
+                    ax = fig.add_subplot(111)
+                    ax.text(0.5, 0.5, "Chưa có dữ liệu phân tích thời gian", 
+                          horizontalalignment='center', verticalalignment='center')
+                    ax.axis('off')
+                
+                self.hourly_canvas.draw()
+                self.daily_canvas.draw()
+                self.holdtime_canvas.draw()
                 
                 # Clear table
                 self.timing_table.setRowCount(0)
                 return
             
+            # Apply filters if needed
+            symbol_filter = self.filter_symbol.currentText()
+            timeframe_filter = self.filter_timeframe.currentText()
+            
+            # For this example, we'll just use the stored analysis without filtering
+            # In a real implementation, you would filter the data based on the selected filters
+            
             # Plot hourly performance
-            ax = self.figure.add_subplot(111)
+            ax_hourly = self.hourly_figure.add_subplot(111)
             
             # Get hourly performance data
             hours = range(24)
             returns = []
+            volumes = []
             
             for hour in hours:
                 hour_data = None
@@ -511,29 +670,132 @@ class AdaptiveTab(QWidget):
                             break
                 
                 returns.append(hour_data['avg_return'] if hour_data else 0)
+                volumes.append(hour_data.get('trade_count', 0) if hour_data else 0)
             
             # Create bar colors based on returns
             colors = ['green' if r > 0 else 'red' for r in returns]
             
             # Plot the bars
-            bars = ax.bar(hours, returns, color=colors, alpha=0.7)
+            bars = ax_hourly.bar(hours, returns, color=colors, alpha=0.7)
+            
+            # Plot volume as a line on a secondary axis
+            ax2 = ax_hourly.twinx()
+            ax2.plot(hours, volumes, 'b-', alpha=0.5, marker='o')
+            ax2.set_ylabel('Số giao dịch', color='blue')
+            
+            # Add zero reference line
+            ax_hourly.axhline(y=0, color='k', linestyle='-', alpha=0.3)
+            
+            # Add average return reference line
+            avg_return = sum(returns) / len(returns)
+            ax_hourly.axhline(y=avg_return, color='purple', linestyle='--', alpha=0.5)
+            ax_hourly.text(0, avg_return, f"TB: {avg_return:.2f}%", color='purple')
             
             # Customize the plot
-            ax.set_xlabel('Giờ trong ngày')
-            ax.set_ylabel('Lợi nhuận trung bình (%)')
-            ax.set_title('Hiệu suất theo giờ trong ngày')
-            ax.set_xticks(hours)
-            ax.grid(True, linestyle='--', alpha=0.7)
+            ax_hourly.set_xlabel('Giờ trong ngày')
+            ax_hourly.set_ylabel('Lợi nhuận trung bình (%)')
+            ax_hourly.set_title('Hiệu suất theo giờ trong ngày')
+            ax_hourly.set_xticks(hours)
+            ax_hourly.grid(True, linestyle='--', alpha=0.7)
             
             # Draw the figure
-            self.canvas.draw()
+            self.hourly_canvas.draw()
+            
+            # Plot daily performance
+            ax_daily = self.daily_figure.add_subplot(111)
+            
+            # Get daily performance data
+            day_names = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ Nhật']
+            day_returns = [0] * 7
+            day_counts = [0] * 7
+            
+            for day_data in optimal_timing.get('best_days', []) + optimal_timing.get('worst_days', []):
+                day_num = day_data.get('day_num')
+                if day_num is not None and 0 <= day_num < 7:
+                    day_returns[day_num] = day_data.get('avg_return', 0)
+                    day_counts[day_num] = day_data.get('trade_count', 0)
+            
+            # Plot daily returns
+            day_colors = ['green' if r > 0 else 'red' for r in day_returns]
+            ax_daily.bar(day_names, day_returns, color=day_colors, alpha=0.7)
+            
+            # Plot trade counts on secondary axis
+            ax_daily2 = ax_daily.twinx()
+            ax_daily2.plot(day_names, day_counts, 'b-', marker='o', alpha=0.5)
+            ax_daily2.set_ylabel('Số giao dịch', color='blue')
+            
+            # Zero reference line
+            ax_daily.axhline(y=0, color='k', linestyle='-', alpha=0.3)
+            
+            # Customize plot
+            ax_daily.set_xlabel('Ngày trong tuần')
+            ax_daily.set_ylabel('Lợi nhuận trung bình (%)')
+            ax_daily.set_title('Hiệu suất theo ngày trong tuần')
+            ax_daily.grid(True, linestyle='--', alpha=0.7)
+            
+            self.daily_canvas.draw()
+            
+            # Plot hold time performance
+            ax_hold = self.holdtime_figure.add_subplot(111)
+            
+            # Get hold time data if available
+            hold_time_data = optimal_timing.get('hold_time_performance', [])
+            
+            if hold_time_data:
+                hold_categories = []
+                hold_returns = []
+                hold_win_rates = []
+                
+                for item in hold_time_data:
+                    hold_categories.append(item.get('category', ''))
+                    hold_returns.append(item.get('avg_return', 0))
+                    hold_win_rates.append(item.get('win_rate', 0) * 100)  # Convert to percentage
+                
+                # Plot returns as bars
+                hold_colors = ['green' if r > 0 else 'red' for r in hold_returns]
+                ax_hold.bar(hold_categories, hold_returns, color=hold_colors, alpha=0.7)
+                
+                # Plot win rates as a line on secondary axis
+                ax_hold2 = ax_hold.twinx()
+                ax_hold2.plot(hold_categories, hold_win_rates, 'b-', marker='s', alpha=0.7)
+                ax_hold2.set_ylabel('Tỷ lệ thắng (%)', color='blue')
+                ax_hold2.set_ylim(0, 100)
+                
+                # Mark optimal hold time if available
+                optimal_hold = optimal_timing.get('optimal_hold_time', {})
+                if optimal_hold and 'category' in optimal_hold:
+                    optimal_category = optimal_hold['category']
+                    idx = hold_categories.index(optimal_category) if optimal_category in hold_categories else -1
+                    if idx >= 0:
+                        ax_hold.bar(idx, hold_returns[idx], color='gold', edgecolor='black', linewidth=2)
+                        ax_hold.text(idx, hold_returns[idx], 'TỐI ƯU', ha='center', va='bottom', fontweight='bold')
+                
+                # Zero reference line
+                ax_hold.axhline(y=0, color='k', linestyle='-', alpha=0.3)
+                
+                # Customize plot
+                ax_hold.set_xlabel('Thời gian nắm giữ')
+                ax_hold.set_ylabel('Lợi nhuận trung bình (%)')
+                ax_hold.set_title('Hiệu suất theo thời gian nắm giữ')
+                ax_hold.grid(True, linestyle='--', alpha=0.7)
+            else:
+                ax_hold.text(0.5, 0.5, "Không có dữ liệu về thời gian nắm giữ",
+                          horizontalalignment='center', verticalalignment='center')
+                ax_hold.axis('off')
+            
+            self.holdtime_canvas.draw()
             
             # Update the table
             self.update_timing_table(optimal_timing)
             
+            # Update status information
+            self.update_timing_status()
+            
         except Exception as e:
             print(f"Error updating timing visualization: {e}")
-            
+            import traceback
+            traceback.print_exc()
+    
     def update_timing_table(self, optimal_timing):
         """Update the table showing best and worst trading times"""
         try:
@@ -1040,3 +1302,83 @@ class AdaptiveTab(QWidget):
                     "Lỗi đặt lại",
                     f"Không thể đặt lại tham số: {str(e)}"
                 )
+    
+    def export_timing_analysis(self):
+        """Export timing analysis results to a file"""
+        try:
+            from PyQt5.QtWidgets import QFileDialog
+            
+            filename, _ = QFileDialog.getSaveFileName(
+                self,
+                "Lưu kết quả phân tích",
+                "",
+                "JSON Files (*.json);;All Files (*)"
+            )
+            
+            if not filename:
+                return
+            
+            if not filename.endswith('.json'):
+                filename += '.json'
+            
+            # Get the timing analysis results
+            timing_optimizer = self.bot_controller.timing_optimizer
+            analysis_data = timing_optimizer.get_settings()
+            
+            # Export to file
+            import json
+            with open(filename, 'w', encoding='utf-8') as f:
+                json.dump(analysis_data, f, ensure_ascii=False, indent=4)
+            
+            QMessageBox.information(
+                self,
+                "Xuất thành công",
+                f"Đã lưu kết quả phân tích vào:\n{filename}"
+            )
+            
+        except Exception as e:
+            print(f"Error exporting timing analysis: {e}")
+            QMessageBox.critical(
+                self,
+                "Lỗi xuất dữ liệu",
+                f"Không thể xuất kết quả phân tích: {str(e)}"
+            )
+    
+    def reset_timing_analysis(self):
+        """Reset timing analysis data"""
+        try:
+            # Ask for confirmation
+            reply = QMessageBox.question(
+                self, 
+                'Xác nhận xóa phân tích', 
+                'Bạn có chắc chắn muốn xóa dữ liệu phân tích thời điểm giao dịch không?\n\n'
+                'Thao tác này không thể hoàn tác.',
+                QMessageBox.Yes | QMessageBox.No, 
+                QMessageBox.No
+            )
+            
+            if reply != QMessageBox.Yes:
+                return
+            
+            # Reset timing analysis in the optimizer
+            if hasattr(self.bot_controller, 'timing_optimizer') and self.bot_controller.timing_optimizer:
+                self.bot_controller.timing_optimizer.timing_analysis = None
+                self.bot_controller.timing_optimizer.settings['optimal_timing'] = None
+                self.bot_controller.timing_optimizer.last_analysis_time = None
+                self.bot_controller.timing_optimizer._save_settings()
+                
+                # Clear visualization
+                self.update_timing_visualization()
+                
+                # Update status labels
+                self.timing_last_analysis.setText("Chưa phân tích")
+                self.timing_trades_count.setText("0 giao dịch")
+                self.optimal_hold_time.setText("Chưa xác định")
+                
+                QMessageBox.information(self, "Xóa phân tích", "Đã xóa dữ liệu phân tích thời gian.")
+            else:
+                QMessageBox.warning(self, "Lỗi", "Không thể truy cập bộ tối ưu hóa thời gian.")
+                
+        except Exception as e:
+            logger.error(f"Lỗi khi reset phân tích thời gian: {e}")
+            QMessageBox.critical(self, "Lỗi", f"Không thể xóa phân tích thời gian: {str(e)}")

@@ -94,7 +94,7 @@ class TradingParamsWidget(QWidget):
         
         # Cặp tiền
         self.symbol_combo = QComboBox()
-        self.symbol_combo.addItems(["BTCUSDT", "ETHUSDT", "BNBUSDT", "DOGEUSDT", "XRPUSDT"])
+        self.symbol_combo.addItems(["BTCUSDT", "ETHUSDT", "BNBUSDT", "DOGEUSDT", "XRPUSDT","FLOKIUSDT"])
         layout.addRow("Cặp tiền:", self.symbol_combo)
         
         # Số lượng

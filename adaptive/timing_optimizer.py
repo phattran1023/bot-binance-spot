@@ -13,8 +13,14 @@ class TimingOptimizer:
         self.timing_analysis = None
         self.last_analysis_time = None
         self.analysis_refresh_interval = 24 * 3600  # 24 giờ (tính bằng giây)
-        self.settings_file = 'timing_optimization.json'
+        
+        # Sửa đường dẫn đến file cấu hình
+        config_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'config')
+        os.makedirs(config_dir, exist_ok=True)
+        self.settings_file = os.path.join(config_dir, 'timing_optimization.json')
+        
         self.settings = self._load_settings()
+        self.last_error = None
     
     def _load_settings(self):
         """Tải cài đặt tối ưu hóa thời gian"""
@@ -25,7 +31,8 @@ class TimingOptimizer:
             'max_position_increase': 50,  # Tăng tối đa 50% kích thước vị thế
             'min_position_decrease': 50,  # Giảm tối đa 50% kích thước vị thế
             'last_analysis': None,
-            'optimal_timing': None
+            'optimal_timing': None,
+            'last_error': None
         }
         
         try:
@@ -33,19 +40,24 @@ class TimingOptimizer:
                 with open(self.settings_file, 'r') as f:
                     saved_settings = json.load(f)
                     # Cập nhật default_settings với saved_settings
-                    default_settings.update(saved_settings)
+                    for key, value in saved_settings.items():
+                        if key in default_settings:
+                            default_settings[key] = value
         except Exception as e:
             logger.error(f"Lỗi khi tải cài đặt tối ưu hóa thời gian: {e}")
+            self.last_error = f"Lỗi khi tải cài đặt: {str(e)}"
         
         return default_settings
 
     def _save_settings(self):
         """Lưu cài đặt tối ưu hóa thời gian"""
         try:
+            os.makedirs(os.path.dirname(self.settings_file), exist_ok=True)
             with open(self.settings_file, 'w') as f:
                 json.dump(self.settings, f, indent=4)
         except Exception as e:
             logger.error(f"Lỗi khi lưu cài đặt tối ưu hóa thời gian: {e}")
+            self.last_error = f"Lỗi khi lưu cài đặt: {str(e)}"
     
     def update_settings(self, new_settings):
         """Cập nhật cài đặt tối ưu hóa thời gian"""
@@ -77,6 +89,9 @@ class TimingOptimizer:
             # Lấy lịch sử giao dịch từ bot_controller
             if not self.bot_controller:
                 logger.warning("Không có bot_controller để lấy dữ liệu giao dịch")
+                self.last_error = "Không có bot_controller để lấy dữ liệu giao dịch"
+                self.settings['last_error'] = self.last_error
+                self._save_settings()
                 return False
                 
             trade_history = self.bot_controller.get_trade_history()
@@ -85,6 +100,9 @@ class TimingOptimizer:
             if not isinstance(trade_history, pd.DataFrame):
                 if not trade_history:
                     logger.warning("Không có dữ liệu giao dịch để phân tích")
+                    self.last_error = "Không có dữ liệu giao dịch để phân tích"
+                    self.settings['last_error'] = self.last_error
+                    self._save_settings()
                     return False
                     
                 trade_history = pd.DataFrame(trade_history)
@@ -92,15 +110,33 @@ class TimingOptimizer:
             # Kiểm tra số lượng giao dịch
             if len(trade_history) < 20:
                 logger.warning(f"Chỉ có {len(trade_history)} giao dịch, cần ít nhất 20 giao dịch để phân tích hiệu quả")
+                self.last_error = f"Chỉ có {len(trade_history)} giao dịch, cần ít nhất 20 giao dịch để phân tích hiệu quả"
+                self.settings['last_error'] = self.last_error
+                self._save_settings()
                 return False
             
+            # Đảm bảo thư mục analysis tồn tại
+            analysis_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'analysis')
+            os.makedirs(analysis_dir, exist_ok=True)
+            
             # Phân tích thời gian
-            from analysis.timing_analyzer import TradingTimingAnalyzer
-            analyzer = TradingTimingAnalyzer()
+            try:
+                from analysis.timing_analyzer import TradingTimingAnalyzer
+                analyzer = TradingTimingAnalyzer()
+            except ImportError as e:
+                logger.error(f"Lỗi import module TradingTimingAnalyzer: {e}")
+                self.last_error = f"Lỗi import module: {str(e)}. Hãy chạy script ensure_timing_analyzer.py trước."
+                self.settings['last_error'] = self.last_error
+                self._save_settings()
+                return False
+                
             analysis_result = analyzer.analyze(trade_history)
             
             if not analysis_result.get('success', False):
                 logger.warning(f"Phân tích thời gian không thành công: {analysis_result.get('message', '')}")
+                self.last_error = f"Phân tích thời gian không thành công: {analysis_result.get('message', '')}"
+                self.settings['last_error'] = self.last_error
+                self._save_settings()
                 return False
             
             # Lưu kết quả phân tích
@@ -110,6 +146,8 @@ class TimingOptimizer:
             # Cập nhật settings
             self.settings['last_analysis'] = self.last_analysis_time.strftime('%Y-%m-%d %H:%M:%S')
             self.settings['optimal_timing'] = analysis_result.get('optimal_timing', {})
+            self.settings['last_error'] = None
+            self.last_error = None
             self._save_settings()
             
             logger.info("Đã cập nhật phân tích tối ưu hóa thời gian")
@@ -117,6 +155,11 @@ class TimingOptimizer:
             
         except Exception as e:
             logger.error(f"Lỗi khi cập nhật phân tích thời gian: {e}")
+            import traceback
+            traceback.print_exc()
+            self.last_error = f"Lỗi khi cập nhật phân tích thời gian: {str(e)}"
+            self.settings['last_error'] = self.last_error
+            self._save_settings()
             return False
     
     def should_trade_now(self):

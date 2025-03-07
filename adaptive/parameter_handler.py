@@ -153,12 +153,20 @@ class ParameterHandler:
         """
         try:
             # Nếu không bật chế độ tham số động hoặc không có tham số cho giai đoạn này
-            if not self.enable_adaptive or regime_id not in self.regime_params:
-                logger.info("Sử dụng tham số mặc định")
+            if not self.enable_adaptive:
+                logger.info("Chế độ thích ứng bị tắt. Sử dụng tham số mặc định.")
+                return self.default_params.get(strategy_type, {})
+                
+            # Chuyển đổi regime_id thành string để sử dụng làm key
+            regime_key = str(regime_id) if isinstance(regime_id, int) else regime_id
+            
+            # Kiểm tra xem regime_id có tồn tại trong regime_params không
+            if regime_key not in self.regime_params:
+                logger.warning(f"Không tìm thấy tham số cho giai đoạn {regime_id}. Sử dụng tham số mặc định.")
                 return self.default_params.get(strategy_type, {})
             
             # Lấy tham số cho giai đoạn hiện tại và loại chiến lược
-            regime_params = self.regime_params[str(regime_id) if isinstance(regime_id, int) else regime_id]
+            regime_params = self.regime_params[regime_key]
             strategy_params = regime_params.get(strategy_type, {})
             
             if not strategy_params:
