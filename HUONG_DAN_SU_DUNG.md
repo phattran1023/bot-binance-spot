@@ -1,277 +1,223 @@
 # HƯỚNG DẪN SỬ DỤNG BOT TRADING
 
-## 1. Giới thiệu
-
-Bot Trading là ứng dụng tự động phân tích thị trường và thực hiện giao dịch tiền điện tử thông qua Binance API. Bot được thiết kế với cấu trúc mô-đun và linh hoạt, hỗ trợ cả giao diện dòng lệnh (CLI) và giao diện đồ họa (GUI).
-
-### 1.1. Chức năng chính
-
-- Theo dõi thị trường tiền điện tử theo thời gian thực qua Binance API và WebSocket
-- Phân tích dữ liệu sử dụng các chiến lược kỹ thuật với các chỉ báo MA và RSI
-- Đưa ra tín hiệu giao dịch (mua/bán) dựa trên phân tích
-- Thực hiện giao dịch tự động hoặc cần xác nhận
-- Quản lý vị thế với stop loss, take profit và trailing stop
-- Hiển thị biểu đồ dạng đường và dạng nến Nhật
-- Theo dõi và phân tích hiệu suất giao dịch
-
-### 1.2. Cấu trúc mô-đun
-
-Bot được xây dựng theo mô hình Model-View-Controller (MVC) với các thành phần sau:
-
-- **Market Controller**: Xử lý dữ liệu thị trường, biểu đồ, và phân tích kỹ thuật
-- **Trade Controller**: Quản lý giao dịch mua/bán và theo dõi hiệu suất
-- **Position Controller**: Quản lý vị thế, stop-loss, take-profit và trailing stop
-- **Settings Controller**: Xử lý cấu hình và cài đặt của bot
-
-## 2. Cài đặt và Thiết lập
-
-### 2.1. Yêu cầu hệ thống
-
-- Python 3.8 hoặc cao hơn
-- Kết nối internet ổn định
-- Tài khoản Binance (nếu giao dịch thực)
-
-### 2.2. Cài đặt
-
-1. Clone hoặc tải repository về máy
-2. Cài đặt môi trường ảo:
-
-   ```python
-   python -m venv venv
-   ```
-
-3. Kích hoạt môi trường ảo:
-   - Windows: `venv\Scripts\activate`
-   - Linux/Mac: `source venv/bin/activate`
-4. Cài đặt các thư viện cần thiết:
-
-   ```python
-   pip install -r requirements.txt
-   ```
-
-### 2.3. Cấu hình API Binance
-
-1. Tạo API key từ tài khoản Binance của bạn
-2. Sửa file `.env` và điền thông tin API:
-
-   ```keyvalue
-   BINANCE_API_KEY=your_api_key_here
-   BINANCE_API_SECRET=your_api_secret_here
-   ```
-
-3. Đảm bảo API key có quyền đọc và quyền giao dịch (nếu bạn muốn giao dịch thật)
-
-## 3. Sử dụng Bot
-
-Bot có thể được sử dụng theo hai cách: giao diện dòng lệnh (CLI) hoặc giao diện đồ họa (GUI).
-
-### 3.1. Giao diện dòng lệnh (CLI)
-
-Để chạy bot với giao diện dòng lệnh:
-
-```python
-python main.py
-```
-
-#### Các phím tắt trong CLI
-
-- **D** - Chuyển đổi giữa chế độ DEMO và LIVE
-- **R** - Reset dữ liệu giao dịch
-- **H** - Hiển thị trợ giúp
-- **Q** - Thoát bot
-- **Ctrl+C** - Dừng bot
-
-### 3.2. Giao diện đồ họa (GUI)
-
-Để chạy bot với giao diện đồ họa:
-
-python
-python gui_app.py
-```
-
-#### Các tab trong GUI
-
-1. **Thông tin thị trường**: Hiển thị giá, chỉ báo và hiệu suất
-2. **Biểu đồ**: Biểu đồ giá và chỉ báo kỹ thuật (hỗ trợ dạng đường và nến)
-3. **Vị thế**: Quản lý vị thế mở, cài đặt stop-loss và take-profit
-4. **Tín hiệu & Giao dịch**: Lịch sử tín hiệu và giao dịch thủ công
-5. **Cài đặt**: Cấu hình API, chiến lược, tham số giao dịch và quản lý rủi ro
-
-## 4. Quản lý Vị thế và Giao dịch
-
-### 4.1. Mở vị thế
-
-Vị thế mới được mở khi:
-
-- Bot phát hiện tín hiệu BUY và đang chạy ở chế độ tự động
-- Người dùng thực hiện giao dịch mua thủ công từ giao diện
-
-Mỗi vị thế sẽ bao gồm:
-
-- Entry price (giá vào lệnh)
-- Số lượng
-- Stop loss
-- Take profit
-- Trailing stop (nếu được kích hoạt)
-
-### 4.2. Đóng vị thế
-
-Vị thế có thể được đóng bởi:
-
-- Kích hoạt stop loss
-- Đạt mức take profit
-- Kích hoạt trailing stop
-- Tín hiệu SELL từ bot
-- Đóng thủ công bởi người dùng
-
-### 4.3. Trailing Stop
-
-Trailing stop là tính năng tự động điều chỉnh điểm stop loss theo giá thị trường khi giá di chuyển có lợi cho vị thế. Khi kích hoạt:
-
-- Điểm dừng lỗ sẽ tự động tăng khi giá tăng (đối với vị thế mua)
-- Nếu giá giảm xuống điểm dừng lỗ mới, vị thế sẽ được đóng
-- Giúp bảo vệ lợi nhuận đã đạt được trong khi vẫn cho phép vị thế tiếp tục tăng
-
-## 5. Cấu hình và Tùy chỉnh
-
-### 5.1. Cấu hình chung
-
-Các cài đặt chính của bot nằm trong file `config/settings.py`:
-
-```python
-class Config:
-    # API Configuration
-    API_KEY = os.getenv('BINANCE_API_KEY')
-    API_SECRET = os.getenv('BINANCE_API_SECRET')
-    
-    # Trading Parameters
-    TRADING_SYMBOL = 'DOGEUSDT'  # Cặp tiền giao dịch
-    QUANTITY = 1000              # Số lượng mặc định (DOGE)
-    
-    # Strategy Parameters
-    SHORT_MA_PERIOD = 9          # Chu kỳ MA ngắn
-    LONG_MA_PERIOD = 20          # Chu kỳ MA dài
-    RSI_PERIOD = 14              # Chu kỳ RSI
-    
-    # Risk Management
-    RISK_PERCENT_PER_TRADE = 1.0  # Rủi ro 1% tài khoản/giao dịch
-    STOP_LOSS_PERCENT = 0.02      # Stop loss 2%
-    TAKE_PROFIT_PERCENT = 0.04    # Take profit 4%
-    USE_TRAILING_STOP = True      # Sử dụng trailing stop
-    
-    # Mode settings
-    DEMO_MODE = True  # True = Giả lập, False = Giao dịch thật
-    
-    # Advanced trading settings
-    USE_STOP_LOSS = True
-    USE_TAKE_PROFIT = True
-    MAX_OPEN_TRADES = 3  # Số lượng vị thế mở tối đa cùng một lúc
-```
-
-### 5.2. Chiến lược giao dịch
-
-Bot hiện hỗ trợ các chiến lược sau:
-
-#### Moving Average Crossover
-
-- **Tín hiệu BUY**: Khi MA ngắn cắt lên trên MA dài
-- **Tín hiệu SELL**: Khi MA ngắn cắt xuống dưới MA dài
-- **Tham số**:
-  - SHORT_MA_PERIOD: Chu kỳ đường MA ngắn
-  - LONG_MA_PERIOD: Chu kỳ đường MA dài
-
-#### RSI (Relative Strength Index)
-
-- **Tín hiệu BUY**: Khi RSI vượt lên từ vùng quá bán
-- **Tín hiệu SELL**: Khi RSI giảm từ vùng quá mua
-- **Tham số**:
-  - RSI_PERIOD: Chu kỳ tính RSI
-  - RSI_OVERSOLD: Ngưỡng quá bán (thường là 30)
-  - RSI_OVERBOUGHT: Ngưỡng quá mua (thường là 70)
-
-## 6. Quản lý Rủi ro
-
-Bot có các cơ chế quản lý rủi ro sau:
-
-### 6.1. Kích thước vị thế dựa trên rủi ro
-
-Bot tính toán kích thước vị thế dựa trên phần trăm rủi ro của tài khoản:
-
-```
-Kích thước vị thế = (Số dư tài khoản × Phần trăm rủi ro) ÷ Giá hiện tại
-```
-
-### 6.2. Stop Loss
-
-Khi mở vị thế mới, bot tự động đặt stop loss ở mức giá thấp hơn giá vào lệnh một tỷ lệ phần trăm nhất định (mặc định là 2%).
-
-### 6.3. Take Profit
-
-Bot cũng tự động đặt take profit ở mức giá cao hơn giá vào lệnh một tỷ lệ phần trăm nhất định (mặc định là 4%).
-
-### 6.4. Trailing Stop
-
-Khi kích hoạt trailing stop, stop loss sẽ tự động điều chỉnh theo giá thị trường để bảo vệ lợi nhuận đã đạt được.
-
-## 7. Chế độ Demo vs. Live
-
-### 7.1. Chế độ Demo
-
-- Không thực hiện giao dịch thật trên Binance
-- Ghi lại các tín hiệu và giao dịch giả lập
-- Tính toán lãi/lỗ dựa trên giao dịch giả lập
-- An toàn để thử nghiệm chiến lược
-
-### 7.2. Chế độ Live
-
-- Thực hiện giao dịch thật trên Binance
-- Cần API key có quyền giao dịch
-- Có thể mất tiền thật nếu chiến lược không hiệu quả
-- Nên bắt đầu với số tiền nhỏ khi mới sử dụng
-
-## 8. Biểu đồ và Phân tích
-
-### 8.1. Biểu đồ đường
-
-- Hiển thị đơn giản về biến động giá
-- Hiển thị MA ngắn và MA dài
-
-### 8.2. Biểu đồ nến Nhật
-
-- Hiển thị thông tin OHLC (Open-High-Low-Close)
-- Giúp nhận diện các mô hình nến phổ biến
-
-### 8.3. Tín hiệu trên biểu đồ
-
-- Hiển thị các điểm BUY và SELL từ chiến lược
-- Hiển thị các mức stop loss và take profit của vị thế đang mở
-
-## 9. Lưu ý quan trọng
-
-1. **Không bao giờ đầu tư số tiền bạn không thể mất**: Giao dịch tiền điện tử luôn có rủi ro
-2. **Kiểm tra kỹ chiến lược trong chế độ Demo**: Chạy demo ít nhất vài tuần trước khi giao dịch thật
-3. **Sử dụng API key an toàn**:
-   - Chỉ cấp quyền cần thiết cho API key
-   - Không chia sẻ API key với người khác
-   - Đặt địa chỉ IP whitelist nếu có thể
-4. **Theo dõi bot thường xuyên**: Đặc biệt khi mới bắt đầu chạy live
-5. **Reset dữ liệu**: Sử dụng tính năng reset dữ liệu khi bạn muốn bắt đầu lại từ đầu
-
-## 10. Khắc phục sự cố
-
-### 10.1. Lỗi kết nối API
-
-- Kiểm tra API key và secret
-- Đảm bảo kết nối internet ổn định
-- Kiểm tra IP có bị chặn không
-
-### 10.2. Lỗi không thực hiện giao dịch
-
-- Kiểm tra API key có quyền giao dịch không
-- Kiểm tra số dư có đủ không
-- Kiểm tra kích thước giao dịch có phù hợp không (quá nhỏ hoặc quá lớn)
-
-### 10.3. Lỗi phân tích dữ liệu
-
-- Đảm bảo có đủ dữ liệu lịch sử cho các chỉ báo
-- Kiểm tra logs để xem thông báo lỗi cụ thể
+## Mục lục
+- [Giới thiệu](#giới-thiệu)
+- [Cài đặt và Cấu hình](#cài-đặt-và-cấu-hình)
+- [Giao diện chính](#giao-diện-chính)
+- [Các tab chức năng](#các-tab-chức-năng)
+- [Cấu hình chiến lược giao dịch](#cấu-hình-chiến-lược-giao-dịch)
+- [Quản lý rủi ro](#quản-lý-rủi-ro)
+- [Tính năng nâng cao](#tính-năng-nâng-cao)
+- [Xử lý sự cố](#xử-lý-sự-cố)
+
+## Giới thiệu
+
+Bot Trading là phần mềm giao dịch tự động tiền điện tử trên sàn Binance, hỗ trợ nhiều chiến lược giao dịch và tính năng thông minh như phân tích thị trường, tối ưu hóa thời điểm giao dịch, phân tích tâm lý thị trường và tự động điều chỉnh tham số dựa trên giai đoạn thị trường.
+
+### Tính năng chính:
+- Giao dịch tự động hoặc bán tự động
+- Phân tích kỹ thuật với nhiều chỉ báo
+- Phân tích tâm lý thị trường từ mạng xã hội và tin tức
+- Thích ứng thông minh với các giai đoạn thị trường khác nhau
+- Tối ưu hóa thời điểm giao dịch
+- Quản lý vị thế và rủi ro
+- Chế độ DEMO và LIVE
+- Công cụ backtest và phân tích hiệu suất
+
+## Cài đặt và Cấu hình
+
+### Cài đặt phần mềm:
+1. Cài đặt Python 3.8 trở lên
+2. Cài đặt các thư viện cần thiết: `pip install -r requirements.txt`
+3. Khởi động ứng dụng bằng lệnh: `python main.py`
+
+### Cấu hình API Binance:
+1. Đăng nhập vào tài khoản Binance của bạn
+2. Vào phần **API Management** và tạo API key mới
+3. Đảm bảo bật quyền **Enable Reading** và **Enable Spot & Margin Trading**
+4. Lưu API Key và Secret Key
+5. Trong Bot Trading, vào tab **Cài đặt** > **API** và nhập API Key và Secret Key
+6. Nhấn **Lưu** và **Kiểm tra kết nối** để xác minh
+
+## Giao diện chính
+
+Giao diện chính của Bot Trading gồm các phần sau:
+
+### Thanh tiêu đề và menu:
+- **Tệp**: Truy cập cài đặt và thoát ứng dụng
+- **Công cụ**: Chức năng backtest và chẩn đoán hệ thống
+- **Trợ giúp**: Hướng dẫn sử dụng và thông tin về phần mềm
+
+### Thanh điều khiển:
+- **Bắt đầu**: Khởi động bot
+- **Dừng**: Dừng hoạt động của bot
+- **Chuyển chế độ**: Chuyển đổi giữa chế độ DEMO và LIVE
+
+### Thanh trạng thái:
+- **Trạng thái kết nối**: Hiển thị trạng thái kết nối đến Binance API
+- **Chế độ**: DEMO hoặc LIVE
+- **Thời gian**: Thời gian hệ thống hiện tại
+
+## Các tab chức năng
+
+### 1. Thông tin thị trường
+Hiển thị thông tin thị trường của cặp tiền đang giao dịch:
+- Giá hiện tại, giá cao nhất, giá thấp nhất trong 24h
+- Khối lượng giao dịch
+- Biến động giá
+- Chỉ số RSI, MA và các chỉ báo khác
+
+### 2. Biểu đồ
+Hiển thị biểu đồ giá theo thời gian với các tùy chọn:
+- Khung thời gian: 1 phút, 5 phút, 15 phút, 1 giờ, 4 giờ, 1 ngày
+- Số lượng nến hiển thị: 50, 100, 200, 500
+- Kiểu biểu đồ: Đường, Nến, Cả hai
+- Các tín hiệu giao dịch sẽ được đánh dấu trên biểu đồ
+
+### 3. Tín hiệu & Giao dịch
+Hiển thị lịch sử các tín hiệu giao dịch và giao dịch đã thực hiện:
+- Bảng tín hiệu: thời gian, loại tín hiệu, giá, chỉ báo
+- Bảng giao dịch: thời gian, loại giao dịch, khối lượng, giá, trạng thái
+- Nút giao dịch thủ công: Mua và Bán
+
+### 4. Vị thế
+Quản lý các vị thế đang mở và lịch sử vị thế:
+- Vị thế đang mở: Symbol, giá vào, khối lượng, giá trị, lãi/lỗ hiện tại
+- Lịch sử vị thế: các vị thế đã đóng và kết quả
+- Tóm tắt vị thế: số lượng vị thế mở, tổng giá trị, tổng lãi/lỗ
+- Các nút: Đóng vị thế đã chọn, Điều chỉnh SL/TP
+
+### 5. Tham số động
+Quản lý việc tự động điều chỉnh tham số dựa trên giai đoạn thị trường:
+- **Tổng quan**: Hiển thị giai đoạn thị trường hiện tại và độ tin cậy
+- **Lịch sử**: Lịch sử thay đổi tham số
+- **Giai đoạn thị trường**: Chi tiết về các giai đoạn khác nhau và tham số tối ưu
+- **Cài đặt**: Bật/tắt tính năng thích ứng và cấu hình
+- **Tối ưu hóa thời điểm**: Tối ưu hóa thời điểm giao dịch dựa trên phân tích lịch sử
+
+### 6. Sentiment
+Phân tích tâm lý thị trường từ mạng xã hội và tin tức:
+- **Tổng quan**: Chỉ báo sentiment, điểm sentiment và phân loại
+- **Nguồn dữ liệu**: Chi tiết từng nguồn (Twitter, Reddit, Tin tức)
+- **Lịch sử**: Lịch sử phân tích sentiment
+- Điều chỉnh Symbol và khung thời gian phân tích
+
+### 7. Cài đặt
+Cấu hình bot và chiến lược giao dịch:
+- **API**: Cài đặt API key và secret
+- **Giao dịch**: Chọn cặp tiền và khối lượng giao dịch
+- **Chiến lược**: Cấu hình các tham số chiến lược giao dịch
+- **Quản lý rủi ro**: Cài đặt Stop Loss, Take Profit và các thông số rủi ro
+- **Demo/Live**: Chuyển đổi giữa chế độ DEMO và LIVE
+
+## Cấu hình chiến lược giao dịch
+
+Bot Trading hỗ trợ nhiều chiến lược giao dịch khác nhau:
+
+### 1. Chiến lược Moving Average (MA)
+- **Short MA Period**: Chu kỳ MA ngắn (mặc định: 9)
+- **Long MA Period**: Chu kỳ MA dài (mặc định: 21)
+- Tín hiệu BUY: MA ngắn cắt lên trên MA dài
+- Tín hiệu SELL: MA ngắn cắt xuống dưới MA dài
+
+### 2. Chiến lược RSI
+- **RSI Period**: Chu kỳ tính RSI (mặc định: 14)
+- **RSI Overbought**: Ngưỡng quá mua (mặc định: 70)
+- **RSI Oversold**: Ngưỡng quá bán (mặc định: 30)
+- Tín hiệu BUY: RSI dưới ngưỡng quá bán và bắt đầu tăng
+- Tín hiệu SELL: RSI trên ngưỡng quá mua và bắt đầu giảm
+
+### 3. Chiến lược Enhanced
+Kết hợp nhiều chỉ báo (MA, RSI, MACD, Bollinger Bands) với các tham số:
+- **MA Short**, **MA Long**, **MA Trend**: Các chu kỳ MA
+- **RSI Period**, **RSI Overbought**, **RSI Oversold**: Tham số RSI
+- **MACD Fast**, **MACD Slow**, **MACD Signal**: Tham số MACD
+- **BB Period**, **BB STD**: Tham số Bollinger Bands
+- **Min Confirmation**: Số chỉ báo tối thiểu cần xác nhận tín hiệu
+- **Min Volatility**: Mức biến động tối thiểu để giao dịch
+
+## Quản lý rủi ro
+
+### Cài đặt rủi ro:
+- **Risk Percent Per Trade**: Phần trăm tài sản rủi ro trên mỗi giao dịch (%)
+- **Stop Loss Percent**: Mức dừng lỗ (%)
+- **Take Profit Percent**: Mức chốt lời (%)
+- **Use Trailing Stop**: Sử dụng trailing stop (tự động điều chỉnh mức dừng lỗ khi giá di chuyển có lợi)
+- **Trailing Stop Offset**: Khoảng cách giữa giá hiện tại và trailing stop (%)
+
+### Điều chỉnh vị thế:
+- Mở tab **Vị thế** và chọn vị thế cần điều chỉnh
+- Nhấn **Điều chỉnh SL/TP** để thay đổi mức Stop Loss và Take Profit
+- Bật/tắt **Trailing Stop** để sử dụng trailing stop động
+
+## Tính năng nâng cao
+
+### 1. Tối ưu hóa thời điểm giao dịch
+Phân tích hiệu suất lịch sử để xác định thời điểm tốt nhất cho giao dịch:
+- Vào tab **Tham số động** > **Tối ưu hóa thời điểm**
+- Nhấn **Phân tích dữ liệu giao dịch** để tạo phân tích mới
+- Xem các giờ và ngày có hiệu suất tốt/kém nhất
+- Bot sẽ tự động điều chỉnh kích thước vị thế và tần suất giao dịch theo thời điểm
+
+### 2. Phân tích tâm lý thị trường (Sentiment)
+Sử dụng dữ liệu từ mạng xã hội và tin tức để đánh giá tâm lý thị trường:
+- Vào tab **Sentiment**
+- Chọn Symbol cần phân tích và khung thời gian
+- Kết quả phân tích sẽ được hiển thị với điểm sentiment và phân loại (tích cực/trung lập/tiêu cực)
+- Bot sẽ điều chỉnh độ tin cậy của tín hiệu giao dịch dựa trên kết quả phân tích
+
+### 3. Thích ứng theo giai đoạn thị trường
+Phát hiện giai đoạn thị trường và điều chỉnh tham số phù hợp:
+- Vào tab **Tham số động** > **Tổng quan** để xem giai đoạn hiện tại
+- Bot tự động phát hiện các giai đoạn như "Tăng giá ổn định", "Giảm giá biến động cao", "Sideway"
+- Các tham số chiến lược sẽ được điều chỉnh phù hợp với từng giai đoạn
+
+### 4. Backtest
+Kiểm tra hiệu suất chiến lược trên dữ liệu lịch sử:
+- Vào **Công cụ** > **Backtest**
+- Chọn chiến lược, symbol, khung thời gian và thời gian backtest
+- Nhập các tham số cần kiểm tra
+- Nhận kết quả phân tích hiệu suất và các chỉ số quan trọng
+- Tối ưu hóa tham số dựa trên kết quả backtest
+
+### 5. Chẩn đoán hệ thống
+Kiểm tra sức khỏe và hiệu suất của bot:
+- Vào **Công cụ** > **Chẩn đoán hệ thống**
+- Xem kết quả kiểm tra kết nối, websocket, dữ liệu thị trường và các thành phần khác
+- Xác định và khắc phục các vấn đề nếu có
+
+## Xử lý sự cố
+
+### API Key không hợp lệ
+- Kiểm tra API Key và Secret Key đã nhập đúng chưa
+- Đảm bảo API Key có các quyền cần thiết
+- Kiểm tra IP restriction trên Binance
+
+### Không nhận dữ liệu thị trường
+- Kiểm tra kết nối internet
+- Đảm bảo API key hợp lệ và có quyền đọc dữ liệu
+- Khởi động lại bot
+
+### Lỗi khi thực hiện giao dịch
+- Kiểm tra số dư tài khoản
+- Đảm bảo API key có quyền giao dịch
+- Kiểm tra lại các quy tắc giao dịch của sàn (khối lượng tối thiểu, số lẻ thập phân)
+
+### Bot không tạo tín hiệu giao dịch
+- Kiểm tra cài đặt chiến lược
+- Đảm bảo biến động thị trường đủ lớn
+- Kiểm tra các giới hạn tối ưu hóa thời gian có đang hạn chế giao dịch không
+
+### Bot gặp lỗi và dừng hoạt động
+- Kiểm tra logs để xác định nguyên nhân
+- Khởi động lại bot
+- Nếu lỗi vẫn tiếp tục, chạy chẩn đoán hệ thống
+
+## Lưu ý quan trọng
+
+- Luôn bắt đầu với chế độ DEMO để kiểm tra chiến lược trước khi chuyển sang LIVE
+- Đừng đặt quá nhiều vốn vào một giao dịch, quản lý rủi ro hợp lý
+- Hiệu chỉnh các tham số Stop Loss và Take Profit phù hợp với cặp tiền bạn giao dịch
+- Sử dụng backtest thường xuyên để đánh giá hiệu suất của chiến lược
+- Phân tích sentiment chỉ nên được sử dụng như một yếu tố bổ sung, không phải yếu tố quyết định duy nhất
+- Kết quả trong quá khứ không đảm bảo cho kết quả trong tương lai

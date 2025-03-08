@@ -248,14 +248,36 @@ class BotController:
                 logger.warning(f"Bỏ qua giao dịch: {reason}")
                 return
                 
-            # Phân tích dữ liệu thị trường - sử dụng chiến lược từ adaptive_integration nếu có
+            # Phân tích sentiment nếu có
+            sentiment_data = None
+            if hasattr(self, 'sentiment_analyzer') and self.sentiment_analyzer:
+                sentiment_data = self.sentiment_analyzer.get_symbol_sentiment(symbol, lookback_hours=12)
+            
+            # Phân tích dữ liệu thị trường với sentiment
             if self.adaptive_integration.initialized:
                 strategy = self.adaptive_integration.adaptive_manager.get_current_strategy()
-                analysis = strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE)
+                analysis = strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE, sentiment_data)
             else:
-                analysis = self.strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE)
+                analysis = self.strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE, sentiment_data)
                 
             if analysis:
+                # Điều chỉnh độ tin cậy của tín hiệu dựa trên sentiment
+                if sentiment_data and sentiment_data.get('magnitude') > 0.3:
+                    sentiment_class = sentiment_data.get('classification')
+                    signal = analysis.get('signal')
+                    
+                    # Tăng tin cậy khi sentiment phù hợp với tín hiệu
+                    if (signal == 'BUY' and sentiment_class == 'positive') or \
+                       (signal == 'SELL' and sentiment_class == 'negative'):
+                        analysis['confidence'] = min(1.0, analysis.get('confidence', 0.5) * 1.2)
+                        logger.info(f"Tăng độ tin cậy của tín hiệu {signal} do sentiment phù hợp ({sentiment_class})")
+                        
+                    # Giảm tin cậy khi sentiment mâu thuẫn với tín hiệu
+                    elif (signal == 'BUY' and sentiment_class == 'negative') or \
+                         (signal == 'SELL' and sentiment_class == 'positive'):
+                        analysis['confidence'] = analysis.get('confidence', 0.5) * 0.8
+                        logger.warning(f"Giảm độ tin cậy của tín hiệu {signal} do sentiment mâu thuẫn ({sentiment_class})")
+                
                 # Lấy timestamp hiện tại định dạng HH:MM
                 current_time = datetime.now().strftime('%H:%M')
                 

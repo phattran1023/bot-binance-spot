@@ -62,6 +62,18 @@ class Config:
     ADAPTIVE_UPDATE_INTERVAL = 30  # minutes
     ADAPTIVE_CONFIDENCE_THRESHOLD = 0.6  # 0-1
     ADAPTIVE_REGIMES_COUNT = 3  # Number of market regimes to detect
+    
+    NEWS_API_KEY=os.getenv('NEWS_API_KEY')
+
+    # API keys cho phân tích sentiment
+    TWITTER_API_KEY = os.getenv('TWITTER_API_KEY')
+    TWITTER_API_SECRET = os.getenv('TWITTER_API_SECRET')
+    TWITTER_ACCESS_TOKEN = os.getenv('TWITTER_ACCESS_TOKEN')
+    TWITTER_ACCESS_SECRET = os.getenv('TWITTER_ACCESS_SECRET')
+
+    REDDIT_CLIENT_ID = os.getenv('REDDIT_CLIENT_ID')
+    REDDIT_CLIENT_SECRET = os.getenv('REDDIT_CLIENT_SECRET')
+    REDDIT_USER_AGENT = os.getenv('REDDIT_USER_AGENT', 'bottrading-sentiment:v1.0')
 
     @classmethod
     def load_config(cls):

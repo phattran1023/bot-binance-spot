@@ -1,0 +1,30 @@
+# Tâm lý Thị trường (Sentiment)
+
+Tab này hiển thị phân tích tâm lý thị trường dựa trên dữ liệu từ mạng xã hội, diễn đàn và các nguồn tin tức.
+
+## Các tính năng chính
+
+### Tổng quan
+- **Chỉ báo sentiment**: Thể hiện điểm sentiment tổng thể, từ âm (tiêu cực) đến dương (tích cực)
+- **Phân loại**: Phân loại tổng thể thị trường là tích cực, trung lập hay tiêu cực
+- **Độ lớn**: Mức độ mạnh của sentiment, càng cao thì tâm lý càng rõ ràng
+- **Biểu đồ theo nguồn**: So sánh điểm sentiment từ các nguồn khác nhau
+
+### Nguồn dữ liệu
+- **Twitter/X**: Sentiment thu thập từ Twitter/X
+- **Reddit**: Sentiment thu thập từ các diễn đàn tiền điện tử trên Reddit
+- **Tin tức**: Sentiment từ các bài báo và tin tức tài chính
+
+### Lịch sử
+Lưu trữ lịch sử phân tích sentiment để theo dõi sự thay đổi theo thời gian.
+
+## Cách sử dụng
+1. Chọn Symbol cần phân tích từ menu thả xuống
+2. Chọn khung thời gian cần phân tích (mặc định là 24 giờ)
+3. Nhấn "Làm mới" để cập nhật dữ liệu mới nhất
+4. Xem kết quả phân tích trên các tab con
+
+## Lưu ý
+- Dữ liệu sentiment được cập nhật tự động mỗi 5 phút
+- Kết quả phân tích sentiment nên được sử dụng như một yếu tố bổ sung chứ không phải yếu tố quyết định duy nhất
+- Trong một số trường hợp, tâm lý thị trường có thể ngược với hướng đi ngắn hạn của giá

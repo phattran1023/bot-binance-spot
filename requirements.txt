@@ -1,23 +1,24 @@
-# API và Kết nối
-python-binance==1.0.16
-websocket-client==1.3.2
-python-dotenv==0.20.0
+# Thư viện cơ bản
+python-binance>=1.0.15
+PyQt5>=5.15.0
+pyqtgraph>=0.12.0
+numpy>=1.19.0
+pandas>=1.1.0
+matplotlib>=3.3.0
+python-dotenv>=0.19.0
 
-# Xử lý dữ liệu
-pandas==1.4.3
-numpy==1.23.1
+# Thư viện hỗ trợ phân tích kỹ thuật
+scikit-learn>=0.24.0
 
-# Học máy và phân tích dữ liệu
-scikit-learn==1.1.2  # Cho KMeans clustering và các thuật toán khác
-scipy==1.9.0  # Cho các phân tích thống kê
+# Thư viện cho tính năng phân tích sentiment
+nltk>=3.6.0
+tweepy>=4.10.0
+praw>=7.6.0
+requests>=2.27.0
 
-# Trực quan hóa
-matplotlib==3.5.2
-pyqtgraph==0.13.1
-
-# Giao diện người dùng
-PyQt5==5.15.7
-PyQtChart==5.15.6  # Thêm PyQtChart cho chức năng biểu đồ
+# Các thư viện bổ sung
+python-dateutil>=2.8.2
+websocket-client>=1.3.1
 
 # Tiện ích
 joblib==1.1.0  # Để lưu/tải mô hình
