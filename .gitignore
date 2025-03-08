@@ -15,3 +15,4 @@ reports/
 config.json
 timing_optimization.json
 data/sample_trades.json
+test_scripts/data/sample_trades.json
