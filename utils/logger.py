@@ -2,6 +2,7 @@ import logging
 import os
 from datetime import datetime
 import sys
+import traceback
 
 class ColoredFormatter(logging.Formatter):
     """Formatter that adds colors to log messages"""
@@ -67,6 +68,34 @@ class Logger:
         self.logger.addHandler(console_handler)
         self.logger.addHandler(file_handler)
         
+        # Override phương thức info của logger để định dạng số
+        _original_info = self.logger.info
+        def info_with_formatting(msg, *args, **kwargs):
+            """Định dạng số trong message trước khi ghi log"""
+            if isinstance(msg, str):
+                # Tìm và định dạng số trong message
+                import re
+                def replace_number(match):
+                    try:
+                        value = float(match.group(0))
+                        return format_number(value)
+                    except:
+                        return match.group(0)
+                
+                # Tìm tất cả số thập phân có dạng khoa học (x.xxe-xx)
+                msg = re.sub(r'\d+\.\d+e[+-]\d+', replace_number, msg)
+            
+            _original_info(msg, *args, **kwargs)
+
+        # Thay thế phương thức gốc bằng phương thức đã được nâng cấp
+        self.logger.info = info_with_formatting
+
+        # Bổ sung phương thức important
+        def important(msg, *args, **kwargs):
+            self.logger.log(25, msg, *args, **kwargs)
+
+        self.logger.important = important
+        
     def debug(self, message):
         """Log debug message"""
         self.logger.debug(message)
@@ -90,6 +119,18 @@ class Logger:
     def important(self, message):
         """Log important notification (custom level)"""
         self.logger.log(25, message)
+
+# Định dạng số thập phân cho hiển thị logs
+def format_number(number):
+    """Định dạng số để hiển thị đầy đủ thay vì ký hiệu khoa học"""
+    if isinstance(number, float):
+        if number < 0.001:
+            return f"{number:.8f}"
+        elif number < 1:
+            return f"{number:.6f}"
+        else:
+            return f"{number:.4f}"
+    return str(number)
 
 # Singleton instance of logger
 logger = Logger()

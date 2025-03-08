@@ -1,5 +1,5 @@
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from binance.client import Client
 from threading import Thread, Lock
 from config.settings import Config
@@ -154,17 +154,33 @@ class BotController:
     def _run_bot(self):
         """Hàm chính của bot, chạy trong một thread riêng"""
         try:
+            # Kiểm tra xem WebSocket client đã được khởi tạo chưa
+            if self.ws_client:
+                logger.info("Đóng kết nối WebSocket hiện tại trước khi tạo mới")
+                self.ws_client.stop_socket()
+                self.ws_client = None
+            
             # Khởi tạo websocket
             self.ws_client = BinanceWebsocket(self.client)
-            self.ws_client.start_kline_socket(
+            socket_started = self.ws_client.start_kline_socket(
                 Config.TRADING_SYMBOL,
                 '1m',  # Interval
                 self._process_kline_message
             )
             
+            if not socket_started:
+                logger.error("Không thể khởi động WebSocket. Bot sẽ dừng.")
+                self.running = False
+                return
+            
+            logger.info(f"WebSocket đã được khởi động thành công cho {Config.TRADING_SYMBOL}")
+            
             # Đảm bảo tích hợp thích ứng đã được khởi tạo
             if not self.adaptive_integration.initialized:
                 self.adaptive_integration.initialize()
+            
+            # Thử phân tích lần đầu để đảm bảo mọi thứ hoạt động
+            self._analyze_and_trade(Config.TRADING_SYMBOL)
             
             # Loop chính của bot
             while self.running:
@@ -175,11 +191,19 @@ class BotController:
                 # Cập nhật chiến lược thích ứng định kỳ
                 self.adaptive_integration.update_check()
                 
+                # Trạng thái timing optimizer - không cần cập nhật liên tục
+                if not hasattr(self, '_last_timing_check') or datetime.now() - self._last_timing_check > timedelta(minutes=10):
+                    should_trade, reason = self.timing_optimizer.should_trade_now()
+                    logger.info(f"Trạng thái timing optimizer: {should_trade}, Lý do: {reason}")
+                    self._last_timing_check = datetime.now()
+                
                 # Ngủ một lúc để tránh quá tải
                 time.sleep(10)
         
         except Exception as e:
             logger.error(f"Lỗi trong vòng lặp chính của bot: {e}")
+            import traceback
+            traceback.print_exc()
             self.running = False
     
     def _process_kline_message(self, msg):
@@ -200,10 +224,13 @@ class BotController:
                 # Cập nhật trạng thái các vị thế mở
                 self.position_controller.update_positions(symbol, close)
                 
+                # Debug: In thông tin về các nến đang nhận được
+                logger.debug(f"WebSocket: Nhận dữ liệu {symbol} | Close: {close} | Is closed: {is_closed}")
+                
                 # Nếu nến đóng, phân tích và tạo tín hiệu
                 if is_closed:
+                    logger.info(f"Phát hiện nến đóng cho {symbol}: {close} | H: {high} | L: {low}")
                     self._analyze_and_trade(symbol)
-                    logger.info(f"Cập nhật giá {symbol}: {close} | H: {high} | L: {low}")
         except Exception as e:
             logger.error(f"Lỗi xử lý dữ liệu kline: {e}")
     
@@ -685,7 +712,7 @@ class BotController:
         
         # Điều chỉnh kích thước vị thế dựa trên phân tích thời điểm
         position_size_factor = self.timing_optimizer.get_position_size_factor()
-        if position_size_factor != 1.0:
+        if (position_size_factor != 1.0):
             # Áp dụng hệ số vào kích thước vị thế
             adjusted_quantity = base_quantity * position_size_factor
             logger.info(f"Điều chỉnh kích thước vị thế từ {base_quantity} thành {adjusted_quantity} (hệ số: {position_size_factor})")

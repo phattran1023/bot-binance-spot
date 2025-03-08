@@ -31,25 +31,39 @@ class SignalHistoryWidget(QGroupBox):
         for row, signal in enumerate(signals):
             self.table.insertRow(row)
             
-            # Thêm các thông tin vào bảng
-            self.table.setItem(row, 0, QTableWidgetItem(signal.get('timestamp', '--')))
-            self.table.setItem(row, 1, QTableWidgetItem(signal.get('symbol', '--')))
+            # Thêm thời gian
+            time_item = QTableWidgetItem(signal.get('timestamp', ''))
+            self.table.setItem(row, 0, time_item)
             
-            # Tín hiệu với màu sắc
-            signal_item = QTableWidgetItem(signal.get('signal', '--'))
-            if signal.get('signal') == 'BUY':
-                signal_item.setForeground(QBrush(QColor("green")))
-            elif signal.get('signal') == 'SELL':
-                signal_item.setForeground(QBrush(QColor("red")))
+            # Thêm symbol
+            symbol_item = QTableWidgetItem(signal.get('symbol', ''))
+            self.table.setItem(row, 1, symbol_item)
+            
+            # Thêm loại tín hiệu với màu sắc
+            signal_type = signal.get('signal', '')
+            signal_item = QTableWidgetItem(signal_type)
+            
+            if signal_type == "BUY":
+                signal_item.setForeground(QBrush(QColor(0, 128, 0)))  # Green
+            elif signal_type == "SELL":
+                signal_item.setForeground(QBrush(QColor(255, 0, 0)))  # Red
+                
             self.table.setItem(row, 2, signal_item)
             
-            self.table.setItem(row, 3, QTableWidgetItem(str(signal.get('price', '--'))))
+            # Thêm giá với định dạng thập phân
+            price = signal.get('price', 0)
+            # Sửa: Định dạng giá với 8 chữ số thập phân
+            price_item = QTableWidgetItem(f"{price:.8f}" if price else "")
+            self.table.setItem(row, 3, price_item)
             
-            # MA ngắn/dài
+            # Thêm thông tin MA
             short_ma = signal.get('short_ma', 0)
             long_ma = signal.get('long_ma', 0)
-            ma_text = f"{short_ma:.2f}/{long_ma:.2f}"
-            self.table.setItem(row, 4, QTableWidgetItem(ma_text))
+            
+            # Sửa: Định dạng thập phân cho các giá trị MA
+            ma_info = f"{short_ma:.8f} / {long_ma:.8f}" if short_ma and long_ma else ""
+            ma_item = QTableWidgetItem(ma_info)
+            self.table.setItem(row, 4, ma_item)
 
 
 class ManualTradingWidget(QGroupBox):
@@ -269,3 +283,118 @@ class SignalsTab(QWidget):
         
         market_data = self.bot_controller.get_market_data()
         self.manual_trading.update_info(market_data)
+
+    def update_signals_table(self):
+        """Cập nhật bảng tín hiệu giao dịch"""
+        try:
+            signals = self.bot_controller.get_signal_history()
+            
+            # Xóa dữ liệu cũ
+            self.signals_table.setRowCount(0)
+            
+            # Đổ dữ liệu mới
+            for row, signal in enumerate(reversed(signals)):  # Hiển thị tín hiệu mới nhất ở trên cùng
+                self.signals_table.insertRow(row)
+                
+                # Thời gian
+                time_item = QTableWidgetItem(signal.get('timestamp', ''))
+                self.signals_table.setItem(row, 0, time_item)
+                
+                # Symbol
+                symbol_item = QTableWidgetItem(signal.get('symbol', ''))
+                self.signals_table.setItem(row, 1, symbol_item)
+                
+                # Tín hiệu
+                signal_text = signal.get('signal', '')
+                signal_item = QTableWidgetItem(signal_text)
+                
+                # Đổi màu tùy theo loại tín hiệu
+                if signal_text == 'BUY':
+                    signal_item.setForeground(QBrush(QColor("green")))
+                elif signal_text == 'SELL':
+                    signal_item.setForeground(QBrush(QColor("red")))
+                    
+                self.signals_table.setItem(row, 2, signal_item)
+                
+                # Giá - Sửa để hiển thị đúng định dạng số thập phân
+                price = signal.get('price', 0)
+                # Định dạng giá theo số thập phân với 8 chữ số sau dấu phẩy
+                price_text = f"{price:.8f}"
+                price_item = QTableWidgetItem(price_text)
+                self.signals_table.setItem(row, 3, price_item)
+                
+        except Exception as e:
+            print(f"Lỗi khi cập nhật bảng tín hiệu: {e}")
+
+    def update_trades_table(self):
+        """Cập nhật bảng giao dịch"""
+        try:
+            trades = self.bot_controller.get_recent_trades()
+            
+            # Xóa dữ liệu cũ
+            self.trades_table.setRowCount(0)
+            
+            # Đổ dữ liệu mới
+            for row, trade in enumerate(reversed(trades)):
+                self.trades_table.insertRow(row)
+                
+                # Thời gian
+                time_item = QTableWidgetItem(trade.get('timestamp', ''))
+                self.trades_table.setItem(row, 0, time_item)
+                
+                # Symbol
+                symbol_item = QTableWidgetItem(trade.get('symbol', ''))
+                self.trades_table.setItem(row, 1, symbol_item)
+                
+                # Loại giao dịch
+                side = trade.get('side', '')
+                side_item = QTableWidgetItem(side)
+                
+                if side == 'BUY':
+                    side_item.setForeground(QBrush(QColor("green")))
+                else:
+                    side_item.setForeground(QBrush(QColor("red")))
+                    
+                self.trades_table.setItem(row, 2, side_item)
+                
+                # Giá - Sửa để hiển thị đúng định dạng số thập phân
+                price = trade.get('price', 0)
+                price_text = f"{price:.8f}"
+                self.trades_table.setItem(row, 3, QTableWidgetItem(price_text))
+                
+                # Số lượng - Cũng cần định dạng số thập phân nếu là số nhỏ
+                quantity = trade.get('quantity', 0)
+                quantity_text = f"{quantity:.8f}" if quantity < 0.1 else f"{quantity:.4f}"
+                self.trades_table.setItem(row, 4, QTableWidgetItem(quantity_text))
+                
+        except Exception as e:
+            print(f"Lỗi khi cập nhật bảng giao dịch: {e}")
+
+    def update_pnl(self):
+        """Cập nhật thông tin lãi/lỗ"""
+        try:
+            pnl_data = self.bot_controller.get_pnl_data()
+            
+            if pnl_data:
+                total_buy = pnl_data.get('total_buy_value', 0)
+                total_sell = pnl_data.get('total_sell_value', 0)
+                pnl = pnl_data.get('pnl', 0)
+                pnl_percent = pnl_data.get('pnl_percent', 0)
+                
+                # Cập nhật labels với định dạng số thập phân
+                self.total_buy_value.setText(f"${total_buy:.2f}")
+                self.total_sell_value.setText(f"${total_sell:.2f}")
+                
+                # Định dạng PNL với số thập phân và màu sắc
+                pnl_text = f"${pnl:.2f} ({pnl_percent:.2f}%)"
+                self.total_pnl_value.setText(pnl_text)
+                
+                if pnl > 0:
+                    self.total_pnl_value.setStyleSheet("color: green; font-weight: bold;")
+                elif pnl < 0:
+                    self.total_pnl_value.setStyleSheet("color: red; font-weight: bold;")
+                else:
+                    self.total_pnl_value.setStyleSheet("font-weight: bold;")
+                    
+        except Exception as e:
+            print(f"Lỗi khi cập nhật thông tin PnL: {e}")

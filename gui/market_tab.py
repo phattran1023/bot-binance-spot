@@ -539,3 +539,19 @@ class MarketTab(QWidget):
             
         except Exception as e:
             print(f"Lỗi khi cập nhật lịch sử tín hiệu: {e}")
+
+    def update_market_data(self):
+        """Cập nhật thông tin thị trường"""
+        try:
+            market_data = self.bot_controller.get_market_data()
+            
+            if market_data:
+                # Cập nhật giá - Sử dụng định dạng thập phân với 8 chữ số
+                price = market_data.get('price', 0)
+                price_text = f"{price:.8f}"
+                self.price_value.setText(price_text)
+                
+                # Cập nhật các thông tin khác
+                # ...existing code...
+        except Exception as e:
+            print(f"Lỗi khi cập nhật thông tin thị trường: {e}")

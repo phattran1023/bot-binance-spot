@@ -171,31 +171,38 @@ class TimingOptimizer:
         optimal_timing = self.settings.get('optimal_timing')
         if not optimal_timing:
             # Không có dữ liệu phân tích, cho phép giao dịch
-            return True, "Chưa có phân tích thời gian"
+            logger.info("Timing optimizer: Chưa có phân tích thời gian, cho phép giao dịch")
+            return True, "Chưa có phân tích thời gian - cho phép giao dịch"
         
         # Lấy thời gian hiện tại
         now = datetime.now()
         current_hour = now.hour
         current_day_of_week = now.weekday()  # 0=Monday, 6=Sunday
         
+        # Debug: Hiển thị thời điểm hiện tại đang được kiểm tra
+        logger.debug(f"Timing optimizer: Kiểm tra thời điểm - Giờ: {current_hour}, Ngày trong tuần: {current_day_of_week}")
+        
         # Kiểm tra các thời điểm bị hạn chế
         restricted_periods = optimal_timing.get('restricted_periods', [])
         for period in restricted_periods:
             if period['type'] == 'hour' and period['value'] == current_hour:
                 if period['restriction_level'] == 'high':
+                    logger.info(f"Timing optimizer: Giờ {current_hour} có hiệu suất kém: {period['avg_return']:.2f}%, tỷ lệ thắng: {period['win_rate']:.2f}")
                     return False, f"Giờ {current_hour} có hiệu suất kém: {period['avg_return']:.2f}%, tỷ lệ thắng: {period['win_rate']:.2f}"
                 
                 # Medium restriction - cảnh báo nhưng vẫn cho phép giao dịch
-                logger.warning(f"Thời điểm hiện tại (giờ {current_hour}) có hiệu suất thấp: {period['avg_return']:.2f}%, tỷ lệ thắng: {period['win_rate']:.2f}")
+                logger.warning(f"Timing optimizer: Thời điểm hiện tại (giờ {current_hour}) có hiệu suất thấp: {period['avg_return']:.2f}%, tỷ lệ thắng: {period['win_rate']:.2f}")
             
             if period['type'] == 'day' and period['value'] == current_day_of_week:
                 if period['restriction_level'] == 'high':
+                    logger.info(f"Timing optimizer: Ngày {period['day']} có hiệu suất kém: {period['avg_return']:.2f}%, tỷ lệ thắng: {period['win_rate']:.2f}")
                     return False, f"Ngày {period['day']} có hiệu suất kém: {period['avg_return']:.2f}%, tỷ lệ thắng: {period['win_rate']:.2f}"
                 
                 # Medium restriction - cảnh báo nhưng vẫn cho phép giao dịch
-                logger.warning(f"Thời điểm hiện tại (ngày {period['day']}) có hiệu suất thấp: {period['avg_return']:.2f}%, tỷ lệ thắng: {period['win_rate']:.2f}")
+                logger.warning(f"Timing optimizer: Thời điểm hiện tại (ngày {period['day']}) có hiệu suất thấp: {period['avg_return']:.2f}%, tỷ lệ thắng: {period['win_rate']:.2f}")
         
         # Nếu không bị hạn chế bởi thời điểm xấu, cho phép giao dịch
+        logger.debug("Timing optimizer: Thời điểm hiện tại tốt cho giao dịch")
         return True, "Có thể giao dịch vào thời điểm hiện tại"
     
     def get_position_size_factor(self):

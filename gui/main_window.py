@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QMainWindow, QTabWidget, QWidget, 
                              QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
-                             QComboBox, QStatusBar, QMessageBox, QAction)
+                             QComboBox, QStatusBar, QMessageBox, QAction, QApplication)
 from PyQt5.QtCore import Qt, QTimer, QSettings
 from PyQt5.QtGui import QIcon, QFont
 
@@ -139,6 +139,11 @@ class MainWindow(QMainWindow):
         backtestAction = QAction('Backtest', self)
         backtestAction.triggered.connect(self.show_backtest)
         toolsMenu.addAction(backtestAction)
+        
+        # Thêm tùy chọn chạy chẩn đoán
+        diagnosticsAction = QAction('Chẩn đoán hệ thống', self)
+        diagnosticsAction.triggered.connect(self.run_diagnostics)
+        toolsMenu.addAction(diagnosticsAction)
 
         # Thiết lập bộ định thời để cập nhật thời gian
         self.timer = QTimer(self)
@@ -147,6 +152,10 @@ class MainWindow(QMainWindow):
         
         # Áp dụng stylesheet
         self.setStyleSheet(StyleSheet.MAIN_STYLE)
+
+        # Cập nhật trạng thái ban đầu
+        current_mode = self.bot_controller.get_mode()
+        self.update_mode(current_mode)
         
     def update_time(self):
         self.status_time.setText(f"Thời gian: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
@@ -260,3 +269,44 @@ class MainWindow(QMainWindow):
     def update_window_title(self):
         """Thiết lập tiêu đề cửa sổ cố định"""
         self.setWindowTitle(self.base_title)
+
+    def run_diagnostics(self):
+        """Chạy công cụ chẩn đoán hệ thống"""
+        try:
+            from utils.diagnostics import BotDiagnostics
+            from gui.dialogs.diagnostics_dialog import DiagnosticsDialog
+            
+            # Tạo và hiển thị dialog "Đang chạy chẩn đoán"
+            from PyQt5.QtWidgets import QDialog, QVBoxLayout, QLabel, QProgressBar
+            progress_dialog = QDialog(self)
+            progress_dialog.setWindowTitle("Đang chẩn đoán hệ thống")
+            layout = QVBoxLayout(progress_dialog)
+            layout.addWidget(QLabel("Đang chạy chẩn đoán hệ thống. Vui lòng đợi..."))
+            progress = QProgressBar()
+            progress.setRange(0, 0)  # Chế độ hoạt động liên tục
+            layout.addWidget(progress)
+            progress_dialog.setFixedSize(300, 100)
+            progress_dialog.show()
+            
+            # Cập nhật UI
+            QApplication.processEvents()
+            
+            # Chạy chẩn đoán
+            diagnostics = BotDiagnostics(self.bot_controller)
+            results = diagnostics.run_diagnostics()
+            
+            # Lưu báo cáo
+            report_file = diagnostics.save_report()
+            
+            # Đóng dialog tiến trình
+            progress_dialog.accept()
+            
+            # Hiển thị kết quả
+            dialog = DiagnosticsDialog(results, report_file, self)
+            dialog.exec_()
+            
+        except ImportError:
+            # Nếu chưa có module, tạo file mới
+            QMessageBox.warning(self, "Chức năng chưa sẵn sàng", 
+                              "Tính năng chẩn đoán chưa được cài đặt đầy đủ.\n"
+                              "Hãy tạo module utils.diagnostics và gui.dialogs.diagnostics_dialog để sử dụng.")

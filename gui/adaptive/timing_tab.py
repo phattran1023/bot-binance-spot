@@ -212,6 +212,45 @@ class TimingTab(BaseTab):
             factor = self.bot_controller.timing_optimizer.get_position_size_factor()
             self.factor_value.setText(f"{factor:.2f}x")
             
+            # Thêm mã hiển thị chi tiết về hệ số giờ và ngày
+            now = datetime.now()
+            current_hour = now.hour
+            current_day_of_week = now.weekday()
+            
+            # Các ngày trong tuần (Tiếng Việt)
+            days = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"]
+            day_name = days[current_day_of_week]
+            
+            # Thêm chi tiết giờ và ngày vào factor_detail_label
+            optimal_timing = self.bot_controller.timing_optimizer.settings.get('optimal_timing')
+            
+            if optimal_timing:
+                hour_info = "Không tìm thấy thông tin giờ"
+                day_info = "Không tìm thấy thông tin ngày"
+                
+                for h in optimal_timing.get('best_hours', []):
+                    if h['hour'] == current_hour:
+                        hour_info = f"Giờ {current_hour}:00 (tốt nhất): {h['avg_return']:.2f}%, Win rate: {h['win_rate']*100:.1f}%"
+                        break
+                        
+                for h in optimal_timing.get('worst_hours', []):
+                    if h['hour'] == current_hour:
+                        hour_info = f"Giờ {current_hour}:00 (kém nhất): {h['avg_return']:.2f}%, Win rate: {h['win_rate']*100:.1f}%"
+                        break
+                        
+                for d in optimal_timing.get('best_days', []):
+                    if d['day_num'] == current_day_of_week:
+                        day_info = f"{day_name} (tốt nhất): {d['avg_return']:.2f}%, Win rate: {d['win_rate']*100:.1f}%"
+                        break
+                        
+                for d in optimal_timing.get('worst_days', []):
+                    if d['day_num'] == current_day_of_week:
+                        day_info = f"{day_name} (kém nhất): {d['avg_return']:.2f}%, Win rate: {d['win_rate']*100:.1f}%"
+                        break
+                
+                detail_text = f"{day_info} | {hour_info} | Hệ số: {factor:.2f}x"
+                self.factor_detail_label.setText(detail_text)
+            
             # Thêm màu sắc dựa trên hệ số
             if factor > 1.1:
                 self.factor_value.setStyleSheet("font-size: 16px; font-weight: bold; color: green;")

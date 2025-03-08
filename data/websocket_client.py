@@ -1,94 +1,127 @@
-import json
+from binance.client import Client
+from binance.exceptions import BinanceAPIException
+from utils.logger import logger
+import time
 import threading
 import websocket
-import time
-from utils.logger import logger
+import json
 
 class BinanceWebsocket:
     def __init__(self, client):
         self.client = client
+        self.conn_key = None
+        self.is_connected = False
+        self.callbacks = {}
         self.ws = None
-        self.thread = None
+        self.ws_thread = None
         self.running = False
-        self.callback = None
         
     def _on_message(self, ws, message):
-        if self.callback:
+        """Xử lý message nhận từ WebSocket"""
+        try:
             data = json.loads(message)
-            self.callback(data)
             
+            # Nếu là kline data và có callback
+            if 'e' in data and data['e'] == 'kline' and 'kline' in self.callbacks:
+                self.callbacks['kline'](data)
+                
+        except Exception as e:
+            logger.error(f"Lỗi xử lý message WebSocket: {e}")
+    
     def _on_error(self, ws, error):
-        logger.error(f"Websocket error: {error}")
+        """Xử lý lỗi WebSocket"""
+        logger.error(f"WebSocket error: {error}")
+        self.is_connected = False
         
     def _on_close(self, ws, close_status_code, close_msg):
-        logger.info("Websocket connection closed")
+        """Xử lý sự kiện đóng kết nối"""
+        logger.info(f"WebSocket đóng kết nối: {close_msg if close_msg else 'Không có thông tin'}")
+        self.is_connected = False
         
     def _on_open(self, ws):
-        logger.info("Websocket connection opened")
+        """Xử lý sự kiện mở kết nối"""
+        logger.info("WebSocket đã kết nối")
+        self.is_connected = True
         
-    def _run_forever(self):
-        retry_count = 0
-        max_retries = 5
+        # Gửi yêu cầu subscribe kline
+        if 'symbol' in self.params and 'interval' in self.params:
+            subscribe_msg = {
+                "method": "SUBSCRIBE",
+                "params": [f"{self.params['symbol'].lower()}@kline_{self.params['interval']}"],
+                "id": 1
+            }
+            ws.send(json.dumps(subscribe_msg))
+    
+    def _websocket_thread(self):
+        """Luồng chạy WebSocket"""
+        self.ws.run_forever()
         
-        while self.running and retry_count < max_retries:
-            try:
-                self.ws.run_forever()
-                # Nếu kết nối đóng bình thường, thoát vòng lặp
-                break
-            except Exception as e:
-                logger.error(f"WebSocket error: {e}")
-                retry_count += 1
-                logger.info(f"Retrying connection... ({retry_count}/{max_retries})")
-                time.sleep(5)  # Delay trước khi thử lại
-        
-        if retry_count >= max_retries:
-            logger.critical("Maximum WebSocket reconnection attempts reached")
-            
     def start_kline_socket(self, symbol, interval, callback):
-        """Start a kline/candlestick websocket for a symbol"""
-        self.callback = callback
-        stream_name = f"{symbol.lower()}@kline_{interval}"
-        socket_url = f"wss://stream.binance.com:9443/ws/{stream_name}"
-        
-        self.ws = websocket.WebSocketApp(
-            socket_url,
-            on_message=self._on_message,
-            on_error=self._on_error,
-            on_close=self._on_close,
-            on_open=self._on_open
-        )
-        
-        self.thread = threading.Thread(target=self._run_forever)
-        self.thread.daemon = True
-        self.thread.start()
-        self.running = True
-        
-        logger.info(f"Started kline websocket for {symbol}")
-        
-    def start_trade_socket(self, symbol, callback):
-        """Start a trade websocket for a symbol"""
-        self.callback = callback
-        stream_name = f"{symbol.lower()}@trade"
-        socket_url = f"wss://stream.binance.com:9443/ws/{stream_name}"
-        
-        self.ws = websocket.WebSocketApp(
-            socket_url,
-            on_message=self._on_message,
-            on_error=self._on_error,
-            on_close=self._on_close,
-            on_open=self._on_open
-        )
-        
-        self.thread = threading.Thread(target=self._run_forever)
-        self.thread.daemon = True
-        self.thread.start()
-        self.running = True
-        
-        logger.info(f"Started trade websocket for {symbol}")
-
+        """Bắt đầu socket kline cho biểu đồ giá"""
+        try:
+            # Đóng socket cũ nếu có
+            if self.ws:
+                self.stop_socket()
+                
+            # Lưu tham số
+            self.params = {
+                'symbol': symbol,
+                'interval': interval
+            }
+            
+            # Lưu callback
+            self.callbacks['kline'] = callback
+            
+            # Tạo URL websocket
+            stream_name = f"{symbol.lower()}@kline_{interval}"
+            socket_url = f"wss://stream.binance.com:9443/ws/{stream_name}"
+            
+            # Khởi tạo websocket
+            self.ws = websocket.WebSocketApp(
+                socket_url,
+                on_message=self._on_message,
+                on_error=self._on_error,
+                on_close=self._on_close,
+                on_open=self._on_open
+            )
+            
+            # Bắt đầu websocket trong thread riêng
+            self.running = True
+            self.ws_thread = threading.Thread(target=self._websocket_thread)
+            self.ws_thread.daemon = True
+            self.ws_thread.start()
+            
+            # Đợi kết nối thiết lập
+            time.sleep(2)
+            
+            if self.is_connected:
+                logger.info(f"WebSocket kết nối thành công cho {symbol}")
+                self.conn_key = stream_name  # Sử dụng stream_name làm conn_key
+                return True
+            else:
+                logger.error("Không thể thiết lập kết nối WebSocket")
+                return False
+                
+        except Exception as e:
+            logger.error(f"Lỗi khi bắt đầu WebSocket: {e}")
+            return False
+    
     def stop_socket(self):
-        """Stop the websocket connection"""
-        if self.ws and self.running:
-            self.ws.close()
-            self.running = False
-            logger.info("Stopped websocket connection")
+        """Dừng tất cả các kết nối socket"""
+        try:
+            if self.ws:
+                self.running = False
+                self.ws.close()
+                if self.ws_thread and self.ws_thread.is_alive():
+                    self.ws_thread.join(timeout=1.0)
+                
+                logger.info("Đã đóng WebSocket")
+                self.ws = None
+                self.ws_thread = None
+                self.conn_key = None
+                self.is_connected = False
+                return True
+            return False
+        except Exception as e:
+            logger.error(f"Lỗi khi dừng WebSocket: {e}")
+            return False
