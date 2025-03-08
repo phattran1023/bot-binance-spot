@@ -70,8 +70,25 @@ class PositionController:
         }
     
     def calculate_position_size(self, symbol, risk_percent):
-        """Tính toán kích thước vị thế dựa trên quản lý rủi ro"""
-        return self.risk_manager.calculate_position_size(symbol, risk_percent)
+        """Tính toán kích thước vị thế dựa trên % rủi ro"""
+        try:
+            if Config.DEMO_MODE:
+                # Trong chế độ demo, sử dụng số lượng có sẵn
+                trading_params = self.settings_controller.get_trading_params() if hasattr(self, 'settings_controller') else None
+                default_quantity = trading_params.get('quantity', 0.001) if trading_params else 0.001
+                
+                # Đảm bảo không trả về None
+                if default_quantity is None or default_quantity == 0:
+                    logger.info(f"Sử dụng kích thước vị thế mặc định trong chế độ demo: 0.001 (ban đầu là {default_quantity})")
+                    default_quantity = 0.001
+                    
+                return default_quantity
+                
+            # ...existing code...
+                
+        except Exception as e:
+            logger.error(f"Lỗi khi tính toán kích thước vị thế: {e}")
+            return 0.001  # Trả về giá trị mặc định an toàn thay vì None
     
     def reset_positions(self):
         """Reset tất cả vị thế"""

@@ -82,15 +82,22 @@ class SettingsController:
     def save_trading_params(self, symbol, quantity):
         """Lưu tham số giao dịch"""
         try:
+            # Chắc chắn rằng quantity không phải là None
+            if quantity is None:
+                quantity = 0.001  # Giá trị mặc định an toàn
+                logger.debug("Đặt quantity mặc định = 0.001 thay vì None")
+                
+            # Cập nhật cấu hình
             Config.TRADING_SYMBOL = symbol
             Config.QUANTITY = quantity
             
             # Lưu vào file cấu hình
             self._save_config_to_file()
             
+            logger.info(f"Đã lưu tham số giao dịch: Symbol={symbol}, Quantity={quantity}")
             return True
         except Exception as e:
-            logger.error(f"Error saving trading params: {e}")
+            logger.error(f"Lỗi khi lưu tham số giao dịch: {e}")
             return False
     
     def update_trading_params(self, params):

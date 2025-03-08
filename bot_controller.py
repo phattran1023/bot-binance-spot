@@ -356,6 +356,11 @@ class BotController:
                         # Tính position_size với tối ưu thời gian
                         base_position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
                         
+                        # Kiểm tra base_position_size trước khi điều chỉnh
+                        if base_position_size is None:
+                            logger.warning(f"Kích thước vị thế cơ sở là None, sử dụng giá trị mặc định 0.001")
+                            base_position_size = 0.001
+                        
                         # Điều chỉnh kích thước vị thế dựa trên phân tích thời gian
                         position_size_factor = self.timing_optimizer.get_position_size_factor()
                         position_size = base_position_size * position_size_factor
@@ -748,3 +753,151 @@ class BotController:
     def get_trade_history(self):
         """Lấy lịch sử giao dịch để phân tích"""
         return self.trade_controller.get_recent_trades(limit=100)
+    
+    def get_user_spot_balances(self):
+        """Lấy tất cả số dư spot từ tài khoản Binance"""
+        try:
+            if not self.client or not self.client.API_KEY:
+                logger.warning("Không thể lấy số dư spot: Chưa kết nối API")
+                return []
+                
+            # Lấy thông tin tài khoản từ API
+            account_info = self.client.get_account()
+            
+            # Lọc các coin có số dư > 0
+            balances = [
+                {
+                    'asset': balance['asset'],
+                    'free': float(balance['free']),
+                    'locked': float(balance['locked']),
+                    'total': float(balance['free']) + float(balance['locked'])
+                }
+                for balance in account_info['balances']
+                if float(balance['free']) > 0 or float(balance['locked']) > 0
+            ]
+            
+            # Sắp xếp theo tổng số dư giảm dần
+            balances.sort(key=lambda x: x['total'], reverse=True)
+            
+            # Lấy giá trị USD cho từng coin
+            for balance in balances:
+                try:
+                    if balance['asset'] == 'USDT':
+                        balance['usd_value'] = balance['total']
+                    else:
+                        # Lấy giá với USDT
+                        try:
+                            symbol = f"{balance['asset']}USDT"
+                            ticker = self.client.get_symbol_ticker(symbol=symbol)
+                            price = float(ticker['price'])
+                            balance['usd_value'] = balance['total'] * price
+                        except:
+                            # Thử với BUSD nếu không có cặp USDT
+                            try:
+                                symbol = f"{balance['asset']}BUSD"
+                                ticker = self.client.get_symbol_ticker(symbol=symbol)
+                                price = float(ticker['price'])
+                                balance['usd_value'] = balance['total'] * price
+                            except:
+                                balance['usd_value'] = 0
+                except Exception as e:
+                    logger.debug(f"Không thể lấy giá cho {balance['asset']}: {e}")
+                    balance['usd_value'] = 0
+            
+            return balances
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy số dư spot: {e}")
+            return []
+
+    def get_available_trading_pairs(self):
+        """Lấy danh sách các cặp giao dịch có thể chạy demo từ số dư spot"""
+        try:
+            # Lấy số dư spot
+            balances = self.get_user_spot_balances()
+            
+            # Lấy thông tin exchange info từ Binance để biết các cặp giao dịch khả dụng
+            exchange_info = self.client.get_exchange_info()
+            
+            # Lấy ticker prices
+            all_tickers = self.client.get_all_tickers()
+            price_dict = {ticker['symbol']: float(ticker['price']) for ticker in all_tickers}
+            
+            # Tạo danh sách các cặp có thể giao dịch
+            available_pairs = []
+            
+            # Lọc các asset có số dư > 0
+            assets_with_balance = [balance['asset'] for balance in balances if balance['total'] > 0]
+            
+            # Tìm các cặp giao dịch khả dụng
+            for symbol_info in exchange_info['symbols']:
+                symbol = symbol_info['symbol']
+                base_asset = symbol_info['baseAsset']
+                quote_asset = symbol_info['quoteAsset']
+                
+                # Chỉ quan tâm các cặp với USDT hoặc BUSD
+                if quote_asset in ['USDT', 'BUSD'] and base_asset in assets_with_balance:
+                    # Kiểm tra xem cặp này có thể giao dịch không
+                    if symbol_info['status'] == 'TRADING':
+                        # Lấy giá hiện tại
+                        price = price_dict.get(symbol, 0)
+                        
+                        # Tìm số dư cho asset này
+                        for balance in balances:
+                            if balance['asset'] == base_asset:
+                                # Lấy 24h volume từ ticker
+                                try:
+                                    ticker_24h = self.client.get_ticker(symbol=symbol)
+                                    volume_24h = float(ticker_24h['volume']) * price
+                                except:
+                                    volume_24h = 0
+                                
+                                # Nếu khối lượng giao dịch 24h đủ lớn
+                                if volume_24h >= Config.MIN_VOLUME_24H:
+                                    available_pairs.append({
+                                        'symbol': symbol,
+                                        'asset': base_asset,
+                                        'quote': quote_asset,
+                                        'balance': balance['total'],
+                                        'usd_value': balance['usd_value'],
+                                        'price': price,
+                                        'volume_24h': volume_24h
+                                    })
+                                break
+            
+            # Sắp xếp theo giá trị USD giảm dần
+            available_pairs.sort(key=lambda x: x['usd_value'], reverse=True)
+            
+            return available_pairs
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy danh sách cặp giao dịch: {e}")
+            return []
+
+    def calculate_position_size_with_timing(self, symbol, risk_percent):
+        """Tính toán kích thước vị thế với điều chỉnh thời điểm"""
+        try:
+            # Tính toán kích thước vị thế cơ sở
+            base_size = self.position_controller.calculate_position_size(symbol, risk_percent)
+            
+            # Nếu base_size là None hoặc 0, sử dụng giá trị mặc định
+            if base_size is None or base_size == 0:
+                base_size = 0.001  # Giá trị mặc định an toàn
+                logger.warning(f"Sử dụng kích thước vị thế mặc định: {base_size} (ban đầu là None)")
+            
+            # Lấy hệ số điều chỉnh từ timing optimizer
+            factor = self.timing_optimizer.get_position_size_factor()
+            
+            # Điều chỉnh kích thước vị thế
+            adjusted_size = base_size * factor
+            
+            return {
+                'base_size': base_size,
+                'adjusted_size': adjusted_size,
+                'factor': factor
+            }
+        except Exception as e:
+            logger.error(f"Lỗi khi tính toán kích thước vị thế: {e}")
+            return {
+                'base_size': 0.001,  # Mặc định
+                'adjusted_size': 0.001,
+                'factor': 1.0
+            }

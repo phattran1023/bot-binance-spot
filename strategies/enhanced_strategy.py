@@ -57,8 +57,25 @@ class EnhancedStrategy(BaseStrategy):
         
         logger.info(f"Khởi tạo EnhancedStrategy với {min_confirmation} xác nhận tối thiểu")
     
-    def analyze(self, symbol, timeframe):
-        """Phân tích thị trường sử dụng nhiều chỉ báo kỹ thuật"""
+    def analyze(self, symbol, timeframe, sentiment_data=None):
+        """
+        Phân tích dữ liệu thị trường và trả về tín hiệu giao dịch
+        
+        Parameters:
+        -----------
+        symbol : str
+            Symbol cặp tiền cần phân tích
+        timeframe : str
+            Khung thời gian phân tích
+        sentiment_data : dict, optional
+            Dữ liệu phân tích sentiment từ bên ngoài
+            
+        Returns:
+        --------
+        dict or None
+            Kết quả phân tích với tín hiệu (SELL/BUY/HOLD) và các thông tin khác,
+            hoặc None nếu không đủ dữ liệu
+        """
         try:
             # Lấy dữ liệu lịch sử
             klines = self.market_data.get_historical_klines(
@@ -147,6 +164,24 @@ class EnhancedStrategy(BaseStrategy):
                 'last_price': current['close'],
                 'confirmation_count': self.confirmation_count,
             }
+            
+            # Tích hợp dữ liệu sentiment nếu có
+            confidence_multiplier = 1.0
+            if sentiment_data and 'score' in sentiment_data:
+                sentiment_score = sentiment_data.get('score', 0)
+                sentiment_magnitude = sentiment_data.get('magnitude', 0)
+                
+                # Điều chỉnh độ tin cậy dựa trên dữ liệu sentiment
+                if abs(sentiment_score) > 0.2 and sentiment_magnitude > 0.5:
+                    if (self.signal == 'BUY' and sentiment_score > 0) or (self.signal == 'SELL' and sentiment_score < 0):
+                        # Sentiment khớp với tín hiệu kỹ thuật -> tăng độ tin cậy
+                        confidence_multiplier = 1.2
+                    elif (self.signal == 'BUY' and sentiment_score < 0) or (self.signal == 'SELL' and sentiment_score > 0):
+                        # Sentiment ngược với tín hiệu kỹ thuật -> giảm độ tin cậy
+                        confidence_multiplier = 0.8
+            
+            # Áp dụng điều chỉnh độ tin cậy
+            analysis_result['confidence'] = min(1.0, analysis_result.get('confidence', 1.0) * confidence_multiplier)
             
             # Lưu kết quả phân tích
             self.last_analysis = analysis_result

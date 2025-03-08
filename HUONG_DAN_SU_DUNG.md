@@ -136,6 +136,21 @@ Kết hợp nhiều chỉ báo (MA, RSI, MACD, Bollinger Bands) với các tham 
 - **Min Confirmation**: Số chỉ báo tối thiểu cần xác nhận tín hiệu
 - **Min Volatility**: Mức biến động tối thiểu để giao dịch
 
+### Chọn cặp giao dịch từ số dư Binance
+
+Bot Trading cung cấp tính năng chọn cặp giao dịch dựa trên số dư thực tế trong tài khoản Binance của bạn:
+
+1. Vào tab **Cài đặt** > **Giao dịch**
+2. Nhấp vào nút **Chọn từ số dư spot**
+3. Đợi trong khi bot lấy dữ liệu từ Binance
+4. Từ danh sách hiển thị, chọn một cặp giao dịch:
+   - Danh sách chỉ hiển thị các cặp mà bạn có số dư
+   - Dữ liệu bao gồm thông tin số dư, giá trị USD, khối lượng giao dịch 24h
+5. Nhấp **Chọn cặp giao dịch** và xác nhận
+6. Sau khi chọn, nhấn **Lưu** để lưu cài đặt
+
+Bot sẽ tự động tính toán số lượng giao dịch tối ưu dựa trên cài đặt quản lý rủi ro của bạn.
+
 ## Quản lý rủi ro
 
 ### Cài đặt rủi ro:

@@ -1,0 +1,26 @@
+# Cài đặt Giao dịch
+
+## Tổng quan
+Tab này cho phép bạn cấu hình các thông số giao dịch cơ bản như cặp giao dịch và số lượng.
+
+## Symbol
+Symbol là cặp tiền bạn muốn giao dịch, ví dụ: BTCUSDT, ETHUSDT, BNBUSDT, v.v.
+* Format: [BASE][QUOTE] (không có dấu gạch ngang hoặc gạch dưới)
+* Ví dụ: BTCUSDT, ETHBUSD, BNBBTC
+
+## Số lượng
+Số lượng là lượng tài sản cơ sở (BASE) được giao dịch mỗi lần.
+* Nếu bạn đặt thành 0, bot sẽ tự động tính dựa trên tỷ lệ rủi ro
+* Số lượng phải đáp ứng yêu cầu tối thiểu của Binance
+
+## Chọn từ số dư spot
+Nút này mở ra một dialog hiển thị tất cả các token trong tài khoản Binance của bạn.
+* Chỉ hiển thị các cặp có thể giao dịch từ số dư hiện tại của bạn
+* Tự động tính giá trị USD của mỗi token
+* Hiển thị khối lượng giao dịch 24h để đánh giá tính thanh khoản
+* Đơn giản hóa quá trình chọn cặp giao dịch phù hợp
+
+## Lưu ý
+* Thay đổi cặp giao dịch sẽ yêu cầu khởi động lại bot
+* Đảm bảo cặp bạn chọn có đủ thanh khoản
+* Số lượng giao dịch phải phù hợp với quy tắc của Binance về số lượng tối thiểu
