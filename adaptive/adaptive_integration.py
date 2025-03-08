@@ -549,3 +549,43 @@ class AdaptiveIntegration:
         self.detect_and_update_regime()
         self.last_update_time = current_time
         return True
+
+    def get_all_regimes(self):
+        """Lấy thông tin về tất cả các giai đoạn thị trường"""
+        if not self.initialized or not hasattr(self, 'adaptive_manager'):
+            return []
+            
+        try:
+            # Lấy thông tin từ market_regime_detector nếu có
+            if hasattr(self.adaptive_manager, 'market_regime_detector') and self.adaptive_manager.market_regime_detector:
+                detector = self.adaptive_manager.market_regime_detector
+                regime_params = detector.regime_params
+                regime_names = detector.regime_names
+                
+                regimes = []
+                
+                # Tạo danh sách thông tin về mỗi giai đoạn
+                for regime_id, params in regime_params.items():
+                    regime_name = regime_names.get(regime_id, f"Giai đoạn {regime_id}")
+                    
+                    # Lấy mô tả giai đoạn
+                    description = ""
+                    if hasattr(detector, '_get_regime_description'):
+                        description = detector._get_regime_description(regime_id)
+                    
+                    # Thêm vào danh sách
+                    regimes.append({
+                        'regime_id': regime_id,
+                        'regime_name': regime_name,
+                        'description': description,
+                        'parameters': params
+                    })
+                    
+                return regimes
+                
+            # Nếu không có market_regime_detector, trả về danh sách trống
+            return []
+                
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy thông tin về các giai đoạn thị trường: {e}")
+            return []

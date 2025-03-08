@@ -214,24 +214,20 @@ class TimingOptimizer:
         current_hour = now.hour
         current_day_of_week = now.weekday()
         
-        factor = 1.0  # Hệ số mặc định
+        # Lấy tên ngày tiếng Việt để log
+        day_names = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"]
+        day_name = day_names[current_day_of_week]
+        
+        hour_factor = 1.0  # Hệ số giờ mặc định
+        day_factor = 1.0   # Hệ số ngày mặc định
         
         # Tăng kích thước nếu đang trong giờ hiệu suất cao
         for hour_info in optimal_timing.get('best_hours', []):
             if hour_info['hour'] == current_hour:
                 performance_factor = hour_info.get('performance_factor', 1.0)
                 max_increase = 1 + (self.settings['max_position_increase'] / 100)
-                factor = min(max_increase, performance_factor)
-                logger.info(f"Tăng kích thước vị thế lên {factor:.2f}x do đang trong giờ hiệu suất cao")
-                break
-        
-        # Tăng thêm nếu đang trong ngày hiệu suất cao
-        for day_info in optimal_timing.get('best_days', []):
-            if day_info['day_num'] == current_day_of_week:
-                day_factor = day_info.get('performance_factor', 1.0)
-                # Kết hợp hệ số giờ và ngày, nhưng không vượt quá giới hạn
-                factor = min(factor * day_factor, 1 + (self.settings['max_position_increase'] / 100))
-                logger.info(f"Điều chỉnh kích thước vị thế lên {factor:.2f}x do đang trong ngày hiệu suất cao")
+                hour_factor = min(max_increase, performance_factor)
+                logger.info(f"Tăng kích thước vị thế lên {hour_factor:.2f}x do đang trong giờ {current_hour} (hiệu suất cao)")
                 break
         
         # Giảm kích thước nếu đang trong giờ hiệu suất thấp
@@ -240,8 +236,15 @@ class TimingOptimizer:
                 # Giảm tỷ lệ với mức độ hiệu suất kém
                 reduction = min(0.5, abs(hour_info['avg_return']) / 10)
                 min_factor = 1 - (self.settings['min_position_decrease'] / 100)
-                factor = max(min_factor, factor * (1 - reduction))
-                logger.info(f"Giảm kích thước vị thế xuống {factor:.2f}x do đang trong giờ hiệu suất thấp")
+                hour_factor = max(min_factor, hour_factor * (1 - reduction))
+                logger.info(f"Giảm kích thước vị thế xuống {hour_factor:.2f}x do đang trong giờ {current_hour} (hiệu suất thấp)")
+                break
+        
+        # Tăng thêm nếu đang trong ngày hiệu suất cao
+        for day_info in optimal_timing.get('best_days', []):
+            if day_info['day_num'] == current_day_of_week:
+                day_factor = day_info.get('performance_factor', 1.0)
+                logger.info(f"Tăng hệ số ngày lên {day_factor:.2f}x do đang là {day_name} (hiệu suất cao)")
                 break
         
         # Giảm thêm nếu đang trong ngày hiệu suất thấp
@@ -249,9 +252,18 @@ class TimingOptimizer:
             if day_info['day_num'] == current_day_of_week:
                 # Giảm tỷ lệ với mức độ hiệu suất kém
                 reduction = min(0.5, abs(day_info['avg_return']) / 10)
-                min_factor = 1 - (self.settings['min_position_decrease'] / 100)
-                factor = max(min_factor, factor * (1 - reduction))
-                logger.info(f"Giảm kích thước vị thế xuống {factor:.2f}x do đang trong ngày hiệu suất thấp")
+                day_factor = max(0.5, 1 - reduction)
+                logger.info(f"Giảm hệ số ngày xuống {day_factor:.2f}x do đang là {day_name} (hiệu suất thấp)")
                 break
         
-        return factor
+        # Tính hệ số kết hợp: Trung bình của hệ số giờ và hệ số ngày
+        combined_factor = (hour_factor + day_factor) / 2
+        
+        # Giới hạn trong phạm vi cho phép
+        max_allowed = 1 + (self.settings['max_position_increase'] / 100)
+        min_allowed = 1 - (self.settings['min_position_decrease'] / 100)
+        final_factor = max(min_allowed, min(max_allowed, combined_factor))
+        
+        logger.info(f"Hệ số cuối cùng: {final_factor:.2f}x (từ giờ: {hour_factor:.2f}x, ngày: {day_factor:.2f}x)")
+        
+        return final_factor

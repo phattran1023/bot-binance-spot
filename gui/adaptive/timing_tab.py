@@ -1,12 +1,13 @@
-from PyQt5.QtWidgets import (QVBoxLayout, QHBoxLayout, QGroupBox, 
-                           QCheckBox, QSpinBox, QPushButton, 
-                           QLabel, QTableWidget, QTableWidgetItem,
-                           QHeaderView, QMessageBox)
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QColor
-from utils.logger import logger
+from PyQt5.QtWidgets import (QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, QCheckBox,
+                           QPushButton, QSpinBox, QFormLayout, QTableWidget, 
+                           QTableWidgetItem, QHeaderView, QMessageBox, QFrame)
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QColor, QBrush
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from datetime import datetime
+import numpy as np
+from utils.logger import logger
 from gui.adaptive.base_tab import BaseTab
 
 class TimingTab(BaseTab):
@@ -15,28 +16,71 @@ class TimingTab(BaseTab):
     def setupUI(self):
         layout = QVBoxLayout(self)
         
-        # Header
-        self.create_header(layout)
+        # Khu vực trạng thái hiện tại
+        self.create_current_status(layout)
         
-        # Timing Optimization Group
-        self.create_timing_settings(layout)
+        # Bật/tắt chức năng tối ưu hóa
+        self.create_enable_options(layout)
         
-        # Results visualization
-        self.create_results_visualization(layout)
+        # Biểu đồ phân tích
+        self.create_analysis_chart(layout)
         
+        # Bảng kết quả phân tích
+        self.create_analysis_results(layout)
+        
+        # Thêm spacer
         layout.addStretch()
     
-    def create_header(self, layout):
-        """Tạo phần header"""
-        header_layout = QHBoxLayout()
-        title_label = QLabel("Tham số động & Tối ưu hóa giao dịch")
-        title_label.setStyleSheet("font-size: 14px; font-weight: bold;")
-        header_layout.addWidget(title_label)
-        header_layout.addStretch()
-        layout.addLayout(header_layout)
-    
-    def create_timing_settings(self, layout):
-        """Tạo phần cài đặt tối ưu hóa thời gian"""
+    def create_current_status(self, layout):
+        """Tạo khu vực hiển thị trạng thái hiện tại"""
+        status_frame = QFrame()
+        status_frame.setFrameShape(QFrame.StyledPanel)
+        status_layout = QHBoxLayout(status_frame)
+        
+        # Thời điểm hiện tại
+        current_time_layout = QVBoxLayout()
+        self.current_time_label = QLabel("Thời điểm hiện tại:")
+        current_time_layout.addWidget(self.current_time_label)
+        
+        self.current_time_value = QLabel("--:--")
+        self.current_time_value.setStyleSheet("font-size: 16px; font-weight: bold;")
+        current_time_layout.addWidget(self.current_time_value)
+        status_layout.addLayout(current_time_layout)
+        
+        # Hệ số điều chỉnh
+        factor_layout = QVBoxLayout()
+        self.factor_label = QLabel("Hệ số điều chỉnh vị thế:")
+        factor_layout.addWidget(self.factor_label)
+        
+        self.factor_value = QLabel("1.00x")
+        self.factor_value.setStyleSheet("font-size: 16px; font-weight: bold;")
+        factor_layout.addWidget(self.factor_value)
+        status_layout.addLayout(factor_layout)
+        
+        # Trạng thái giao dịch
+        trade_status_layout = QVBoxLayout()
+        self.trade_status_label = QLabel("Trạng thái giao dịch:")
+        trade_status_layout.addWidget(self.trade_status_label)
+        
+        self.trade_status_value = QLabel("Cho phép")
+        self.trade_status_value.setStyleSheet("font-size: 16px; font-weight: bold; color: green;")
+        trade_status_layout.addWidget(self.trade_status_value)
+        status_layout.addLayout(trade_status_layout)
+        
+        # Thông tin chi tiết hệ số
+        self.factor_detail_label = QLabel("")
+        self.factor_detail_label.setStyleSheet("font-style: italic; color: #666;")
+        status_layout.addWidget(self.factor_detail_label, stretch=1)
+        
+        # Nút làm mới
+        self.refresh_button = QPushButton("Làm mới")
+        self.refresh_button.clicked.connect(self.update_current_status)
+        status_layout.addWidget(self.refresh_button)
+        
+        layout.addWidget(status_frame)
+
+    def create_enable_options(self, layout):
+        """Tạo các tùy chọn bật/tắt"""
         timing_group = QGroupBox("Tối ưu hóa thời điểm giao dịch")
         timing_layout = QVBoxLayout(timing_group)
         
@@ -111,8 +155,8 @@ class TimingTab(BaseTab):
         analysis_layout.addStretch()
         layout.addLayout(analysis_layout)
     
-    def create_results_visualization(self, layout):
-        """Tạo phần hiển thị kết quả phân tích"""
+    def create_analysis_chart(self, layout):
+        """Tạo biểu đồ phân tích"""
         results_group = QGroupBox("Kết quả phân tích thời gian")
         results_layout = QVBoxLayout(results_group)
         
@@ -120,6 +164,13 @@ class TimingTab(BaseTab):
         self.figure = plt.figure(figsize=(5, 4))
         self.canvas = FigureCanvas(self.figure)
         results_layout.addWidget(self.canvas)
+        
+        layout.addWidget(results_group)
+    
+    def create_analysis_results(self, layout):
+        """Tạo bảng kết quả phân tích"""
+        results_group = QGroupBox("Kết quả phân tích thời gian")
+        results_layout = QVBoxLayout(results_group)
         
         # Add table for showing best/worst times
         self.timing_table = QTableWidget(0, 3)
@@ -130,12 +181,128 @@ class TimingTab(BaseTab):
         layout.addWidget(results_group)
     
     def update_tab(self, data=None):
-        """Cập nhật tab"""
+        """Cập nhật toàn bộ tab"""
+        self.update_current_status()
+        self.update_settings()
+        self.update_chart()
+        self.update_results()
+
+    def update_current_status(self):
+        """Cập nhật thông tin trạng thái hiện tại"""
+        try:
+            # Lấy thời gian hiện tại
+            current_time = datetime.now()
+            self.current_time_value.setText(current_time.strftime("%H:%M"))
+            
+            # Các ngày trong tuần (Tiếng Việt)
+            days = ["Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật"]
+            day = days[current_time.weekday()]
+            
+            # Lấy thông tin có nên giao dịch không
+            should_trade, reason = self.bot_controller.timing_optimizer.should_trade_now()
+            
+            if should_trade:
+                self.trade_status_value.setText("Cho phép")
+                self.trade_status_value.setStyleSheet("font-size: 16px; font-weight: bold; color: green;")
+            else:
+                self.trade_status_value.setText("Hạn chế")
+                self.trade_status_value.setStyleSheet("font-size: 16px; font-weight: bold; color: red;")
+                
+            # Lấy hệ số điều chỉnh vị thế
+            factor = self.bot_controller.timing_optimizer.get_position_size_factor()
+            self.factor_value.setText(f"{factor:.2f}x")
+            
+            # Thêm màu sắc dựa trên hệ số
+            if factor > 1.1:
+                self.factor_value.setStyleSheet("font-size: 16px; font-weight: bold; color: green;")
+            elif factor < 0.9:
+                self.factor_value.setStyleSheet("font-size: 16px; font-weight: bold; color: red;")
+            else:
+                self.factor_value.setStyleSheet("font-size: 16px; font-weight: bold; color: black;")
+                
+            # Thông tin chi tiết
+            self.factor_detail_label.setText(f"Thời điểm: {current_time.strftime('%H:%M')} {day}")
+            
+            # Ví dụ hiển thị kích thước vị thế
+            base_size = self.bot_controller.position_controller.calculate_position_size(
+                self.bot_controller.settings_controller.get_trading_params().get('symbol', 'BTCUSDT'),
+                self.bot_controller.settings_controller.get_risk_settings().get('risk_percent', 1.0)
+            )
+            
+            adjusted_size = base_size * factor
+            
+            if base_size > 0:
+                self.factor_detail_label.setText(
+                    f"{day}, {current_time.strftime('%H:%M')} - Điều chỉnh vị thế: {base_size:.6f} → {adjusted_size:.6f}"
+                )
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi cập nhật trạng thái hiện tại: {e}")
+            self.factor_detail_label.setText(f"Lỗi: {str(e)}")
+    
+    def update_settings(self):
+        """Cập nhật trạng thái các tùy chọn cài đặt"""
         self.load_timing_settings()
         self.update_timing_visualization()
     
-    def load_timing_settings(self):
-        """Tải cài đặt tối ưu hóa thời gian"""
+    def update_chart(self):
+        """Cập nhật biểu đồ phân tích"""
+        try:
+            # Clear the current figure
+            self.figure.clear()
+            
+            # Get the timing analysis results
+            timing_optimizer = self.bot_controller.timing_optimizer
+            optimal_timing = timing_optimizer.settings.get('optimal_timing')
+            
+            if not optimal_timing or not optimal_timing.get('best_hours'):
+                # No data available
+                self.show_no_data_visualization()
+                return
+            
+            # Plot hourly performance
+            self.plot_hourly_performance(optimal_timing)
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi cập nhật hiển thị phân tích thời gian: {e}")
+    
+    def update_results(self):
+        """Cập nhật bảng kết quả phân tích"""
+        try:
+            # Get the timing analysis results
+            timing_optimizer = self.bot_controller.timing_optimizer
+            optimal_timing = timing_optimizer.settings.get('optimal_timing')
+            
+            if not optimal_timing or not optimal_timing.get('best_hours'):
+                # No data available
+                self.show_no_data_visualization()
+                return
+            
+            # Update the table
+            self.update_timing_table(optimal_timing)
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi cập nhật hiển thị phân tích thời gian: {e}")
+
+    def analyze_data(self):
+        """Phân tích dữ liệu từ bot_controller"""
+        try:
+            result = self.bot_controller.timing_optimizer.update_timing_analysis(force=True)
+            
+            if result:
+                self.update_timing_visualization()
+                QMessageBox.information(self, "Phân tích thành công", 
+                                       "Đã phân tích và tối ưu hóa thời gian giao dịch thành công.")
+            else:
+                QMessageBox.warning(self, "Phân tích thất bại", 
+                                  "Không thể phân tích thời gian. Hãy đảm bảo có ít nhất 20 giao dịch.")
+                
+        except Exception as e:
+            logger.error(f"Lỗi khi phân tích thời gian: {e}")
+            QMessageBox.critical(self, "Lỗi", f"Lỗi khi phân tích thời gian: {str(e)}")
+    
+    def update_enable_status(self):
+        """Cập nhật trạng thái bật/tắt từ settings"""
         try:
             settings = self.bot_controller.timing_optimizer.get_settings()
             

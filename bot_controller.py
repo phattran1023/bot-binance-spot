@@ -424,9 +424,22 @@ class BotController:
         return self.settings_controller.set_mode(is_demo)
     
     # --- Phương thức giao dịch thủ công cho GUI ---
-    def execute_buy(self, quantity):
+    def execute_buy(self, quantity=None):
         """Thực hiện lệnh mua thủ công"""
         try:
+            # Nếu không truyền quantity, sẽ tính theo rủi ro và có điều chỉnh thời điểm
+            if quantity is None:
+                symbol = self.settings_controller.get_trading_params().get('symbol', 'BTCUSDT')
+                risk_percent = self.settings_controller.get_risk_settings().get('risk_percent', 1.0)
+                
+                # Lấy thông tin vị thế với điều chỉnh thời điểm
+                position_info = self.calculate_position_size_with_timing(symbol, risk_percent)
+                quantity = position_info['adjusted_size']
+                
+                # Log thông tin điều chỉnh
+                if position_info['factor'] != 1.0:
+                    logger.info(f"Điều chỉnh vị thế: {position_info['base_size']:.6f} -> {quantity:.6f} (hệ số: {position_info['factor']:.2f}x)")
+            
             result = self.trade_controller.execute_buy(quantity)
             
             if isinstance(result, dict) and 'success' in result and result['success'] == False:
@@ -591,7 +604,8 @@ class BotController:
                 'enabled': False,
                 'initialized': False,
                 'current_regime': None,
-                'message': 'Chức năng thích ứng chưa được khởi tạo'
+                'message': 'Chức năng thích ứng chưa được khởi tạo',
+                'available_regimes': []
             }
             
         if not self.adaptive_integration.initialized:
@@ -599,14 +613,34 @@ class BotController:
                 'enabled': False,
                 'initialized': False,
                 'current_regime': None,
-                'message': 'Chức năng thích ứng chưa được khởi tạo'
+                'message': 'Chức năng thích ứng chưa được khởi tạo',
+                'available_regimes': []
             }
             
+        # Lấy tất cả thông tin về các giai đoạn thị trường có thể có
+        all_regimes = self.adaptive_integration.get_all_regimes() if hasattr(self.adaptive_integration, 'get_all_regimes') else []
+        
+        # Danh sách tên các giai đoạn
+        available_regimes = [regime['regime_name'] for regime in all_regimes if 'regime_name' in regime]
+        
+        # Nếu không có dữ liệu từ hàm trên, sử dụng danh sách mặc định
+        if not available_regimes:
+            available_regimes = [
+                "Tăng giá ổn định",
+                "Tăng giá biến động cao",
+                "Giảm giá ổn định",
+                "Giảm giá biến động cao",
+                "Sideway biến động thấp",
+                "Sideway biến động cao"
+            ]
+        
         return {
             'enabled': self.adaptive_integration.enabled,
             'initialized': self.adaptive_integration.initialized,
             'current_regime': self.adaptive_integration.get_current_regime(),
-            'market_conditions': self.adaptive_integration.get_market_conditions()
+            'market_conditions': self.adaptive_integration.get_market_conditions(),
+            'available_regimes': available_regimes,
+            'regimes_data': all_regimes
         }
         
     def set_adaptive_mode(self, enabled=True, update_interval_minutes=None):

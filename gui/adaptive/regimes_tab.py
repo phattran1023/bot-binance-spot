@@ -77,20 +77,29 @@ class RegimesTab(BaseTab):
     
     def update_tab(self, data=None):
         """Cập nhật danh sách giai đoạn"""
-        self.update_regime_combo()
+        self.update_regime_combo(data)
     
-    def update_regime_combo(self):
+    def update_regime_combo(self, status=None):
         """Cập nhật combo box chọn giai đoạn"""
         try:
-            # Lấy thông tin về các giai đoạn
-            regimes = [
-                "Tăng giá ổn định",
-                "Tăng giá biến động cao",
-                "Giảm giá ổn định",
-                "Giảm giá biến động cao",
-                "Sideway biến động thấp",
-                "Sideway biến động cao"
-            ]
+            # Lấy thông tin về các giai đoạn từ status thay vì hardcode
+            if status and 'available_regimes' in status:
+                regimes = status['available_regimes']
+            else:
+                # Lấy thông tin giai đoạn từ bot controller
+                status = self.bot_controller.get_adaptive_status()
+                regimes = status.get('available_regimes', [])
+                
+                # Nếu không có dữ liệu từ controller, sử dụng danh sách mặc định
+                if not regimes:
+                    regimes = [
+                        "Tăng giá ổn định",
+                        "Tăng giá biến động cao",
+                        "Giảm giá ổn định",
+                        "Giảm giá biến động cao",
+                        "Sideway biến động thấp",
+                        "Sideway biến động cao"
+                    ]
             
             # Lưu lại item hiện tại nếu có
             current_text = self.regime_combo.currentText() if self.regime_combo.count() > 0 else None
@@ -103,6 +112,12 @@ class RegimesTab(BaseTab):
             if current_text and current_text in regimes:
                 index = regimes.index(current_text)
                 self.regime_combo.setCurrentIndex(index)
+            
+            # Chọn giai đoạn hiện tại nếu có trong status
+            if status and 'current_regime' in status and status['current_regime']:
+                current_regime_name = status['current_regime'].get('regime_name', '')
+                if current_regime_name in regimes:
+                    self.regime_combo.setCurrentText(current_regime_name)
                 
         except Exception as e:
             logger.error(f"Lỗi khi cập nhật combo box giai đoạn: {e}")
@@ -114,24 +129,38 @@ class RegimesTab(BaseTab):
         try:
             regime_name = self.regime_combo.currentText()
             
-            # Mô tả giai đoạn
-            descriptions = self.get_regime_descriptions()
+            # Lấy dữ liệu từ bot controller
+            status = self.bot_controller.get_adaptive_status()
+            regime_data = {}
             
-            # Thông tin tham số
-            params = self.get_regime_params()
+            # Tìm thông tin giai đoạn từ dữ liệu bot controller
+            if status and 'regimes_data' in status:
+                for regime in status.get('regimes_data', []):
+                    if regime.get('regime_name') == regime_name:
+                        regime_data = regime
+                        break
             
-            # Cập nhật mô tả giai đoạn
-            if regime_name in descriptions:
-                self.regime_description.setText(descriptions[regime_name])
-            else:
-                self.regime_description.setText("Không có thông tin mô tả cho giai đoạn này.")
+            # Nếu không có dữ liệu thực từ controller, sử dụng dữ liệu mặc định
+            if not regime_data:
+                descriptions = self.get_regime_descriptions()
+                params = self.get_regime_params()
                 
-            # Cập nhật thông tin tham số
-            if regime_name in params:
-                param_data = params[regime_name]
-                self.update_param_labels(param_data)
+                # Cập nhật mô tả giai đoạn
+                if regime_name in descriptions:
+                    self.regime_description.setText(descriptions[regime_name])
+                else:
+                    self.regime_description.setText("Không có thông tin mô tả cho giai đoạn này.")
+                    
+                # Cập nhật thông tin tham số
+                if regime_name in params:
+                    param_data = params[regime_name]
+                    self.update_param_labels(param_data)
+                else:
+                    self.clear_param_labels()
             else:
-                self.clear_param_labels()
+                # Sử dụng dữ liệu từ controller
+                self.regime_description.setText(regime_data.get('description', 'Không có mô tả chi tiết.'))
+                self.update_param_labels(regime_data.get('parameters', {}))
                 
         except Exception as e:
             logger.error(f"Lỗi khi cập nhật thông tin giai đoạn: {e}")

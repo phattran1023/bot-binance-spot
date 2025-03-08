@@ -94,7 +94,7 @@ if __name__ == "__main__":
     trades = create_sample_trades(200, 60)
     
     # Lưu vào file
-    save_trades(trades, 'd:/BotTrading/data/sample_trades.json')
+    save_trades(trades, 'd:/BotTrading/test_scripts/data/sample_trades.json')
     
     # Tạo DataFrame để phân tích nhanh
     df = pd.DataFrame(trades)
