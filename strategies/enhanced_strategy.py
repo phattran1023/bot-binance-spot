@@ -5,6 +5,7 @@ import numpy as np
 from utils.technical_indicators import TechnicalIndicators as ti
 from utils.logger import logger
 from datetime import datetime
+from config.settings import Config
 
 class EnhancedStrategy(BaseStrategy):
     """
@@ -56,6 +57,33 @@ class EnhancedStrategy(BaseStrategy):
         self.previous_signals = []
         
         logger.info(f"Khởi tạo EnhancedStrategy với {min_confirmation} xác nhận tối thiểu")
+    
+    def calculate_volatility(self, df, timeframe=None):
+        """Tính toán biến động của thị trường
+        
+        Args:
+            df: DataFrame chứa dữ liệu giá
+            timeframe: Số nến để tính biến động, mặc định lấy từ cấu hình
+            
+        Returns:
+            float: Biến động tính theo phần trăm
+        """
+        if timeframe is None:
+            timeframe = Config.VOLATILITY_TIMEFRAME
+            
+        # Đảm bảo timeframe hợp lệ
+        timeframe = max(2, min(timeframe, len(df)))
+        
+        # Lấy dữ liệu trong khung thời gian
+        recent_data = df[-timeframe:]
+        
+        # Tính biến động dựa trên phần trăm thay đổi giữa giá cao nhất và thấp nhất
+        highest_price = recent_data['high'].max()
+        lowest_price = recent_data['low'].min()
+        current_price = recent_data['close'].iloc[-1]
+        
+        volatility = ((highest_price - lowest_price) / current_price) * 100.0
+        return volatility
     
     def analyze(self, symbol, timeframe, sentiment_data=None):
         """
@@ -141,6 +169,25 @@ class EnhancedStrategy(BaseStrategy):
             # Lấy dữ liệu hiện tại (dòng cuối cùng)
             current = df.iloc[-1]
             previous = df.iloc[-2]
+            
+            # Tính biến động thị trường dựa trên khung thời gian được cấu hình
+            volatility = self.calculate_volatility(df, Config.VOLATILITY_TIMEFRAME)
+            
+            # Kiểm tra biến động
+            if volatility < self.min_volatility:
+                logger.info(f"Biến động thị trường quá thấp: {volatility:.2f}% < {self.min_volatility:.2f}%, giữ tín hiệu HOLD")
+                return {
+                    'signal': 'HOLD',
+                    'reason': f"Biến động thấp ({volatility:.2f}%)",
+                    'price': current['close'],
+                    'short_ma': current['ma_short'],
+                    'long_ma': current['ma_long'],
+                    'rsi': current['rsi'],
+                    'volatility': volatility,
+                    'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                    'buy_signals': 0,
+                    'sell_signals': 0
+                }
             
             # Phân tích tín hiệu
             buy_signals = self._check_buy_signals(df, current, previous)
