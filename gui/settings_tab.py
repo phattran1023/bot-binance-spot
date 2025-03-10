@@ -645,17 +645,6 @@ class SettingsTab(QWidget):
                 "Bot đã chuyển sang chế độ DEMO.\n\nGiao dịch sẽ chỉ được mô phỏng, không có giao dịch thật."
             )
 
-    def create_trading_settings(self, layout):
-        # ...existing code...
-        
-        # Thêm nút chọn từ số dư spot
-        select_from_spot_btn = QPushButton("Chọn từ số dư spot")
-        select_from_spot_btn.setToolTip("Hiển thị các cặp giao dịch từ số dư spot của bạn")
-        select_from_spot_btn.clicked.connect(self.show_spot_balances_dialog)
-        trading_layout.addWidget(select_from_spot_btn)
-        
-        # ...existing code...
-
     def show_spot_balances_dialog(self):
         """Hiển thị dialog chọn cặp giao dịch từ số dư spot"""
         try:

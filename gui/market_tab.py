@@ -1,10 +1,11 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, 
-                           QTableWidget, QTableWidgetItem, QPushButton, QHeaderView)
+                           QTableWidget, QTableWidgetItem, QPushButton, QHeaderView,
+                           QFileDialog, QMessageBox)  # Thêm QFileDialog và QMessageBox
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor, QBrush
 import pandas as pd
 from datetime import datetime
-from gui.utils import add_help_button,create_label
+from gui.utils import add_help_button, create_label
 
 class MarketInfoWidget(QGroupBox):
     def __init__(self, title, parent=None):
@@ -335,8 +336,132 @@ class MarketTab(QWidget):
         
         layout.addWidget(pnl_group)
         
+        # Thêm các nút xuất và phân tích tín hiệu ở cuối layout
+        self.add_signal_export_buttons(layout)
+        
         # Thêm spacer để các widget không bị giãn quá mức
         layout.addStretch()
+    
+    def add_signal_export_buttons(self, layout):
+        """Thêm các nút để xuất và phân tích tín hiệu thị trường"""
+        # Tạo group box để nhóm các nút lại
+        export_group = QGroupBox("Lưu và phân tích dữ liệu")
+        export_layout = QVBoxLayout(export_group)
+        
+        # Thêm mô tả
+        description = QLabel("Lưu lại lịch sử tín hiệu và phân tích thông tin thị trường")
+        description.setWordWrap(True)
+        export_layout.addWidget(description)
+        
+        # Tạo layout nút
+        buttons_layout = QHBoxLayout()
+        
+        # Nút xuất tín hiệu
+        self.export_signals_btn = QPushButton("Xuất tín hiệu (JSON)")
+        self.export_signals_btn.setToolTip("Lưu lịch sử tín hiệu vào file JSON để phân tích sau")
+        self.export_signals_btn.clicked.connect(self.export_signals_to_json)
+        buttons_layout.addWidget(self.export_signals_btn)
+        
+        # Nút phân tích tín hiệu
+        self.analyze_signals_btn = QPushButton("Phân tích tín hiệu")
+        self.analyze_signals_btn.setToolTip("Phân tích các tín hiệu giao dịch đã lưu")
+        self.analyze_signals_btn.clicked.connect(self.analyze_signals)
+        buttons_layout.addWidget(self.analyze_signals_btn)
+        
+        # Nút xóa tín hiệu
+        self.clear_signals_btn = QPushButton("Xóa lịch sử tín hiệu")
+        self.clear_signals_btn.clicked.connect(self.clear_signals)
+        buttons_layout.addWidget(self.clear_signals_btn)
+        
+        export_layout.addLayout(buttons_layout)
+        layout.addWidget(export_group)
+        
+    def export_signals_to_json(self):
+        """Xuất lịch sử tín hiệu vào file JSON"""
+        try:
+            result = self.bot_controller.save_signals_to_json()
+            
+            if result['success']:
+                QMessageBox.information(
+                    self,
+                    "Xuất tín hiệu thành công",
+                    f"Đã lưu {result['count']} tín hiệu vào:\n{result['filepath']}"
+                )
+            else:
+                QMessageBox.warning(
+                    self,
+                    "Xuất tín hiệu thất bại",
+                    f"Không thể lưu tín hiệu: {result.get('error', 'Lỗi không xác định')}"
+                )
+        except Exception as e:
+            QMessageBox.critical(
+                self,
+                "Lỗi",
+                f"Đã xảy ra lỗi khi xuất tín hiệu: {str(e)}"
+            )
+
+    def analyze_signals(self):
+        """Mở hộp thoại để chọn tệp JSON và phân tích tín hiệu"""
+        try:
+            # Mở hộp thoại chọn file
+            file_dialog = QFileDialog()
+            file_dialog.setNameFilter("JSON files (*.json)")
+            file_dialog.setFileMode(QFileDialog.ExistingFile)
+            
+            if file_dialog.exec_():
+                files = file_dialog.selectedFiles()
+                if files:
+                    filepath = files[0]
+                    from analysis.signal_analyzer import SignalAnalyzer
+                    
+                    # Phân tích tín hiệu
+                    analyzer = SignalAnalyzer()
+                    if analyzer.load_from_file(filepath):
+                        # Tạo báo cáo và đồ thị
+                        report_path = analyzer.generate_report()
+                        plots = analyzer.plot_signals()
+                        
+                        # Hiển thị thông báo thành công và mở báo cáo
+                        reply = QMessageBox.information(
+                            self,
+                            "Phân tích tín hiệu thành công",
+                            f"Đã tạo báo cáo phân tích tại:\n{report_path}\n\nBạn có muốn mở báo cáo ngay không?",
+                            QMessageBox.Yes | QMessageBox.No,
+                            QMessageBox.Yes
+                        )
+                        
+                        if reply == QMessageBox.Yes:
+                            # Mở báo cáo bằng trình duyệt mặc định
+                            import webbrowser
+                            webbrowser.open(report_path)
+                    else:
+                        QMessageBox.warning(
+                            self,
+                            "Phân tích tín hiệu thất bại",
+                            "Không thể tải và phân tích dữ liệu từ tệp đã chọn."
+                        )
+        except Exception as e:
+            QMessageBox.critical(
+                self,
+                "Lỗi",
+                f"Đã xảy ra lỗi khi phân tích tín hiệu: {str(e)}"
+            )
+            
+    def clear_signals(self):
+        """Xóa lịch sử tín hiệu"""
+        reply = QMessageBox.question(
+            self,
+            "Xác nhận xóa tín hiệu",
+            "Bạn có chắc chắn muốn xóa tất cả lịch sử tín hiệu không?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No
+        )
+        
+        if reply == QMessageBox.Yes:
+            if self.bot_controller.reset_signals():
+                QMessageBox.information(self, "Thành công", "Đã xóa lịch sử tín hiệu.")
+            else:
+                QMessageBox.warning(self, "Lỗi", "Không thể xóa lịch sử tín hiệu.")
     
     def update_data(self):
         """Cập nhật dữ liệu thị trường"""
@@ -347,7 +472,7 @@ class MarketTab(QWidget):
             if market_data:
                 # Cập nhật thông tin thị trường
                 self.symbol_label.setText(f"Symbol: {market_data.get('symbol', '-')}")
-                
+
                 price = market_data.get('price', 0)
                 self.price_label.setText(f"Giá hiện tại: {price:.8f}")
                 
@@ -539,19 +664,3 @@ class MarketTab(QWidget):
             
         except Exception as e:
             print(f"Lỗi khi cập nhật lịch sử tín hiệu: {e}")
-
-    def update_market_data(self):
-        """Cập nhật thông tin thị trường"""
-        try:
-            market_data = self.bot_controller.get_market_data()
-            
-            if market_data:
-                # Cập nhật giá - Sử dụng định dạng thập phân với 8 chữ số
-                price = market_data.get('price', 0)
-                price_text = f"{price:.8f}"
-                self.price_value.setText(price_text)
-                
-                # Cập nhật các thông tin khác
-                # ...existing code...
-        except Exception as e:
-            print(f"Lỗi khi cập nhật thông tin thị trường: {e}")

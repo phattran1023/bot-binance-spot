@@ -189,5 +189,5 @@ class SpotBalancesDialog(QDialog):
                 self.selected_pair = symbol
                 self.accept()  # Đóng dialog với kết quả thành công
             else:
-                QMessageBox.warning(self, "Lỗi", 
+                QMessageBox.warning(self, "Lỗi",
                                   f"Không thể cập nhật cặp giao dịch. Vui lòng thử lại.")

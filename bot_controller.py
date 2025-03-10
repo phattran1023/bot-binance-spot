@@ -288,9 +288,18 @@ class BotController:
                     'signal': analysis['signal'],
                     'price': self.market_controller.get_current_price(),
                     'short_ma': analysis.get('short_ma', 0),
-                    'long_ma': analysis.get('long_ma', 0)
+                    'long_ma': analysis.get('long_ma', 0),
+                    'rsi': analysis.get('rsi', 0),  # Thêm giá trị RSI
+                    'volatility': analysis.get('volatility', 0),  # Thêm biến động
+                    'buy_signals': analysis.get('buy_signals', 0),  # Số tín hiệu mua
+                    'sell_signals': analysis.get('sell_signals', 0),  # Số tín hiệu bán
+                    'confidence': analysis.get('confidence', 0),  # Độ tin cậy của tín hiệu
                 }
                 self.recent_signals.append(signal_info)
+                
+                # Tự động lưu tín hiệu vào JSON sau mỗi 100 tín hiệu
+                if len(self.recent_signals) % 100 == 0:
+                    self.save_signals_to_json()
                 
                 # Log tín hiệu quan trọng
                 if analysis['signal'] in ['BUY', 'SELL']:
@@ -901,3 +910,66 @@ class BotController:
                 'adjusted_size': 0.001,
                 'factor': 1.0
             }
+    
+    def save_signals_to_json(self, filename=None):
+        """Lưu lịch sử tín hiệu vào file JSON để phân tích sau này"""
+        try:
+            import json
+            from datetime import datetime
+            import os
+            
+            # Tạo thư mục data nếu chưa tồn tại
+            data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'signals')
+            os.makedirs(data_dir, exist_ok=True)
+            
+            # Tạo tên file mặc định nếu không có
+            if not filename:
+                current_time = datetime.now().strftime('%Y%m%d_%H%M%S')
+                symbol = self.settings_controller.get_trading_params().get('symbol', 'UNKNOWN')
+                filename = f"signals_{symbol}_{current_time}.json"
+            
+            # Lấy danh sách tín hiệu
+            signals = list(self.recent_signals)
+            
+            # Thêm metadata
+            data_to_save = {
+                'metadata': {
+                    'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                    'symbol': self.settings_controller.get_trading_params().get('symbol', 'UNKNOWN'),
+                    'strategy': Config.STRATEGY_NAME,
+                    'count': len(signals)
+                },
+                'signals': signals
+            }
+            
+            # Lưu vào file
+            filepath = os.path.join(data_dir, filename)
+            with open(filepath, 'w', encoding='utf-8') as f:
+                json.dump(data_to_save, f, indent=4, default=str)
+            
+            logger.info(f"Đã lưu {len(signals)} tín hiệu vào {filepath}")
+            return {
+                'success': True,
+                'filepath': filepath,
+                'count': len(signals)
+            }
+        except Exception as e:
+            logger.error(f"Lỗi khi lưu tín hiệu: {e}")
+            return {
+                'success': False,
+                'error': str(e)
+            }
+
+    def load_signals_from_json(self, filepath):
+        """Tải lịch sử tín hiệu từ file JSON"""
+        try:
+            import json
+            
+            with open(filepath, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            logger.info(f"Đã tải {len(data.get('signals', []))} tín hiệu từ {filepath}")
+            return data
+        except Exception as e:
+            logger.error(f"Lỗi khi tải tín hiệu: {e}")
+            return None

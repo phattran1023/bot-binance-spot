@@ -21,7 +21,7 @@ class EnhancedStrategy(BaseStrategy):
                  rsi_period=14, rsi_overbought=70, rsi_oversold=30,
                  macd_fast=12, macd_slow=26, macd_signal=9,
                  bb_period=20, bb_std=2.0,
-                 min_confirmation=3, min_volatility=0.5):
+                 min_confirmation=2, min_volatility=0.3):
         super().__init__(market_data, trade_executor)
         
         # Tham số Moving Average
@@ -44,8 +44,8 @@ class EnhancedStrategy(BaseStrategy):
         self.bb_std = bb_std
         
         # Tham số xác nhận 
-        self.min_confirmation = min_confirmation  # Số chỉ báo tối thiểu cần xác nhận
-        self.min_volatility = min_volatility      # Biến động tối thiểu (%)
+        self.min_confirmation = min_confirmation  # Giảm số chỉ báo tối thiểu cần xác nhận từ 3 xuống 2
+        self.min_volatility = min_volatility      # Giảm biến động tối thiểu từ 0.5% xuống 0.3%
         
         # Biến lưu trữ trạng thái
         self.signal = "HOLD"
@@ -280,8 +280,12 @@ class EnhancedStrategy(BaseStrategy):
         # Lưu tín hiệu trước đó
         previous_signal = self.signal
         
+        # Thêm log chi tiết hơn về biến động
+        logger.debug(f"Volatility: {current['volatility']:.2f}%, Min required: {self.min_volatility:.2f}%")
+        
         # Chỉ xử lý khi biến động thị trường đủ lớn
         if current['volatility'] < self.min_volatility:
+            logger.info(f"Biến động thị trường quá thấp: {current['volatility']:.2f}% < {self.min_volatility:.2f}%, giữ tín hiệu HOLD")
             self.signal = "HOLD"
             self.previous_signals.append("HOLD")
             return
@@ -290,18 +294,25 @@ class EnhancedStrategy(BaseStrategy):
         buy_count = len(buy_signals)
         sell_count = len(sell_signals)
         
+        # Log chi tiết về số lượng tín hiệu
+        logger.debug(f"Tín hiệu mua: {buy_count}/{self.min_confirmation}, Tín hiệu bán: {sell_count}/{self.min_confirmation}")
+        
         # Xác định tín hiệu mới dựa trên số tín hiệu mua/bán
         new_signal = "HOLD"
         if buy_count > sell_count and buy_count >= self.min_confirmation:
             new_signal = "BUY"
         elif sell_count > buy_count and sell_count >= self.min_confirmation:
             new_signal = "SELL"
+        else:
+            logger.info(f"Không đủ tín hiệu xác nhận: Mua={buy_count}, Bán={sell_count}, Yêu cầu={self.min_confirmation}")
         
         # Kiểm tra xác nhận liên tiếp
         if new_signal == previous_signal and new_signal != "HOLD":
             self.confirmation_count += 1
+            logger.debug(f"Tăng xác nhận liên tiếp lên {self.confirmation_count}/{self.min_confirmation} cho {new_signal}")
         elif new_signal != "HOLD":
             self.confirmation_count = 1
+            logger.debug(f"Đặt lại đếm xác nhận về 1 cho tín hiệu mới: {new_signal}")
         else:
             self.confirmation_count = 0
             
@@ -313,7 +324,9 @@ class EnhancedStrategy(BaseStrategy):
         # Chỉ phát tín hiệu khi đã có đủ xác nhận liên tiếp
         if self.confirmation_count >= self.min_confirmation:
             self.signal = new_signal
+            logger.info(f"Đã đủ xác nhận liên tiếp ({self.confirmation_count}/{self.min_confirmation}), phát tín hiệu {new_signal}")
         else:
+            logger.info(f"Chưa đủ xác nhận liên tiếp ({self.confirmation_count}/{self.min_confirmation}), giữ tín hiệu HOLD")
             self.signal = "HOLD"
     
     def _add_candlestick_patterns(self, df):

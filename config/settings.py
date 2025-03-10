@@ -38,8 +38,8 @@ class Config:
     ENHANCED_MACD_SIGNAL = 9
     ENHANCED_BB_PERIOD = 20
     ENHANCED_BB_STD = 2.0
-    ENHANCED_MIN_CONFIRMATION = 3
-    ENHANCED_MIN_VOLATILITY = 0.5
+    ENHANCED_MIN_CONFIRMATION = 2   # Giảm từ 3 xuống 2
+    ENHANCED_MIN_VOLATILITY = 0.3   # Giảm từ 0.5 xuống 0.3
     
     # Risk Management
     RISK_PERCENT_PER_TRADE = 1.0
