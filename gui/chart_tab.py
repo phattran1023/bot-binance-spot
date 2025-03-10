@@ -1,10 +1,63 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QComboBox,
-                             QLabel, QGroupBox, QRadioButton, QButtonGroup, QCheckBox)
-from PyQt5.QtCore import Qt, pyqtSignal
-from pyqtgraph import PlotWidget, mkPen, mkBrush, InfiniteLine
+                             QLabel, QGroupBox, QRadioButton, QButtonGroup, QCheckBox,
+                             QPushButton, QSplitter)
+from PyQt5.QtCore import Qt, pyqtSignal, QPointF, QTimer
+from pyqtgraph import PlotWidget, mkPen, mkBrush, InfiniteLine, DateAxisItem, AxisItem
 import pyqtgraph as pg
 import numpy as np
 from datetime import datetime, timedelta
+import time
+
+
+# Tạo lớp AxisTime để hiển thị mốc thời gian chi tiết khi zoom
+class TimeAxisItem(pg.AxisItem):
+    def __init__(self, timestamps, *args, **kwargs):
+        pg.AxisItem.__init__(self, *args, **kwargs)
+        self.timestamps = timestamps
+        self.update_time_formats()
+    
+    def update_time_formats(self):
+        """Cập nhật định dạng thời gian dựa trên khoảng zoom"""
+        self.format_detailed = '%H:%M:%S'  # khi zoom vào
+        self.format_normal = '%H:%M'       # mức zoom mặc định
+        self.format_date = '%d/%m %H:%M'   # khi có ngày
+
+    def tickStrings(self, values, scale, spacing):
+        """Trả về chuỗi thời gian cho các mốc trên trục X"""
+        if not hasattr(self, 'timestamps') or len(self.timestamps) == 0:
+            return ['']
+            
+        # Xác định mức độ zoom dựa vào spacing
+        if spacing < 10:  # khi zoom vào nhiều (khoảng cách giữa các mốc nhỏ)
+            fmt = self.format_detailed
+        else:
+            fmt = self.format_normal
+                
+        strings = []
+        for val in values:
+            try:
+                val_int = int(val)
+                if val_int >= 0 and val_int < len(self.timestamps):
+                    timestamp_str = self.timestamps[val_int]
+                    try:
+                        # Xử lý trường hợp timestamp có nhiều định dạng khác nhau
+                        if len(timestamp_str) > 8:  # Định dạng nhiều ký tự - có ngày
+                            dt = datetime.strptime(timestamp_str, "%Y-%m-%d %H:%M:%S")
+                            s = dt.strftime(self.format_date)
+                        else:
+                            # Chỉ giờ:phút
+                            dt = datetime.strptime(timestamp_str, "%H:%M:%S" if ":" in timestamp_str else "%H:%M")
+                            s = dt.strftime(fmt)
+                    except:
+                        # Nếu không parse được, hiển thị timestamp gốc
+                        s = timestamp_str
+                else:
+                    s = ""
+            except:
+                s = ""
+            strings.append(s)
+                
+        return strings
 
 
 # Tạo lớp CandlestickItem để vẽ biểu đồ nến
@@ -55,13 +108,45 @@ class ChartWidget(QGroupBox):
     def initUI(self):
         layout = QVBoxLayout(self)
 
-        # Tạo biểu đồ
+        # Tạo biểu đồ với trục X tùy chỉnh
         self.plot_widget = PlotWidget()
         self.plot_widget.setBackground('w')
         self.plot_widget.showGrid(x=True, y=True)
-        self.plot_widget.setLabel('left', 'Giá')
-        self.plot_widget.setLabel('bottom', 'Thời gian')
+        
+        # Thiết lập các thuộc tính cho biểu đồ
+        self.plot_widget.setMouseEnabled(x=True, y=True)  # Bật chức năng tương tác chuột
+        self.plot_widget.setClipToView(True)              # Chỉ vẽ phần dữ liệu hiển thị
+        self.plot_widget.enableAutoRange(x=False)         # Tắt auto range cho trục X để tùy chỉnh zoom
+        
+        # Thiết lập trục Y chi tiết hơn
+        y_axis = self.plot_widget.getAxis('left')
+        y_axis.setLabel('Giá')
+        y_axis.enableAutoSIPrefix(False)  # Tắt tiền tố tự động (k, M, etc.)
+        
+        # Tạo nút điều khiển zoom
+        controls_layout = QHBoxLayout()
+        
+        self.zoom_in_btn = QPushButton("Zoom +")
+        self.zoom_in_btn.clicked.connect(self.zoom_in)
+        controls_layout.addWidget(self.zoom_in_btn)
+        
+        self.zoom_out_btn = QPushButton("Zoom -")
+        self.zoom_out_btn.clicked.connect(self.zoom_out)
+        controls_layout.addWidget(self.zoom_out_btn)
+        
+        self.zoom_reset_btn = QPushButton("Reset Zoom")
+        self.zoom_reset_btn.clicked.connect(self.reset_zoom)
+        controls_layout.addWidget(self.zoom_reset_btn)
+        
+        # Hiển thị giá tại vị trí chuột
+        self.crosshair_label = QLabel("Giá: ---, Thời gian: ---")
+        controls_layout.addWidget(self.crosshair_label)
+        
+        layout.addLayout(controls_layout)
 
+        # Thêm proxy để xử lý sự kiện chuột
+        self.proxy = pg.SignalProxy(self.plot_widget.scene().sigMouseMoved, rateLimit=60, slot=self.mouse_moved)
+        
         # Các đường cho biểu đồ
         self.price_line = self.plot_widget.plot(pen=mkPen(color='#1c71d8', width=2), name="Giá")
         self.short_ma_line = self.plot_widget.plot(pen=mkPen(color='#c01c28', width=1), name="MA ngắn")
@@ -79,7 +164,11 @@ class ChartWidget(QGroupBox):
 
         # Chế độ hiển thị
         self.chart_mode = "line"  # line, candle, both
-
+        
+        # Chỉ thị giá hiện tại
+        self.price_line_indicator = pg.InfiniteLine(angle=0, movable=False, pen=pg.mkPen('b', width=1, style=Qt.DashLine))
+        self.plot_widget.addItem(self.price_line_indicator, ignoreBounds=True)
+        
         layout.addWidget(self.plot_widget)
 
     def update_chart(self, chart_data):
@@ -93,6 +182,16 @@ class ChartWidget(QGroupBox):
 
         # Lấy dữ liệu OHLC nếu có
         self.ohlc_data = chart_data.get('ohlc_data', [])
+
+        # Cập nhật TimeAxisItem với các mốc thời gian mới
+        if hasattr(self.plot_widget, 'getAxis'):
+            x_axis = self.plot_widget.getAxis('bottom')
+            if hasattr(x_axis, 'update_time_formats'):
+                x_axis.timestamps = self.times
+            else:
+                # Nếu không phải TimeAxisItem, thay thế bằng TimeAxisItem mới
+                new_axis = TimeAxisItem(self.times, orientation='bottom')
+                self.plot_widget.setAxisItems({'bottom': new_axis})
 
         # Vẽ lại biểu đồ dựa vào mode
         self.redraw_chart()
@@ -138,18 +237,50 @@ class ChartWidget(QGroupBox):
                 if self.chart_mode == "candle":
                     self.price_line.clear()
 
-            # Cập nhật trục x với nhãn thời gian
-            ticks = []
-            for i, t in enumerate(self.times):
-                if i % 5 == 0:  # Hiển thị mỗi 5 điểm để tránh chen chúc
-                    ticks.append((i, t))
+            # Đặt giá trị chỉ báo giá hiện tại
+            if len(self.prices) > 0:
+                current_price = self.prices[-1]
+                self.price_line_indicator.setPos(current_price)
 
-            self.plot_widget.getAxis('bottom').setTicks([ticks])
+            # AutoRange để hiển thị toàn bộ dữ liệu
+            self.reset_zoom()
 
     def set_chart_mode(self, mode):
         """Đặt chế độ hiển thị biểu đồ"""
         self.chart_mode = mode
         self.redraw_chart()
+
+    def zoom_in(self):
+        """Zoom in biểu đồ"""
+        view_box = self.plot_widget.getViewBox()
+        view_box.scaleBy((0.5, 0.5))
+        
+    def zoom_out(self):
+        """Zoom out biểu đồ"""
+        view_box = self.plot_widget.getViewBox()
+        view_box.scaleBy((2, 2))
+        
+    def reset_zoom(self):
+        """Reset zoom về mặc định để hiển thị toàn bộ dữ liệu"""
+        self.plot_widget.autoRange()
+        
+    def mouse_moved(self, event):
+        """Xử lý sự kiện di chuyển chuột để hiển thị giá và thời gian tại vị trí chuột"""
+        try:
+            pos = event[0]
+            if self.plot_widget.sceneBoundingRect().contains(pos):
+                mouse_point = self.plot_widget.getPlotItem().vb.mapSceneToView(pos)
+                x, y = int(mouse_point.x()), mouse_point.y()
+                
+                # Hiển thị giá tại vị trí chuột
+                time_str = "---"
+                if 0 <= x < len(self.times):
+                    time_str = self.times[x]
+                
+                self.crosshair_label.setText(f"Giá: {y:.2f}, Thời gian: {time_str}")
+        except:
+            # Xử lý lỗi nếu có
+            pass
 
 
 class SignalMarker(QWidget):
@@ -164,6 +295,9 @@ class SignalMarker(QWidget):
         self.plot_widget.setBackground('w')
         self.plot_widget.showGrid(x=True, y=True)
         self.plot_widget.setMaximumHeight(150)
+        
+        # Thiết lập chức năng zoom và di chuyển
+        self.plot_widget.setMouseEnabled(x=True, y=True)
 
         layout.addWidget(self.plot_widget)
 
@@ -191,11 +325,15 @@ class SignalMarker(QWidget):
                                       symbol='t1', symbolPen=None,
                                       symbolBrush='r', symbolSize=10)
 
+        # AutoRange để hiển thị toàn bộ dữ liệu
+        self.plot_widget.autoRange()
+
 
 class ChartTab(QWidget):
     def __init__(self, bot_controller):
         super().__init__()
         self.bot_controller = bot_controller
+        self.update_timer = None  
         self.initUI()
 
     def initUI(self):
@@ -218,27 +356,43 @@ class ChartTab(QWidget):
         self.candle_count_combo.currentIndexChanged.connect(self.change_candle_count)
         controls_layout.addWidget(self.candle_count_combo)
 
-        # Chọn loại biểu đồ
         controls_layout.addWidget(QLabel("Kiểu biểu đồ:"))
         self.chart_type_combo = QComboBox()
         self.chart_type_combo.addItems(["Đường", "Nến", "Cả hai"])
         self.chart_type_combo.currentIndexChanged.connect(self.change_chart_type)
         controls_layout.addWidget(self.chart_type_combo)
 
+        # Tự động cập nhật
+        self.auto_update_checkbox = QCheckBox("Tự động cập nhật")
+        self.auto_update_checkbox.setChecked(True)
+        self.auto_update_checkbox.stateChanged.connect(self.toggle_auto_update)
+        controls_layout.addWidget(self.auto_update_checkbox)
+        
         controls_layout.addStretch(1)
 
         layout.addLayout(controls_layout)
 
+        # Tạo splitter để có thể điều chỉnh kích thước giữa biểu đồ chính và biểu đồ tín hiệu
+        splitter = QSplitter(Qt.Vertical)
+        
         # Biểu đồ chính
         self.chart = ChartWidget("Biểu đồ")
-        layout.addWidget(self.chart, stretch=4)
+        splitter.addWidget(self.chart)
 
         # Biểu đồ tín hiệu
         self.signal_marker = SignalMarker()
-        layout.addWidget(self.signal_marker, stretch=1)
+        splitter.addWidget(self.signal_marker)
+        
+        # Đặt tỷ lệ ban đầu giữa biểu đồ chính và biểu đồ tín hiệu (80/20)
+        splitter.setSizes([400, 100])
+        
+        layout.addWidget(splitter)
 
         # Cập nhật dữ liệu ban đầu
         self.update_chart()
+        
+        # Bắt đầu auto-update
+        self.start_updates()
 
     def update_chart(self):
         timeframe = self.get_current_timeframe()
@@ -274,3 +428,23 @@ class ChartTab(QWidget):
 
     def get_current_candle_count(self):
         return int(self.candle_count_combo.currentText())
+        
+    def toggle_auto_update(self, state):
+        if state == Qt.Checked:
+            self.start_updates()
+        else:
+            self.stop_updates()
+    
+    def start_updates(self):
+        """Bắt đầu cập nhật tự động"""
+        if not self.update_timer:
+            self.update_timer = QTimer()
+            self.update_timer.timeout.connect(self.update_chart)
+        
+        # Cập nhật mỗi 10 giây
+        self.update_timer.start(10000)
+    
+    def stop_updates(self):
+        """Dừng cập nhật tự động"""
+        if self.update_timer:
+            self.update_timer.stop()
