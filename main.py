@@ -1,84 +1,72 @@
-import time
-import threading
-import msvcrt
+import sys
 import os
+import platform
+from PyQt5.QtWidgets import QApplication
+from PyQt5.QtCore import Qt
 from bot_controller import BotController
+from gui.main_window import MainWindow
 from utils.logger import logger
+import logging
+from utils.splash_screen import show_splash_screen
 
-def keyboard_input_handler(bot_controller):
-    """Xử lý đầu vào từ bàn phím để điều khiển bot"""
-    print("\nPhím điều khiển:")
-    print("  D - Chuyển đổi chế độ Demo/Live")
-    print("  R - Reset dữ liệu giao dịch")
-    print("  H - Hiển thị trợ giúp")
-    print("  Q - Thoát")
+def setup_environment():
+    """Thiết lập môi trường làm việc"""
+    # Đảm bảo đường dẫn làm việc là thư mục chứa script
+    if getattr(sys, 'frozen', False):
+        # Nếu đang chạy từ file exe (đã đóng gói)
+        application_path = os.path.dirname(sys.executable)
+        os.chdir(application_path)
+    else:
+        # Nếu đang chạy từ script python
+        application_path = os.path.dirname(os.path.abspath(__file__))
+
+    # Thiết lập level log phù hợp - Sử dụng try-except để xử lý nếu không có setLevel
+    try:
+        logger.setLevel(logging.INFO)
+    except AttributeError:
+        # Nếu logger không có phương thức setLevel, thử dùng phương thức khác
+        try:
+            logger.logger.setLevel(logging.INFO)  # Thử truy cập logger bên trong nếu có
+        except:
+            pass  # Bỏ qua nếu không thể đặt level
     
-    while True:
-        if msvcrt.kbhit():
-            key = msvcrt.getch().decode('utf-8', errors='ignore').upper()
-            
-            if key == 'D':
-                is_demo = bot_controller.get_mode()
-                bot_controller.set_mode(not is_demo)
-                mode_str = 'DEMO' if not is_demo else 'LIVE'
-                print(f"\nĐã chuyển sang chế độ {mode_str}")
-            
-            elif key == 'R':
-                confirm = input("\nBạn có chắc chắn muốn xóa lịch sử giao dịch? (y/n): ")
-                if confirm.lower() == 'y':
-                    bot_controller.reset_all_history()
-                    print("Đã reset tất cả dữ liệu giao dịch")
-            
-            elif key == 'H':
-                print("\n=== TRỢ GIÚP ===")
-                print("Bot này chạy tự động dựa trên chiến lược đã cấu hình.")
-                print("Ở chế độ DEMO, giao dịch được mô phỏng và ghi lại nhưng không thực hiện.")
-                print("Ở chế độ LIVE, giao dịch thực sẽ được thực hiện qua tài khoản Binance của bạn.")
-                print("\nPhím điều khiển:")
-                print("  D - Chuyển đổi chế độ Demo/Live")
-                print("  R - Reset dữ liệu giao dịch")
-                print("  H - Hiển thị trợ giúp")
-                print("  Q - Thoát")
-            
-            elif key == 'Q':
-                print("\nĐang thoát...")
-                bot_controller.stop()
-                os._exit(0)  # Thoát bắt buộc
-        
-        time.sleep(0.1)
+    logger.info(f"Khởi động ứng dụng từ {application_path}")
+    logger.info(f"Hệ điều hành: {platform.system()} {platform.release()}")
 
 def main():
-    print("==================================")
-    print("      CRYPTOCURRENCY TRADING BOT      ")
-    print("==================================")
-    print("\nĐang khởi tạo bot...")
+    """Hàm chính để khởi động ứng dụng"""
+    # Thiết lập môi trường
+    setup_environment()
     
-    # Khởi tạo controller
+    # Khởi tạo ứng dụng Qt
+    app = QApplication(sys.argv)
+    
+    # Hiển thị splash screen
+    splash = show_splash_screen(app, "gui/resources/splash.png", "Bot Trading v1.0")
+    
+    # Khởi tạo bot controller
+    logger.info("Khởi tạo Bot Controller...")
     bot_controller = BotController()
     
-    # Bắt đầu luồng xử lý đầu vào từ bàn phím
-    input_thread = threading.Thread(
-        target=keyboard_input_handler, 
-        args=(bot_controller,),
-        daemon=True
-    )
-    input_thread.start()
+    # Khởi tạo giao diện chính
+    logger.info("Khởi tạo giao diện chính...")
+    window = MainWindow(bot_controller)
     
-    print("\nBot đang chạy ở chế độ", "DEMO" if bot_controller.get_mode() else "LIVE")
-    print("Điều khiển tương tác đã bật. Nhấn 'H' để xem trợ giúp.")
-    print("Nhấn Ctrl+C để dừng")
+    # Đóng splash screen và hiển thị cửa sổ chính
+    splash.finish(window)
+    window.show()
     
-    # Khởi động bot
-    bot_controller.start()
-    
-    # Giữ main thread chạy
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        print("\nBắt đầu tắt bot...")
-        bot_controller.stop()
-        print("Bot đã dừng thành công.")
+    # Chạy vòng lặp sự kiện
+    sys.exit(app.exec_())
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:
+        # Thêm xử lý lỗi an toàn hơn khi logger gặp vấn đề
+        try:
+            logger.critical(f"Lỗi nghiêm trọng: {e}")
+        except:
+            print(f"CRITICAL ERROR: {e}")
+        import traceback
+        traceback.print_exc()

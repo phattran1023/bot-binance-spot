@@ -4,7 +4,6 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor, QBrush
 from gui.utils import create_label, StyleSheet, add_help_button  # Đảm bảo add_help_button có trong import
-import time
 
 class SignalHistoryWidget(QGroupBox):
     def __init__(self, title, parent=None):

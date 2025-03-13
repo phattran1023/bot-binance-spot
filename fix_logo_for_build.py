@@ -1,0 +1,170 @@
+import os
+import base64
+from PIL import Image
+import io
+
+def create_default_icon():
+    """Create a default logo.ico file for the application"""
+    print("Creating default icon for BotTrading application...")
+    
+    # Ensure directory exists
+    resources_dir = os.path.join('gui', 'resources')
+    os.makedirs(resources_dir, exist_ok=True)
+    
+    icon_path = os.path.join(resources_dir, 'logo.ico')
+    
+    # Check if file already exists
+    if os.path.exists(icon_path):
+        print(f"✅ Icon already exists at: {os.path.abspath(icon_path)}")
+        return True
+        
+    # This is a simple icon encoded as base64 (blue trading chart)
+    # We'll decode it and save it as logo.ico
+    try:
+        # Default blue chart icon in base64
+        icon_data = """
+        AAABAAEAICAAAAEAIACoEAAAFgAAACgAAAAgAAAAQAAAAAEAIAAAAAAAABAAAAAAAAAAAAAA
+        AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4A
+        AABOAAAAXgAAAFsAAAAxAAAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        AAAAAAAAAAAAFwAAAJgAAAD6AAAA/wAAAP8AAAD/AAAA3wAAAGQAAAADAAAAAAAAAAAAAAAA
+        AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8B
+        ////Af///wEAAAAAAAAAAAAAAAAAAAAhAAAA0QAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAA
+        AOsAAABQAAAAAAAAAAAAAAAA////Af///wH///8BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/
+        AAAA/wAAAP8AAAD/AAAA/ysrK1MAAAAAAAAAAAAAAAAAAABBAAAA6wAAAP8AAAD/AAAA/wAA
+        AP8AAAD/AAAA/wAAAP8AAAD/AAAAngAAAAX///8BKysrMwAAAP8AAAD/AAAA/wAAAP8AAAD/
+        AAAAAP///wH///8B////AQAAAP8AAAD/AAAA/wAAAP8AAAD/KysrUwAAAAAAAAAAAAAAAgAA
+        AJEAAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD1AAAAUv///wErKysz
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAAA////Af///wH///8BAAAA/wAAAP8AAAD/AAAA/wAA
+        AP8rKytTAAAAAAAAAAwAAACaAAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/
+        AAAA/wAAAP8AAADG////ASsrKzMAAAD/AAAA/wAAAP8AAAD/AAAA/wAAAAD///8B////Af//
+        /wEAAAD/AAAA/wAAAP8AAAD/AAAA/ysrK1MAAAAAAAAANgAAAPAAAAD/AAAA/wAAAP8AAAD/
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAABG////AQAAAP8AAAD/AAAA/wAA
+        AP8AAAD/AAAAAP///wH///8B////AQAAAP8AAAD/AAAA/wAAAP8AAAD/KysrUwAAAAAAAAA7
+        AAAA9AAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAA
+        AEQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8B////Af///wH///8BAAAA/wAAAP8AAAD/
+        AAAA/wAAAP8rKytTAAAAAAAAAC0AAADnAAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAA
+        AP8AAAD/AAAA/wAAAP8AAAD/AAAAZgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////Af///wH/
+        //8B////AQAAAP8AAAD/AAAA/wAAAP8AAAD/KysrUwAAAAAAAAAVAAAAxQAAAP8AAAD/AAAA
+        /wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAKEAAAAAAAAAAAAAAAAA
+        AAAAAAAAAAAAAP///wH///8B////Af///wEAAAD/AAAA/wAAAP8AAAD/AAAA/ysrK1MAAAAA
+        AAAAAwAAAJEAAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAA
+        AP8AAAD2AAAARgAAAAAAAAAAAAAAAAAAAAAAAAD///8B////Af///wH///8BAAAA/wAAAP8A
+        AAD/AAAA/wAAAP8rKytTAAAAAAAAAAAAAABVAAAA/AAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA
+        /wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAMQAAAAJAAAAAAAAAAAAAAAAAAA////Af///
+        wH///8B////AQAAAP8AAAD/AAAA/wAAAP8AAAD/KysrUwAAAAAAAAAAAAAADgAAANoAAAD/
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAAgwAA
+        AAAAAAAAAAAA////Af///wH///8B////AQAAAP8AAAD/AAAA/wAAAP8AAAD/KysrUwAAAAAA
+        AAAAAAAAAAAAAHkAAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA
+        /wAAAP8AAAD/AAAA+QAAAEgAAAAAAP///wH///8B////Af///wEAAAD/AAAA/wAAAP8AAAD/
+        AAAA/ysrK1MAAAAAAAAAAAAAAAAAAAAPIgAAAOoAAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8A
+        AAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAAygAAAAwA////Af///wH///8B////AQAA
+        AP8AAAD/AAAA/wAAAP8AAAD/KysrUwAAAAAAAAAAAAAAAAAAAAAAAABiAAAA/wAAAP8AAAD/
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAACNAAAAAP//
+        /wH///8B////Af///wEAAAD/AAAA/wAAAP8AAAD/AAAA/ysrK1MAAAAAAAAAAAAAAAAAAAA/
+        AAAAzAAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAA
+        AP8AAAD7AAAARgAA////Af///wH///8B////AQAAAP8AAAD/AAAA/wAAAP8AAAD/KysrUwAA
+        AAAAAAAAAAAAAAAAAFAAAAD4AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAADRAAAADf///wH///8B////Af///wEAAAD/AAAA/wAA
+        AP8AAAD/AAAA/ysrK1MAAAAAAAAAAAAAAAsAAAC+AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAIAAAAAA////Af//
+        /wH///8BAAAA/wAAAP8AAAD/AAAA/wAAAP8rKytTAAAAAAAAAAAAAACJAAAA/wAAAP8AAAD/
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAA
+        AP0AAABLAAAA////Af///wH///8BAAAA/wAAAP8AAAD/AAAA/wAAAP8rKytTAAAAAAAAAFMA
+        AAD7AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA
+        /wAAAP8AAAD/AAAA/wAAAP8AAADSAAAADv///wH///8B////AQAAAP8AAAD/AAAA/wAAAP8A
+        AAD/KysrUwAAAAYAAACrAAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA
+        /wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAIIAAAAA////Af///wH/
+        //8BAAAA/wAAAP8AAAD/AAAA/wAAAP8rKytTAAAAEgAAAMwAAAD/AAAA/wAAAP8AAAD/AAAA
+        /wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8A
+        AAD/AAAA+QAAAET///8B////Af///wH///8BAAAA/wAAAP8AAAD/AAAA/ysrK1MAAAAJAAAA
+        rgAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8A
+        AAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA0gAAABAA////Af///wH///8B////AQAA
+        AP8AAAD/AAAA/ysrK1MAAAAAAAAAZgAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAA
+        AIMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///8B////AQAAAAAAAAAgAAAA6wAAAP8AAAD/
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAA
+        AP8AAAD/AAAA/wAAAP8AAAD9AAAASQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///wH///8B
+        AAAAAAAAAHoAAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAA
+        AP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAOYAAAAuAAAAAAAAAAAAAAAA
+        AAAAAAAAAAAA////Af///wEAAAAAAAAACAAAAKcAAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8A
+        AAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA
+        9QAAAFQAAAAAAAAAAAAAAAAAAAAAAAAAAP///wH///8BAAAAAAAAAAAAAABCAAAA6QAAAP8A
+        AAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA
+        /wAAAP8AAAD/AAAA/wAAAO8AAABZAAgAAAAAAAAAAAAAAAAAAAAA////Af///wEAAAAAAAAA
+        AQAAAGgAAADvAAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8A
+        AAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD5AAAAhwAAAAgAAAAAAAAAAAAAAAAAAAAAAAAA
+        AAAAAAAAAAAAAAAAAAAAAABCAAAA0gAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD/AAAA/wAAAOkAAABqAAAACQAAAAAAAAAAAAAAAAAA
+        AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOgAAAKwAAADsAAAA/wAAAP8AAAD/
+        AAAA/wAAAP8AAAD/AAAA/wAAAP8AAAD7AAAA2gAAAJ0AAABMAAAACAAAAAAAAAAAAAAAAAAA
+        AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFAAAA
+        LQAAAFwAAACDAAAAmQAAAJoAAACJAAAAbgAAAEEAAAALAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/8A///8AD///AA///AAP//gAB//w
+        AAP/8AAD/+AAA//gAAP/4AAD/+AAA//gAAP/4AAD/+AAA//gAAP/4AAD/+AAA//gAAP/4AAD
+        /+AAA//gAAP/4AAD/+AAA//wAAP/8AAD//gAB//8AA///wAP//+AD///8B////g//w==
+        """
+        
+        # Decode base64 data
+        binary_data = base64.b64decode(icon_data.strip())
+        
+        # Create an image from the binary data
+        image = Image.open(io.BytesIO(binary_data))
+        
+        # Save as ICO
+        image.save(icon_path)
+        print(f"✅ Created default icon at: {os.path.abspath(icon_path)}")
+        return True
+        
+    except Exception as e:
+        print(f"❌ Error creating icon: {e}")
+        
+        # Create a simple backup icon without PIL if needed
+        try:
+            # Very basic 1x1 ICO file
+            with open(icon_path, 'wb') as f:
+                # Minimal ICO header followed by a single blue pixel
+                simple_ico = bytes.fromhex('00000100010010100000010020006804000016000000')
+                simple_ico += bytes.fromhex('89504e470d0a1a0a0000000d494844520000001000')
+                f.write(simple_ico)
+            print(f"✅ Created basic backup icon at: {os.path.abspath(icon_path)}")
+            return True
+        except Exception as e2:
+            print(f"❌ Failed to create backup icon: {e2}")
+            return False
+
+def check_spec_file():
+    """Check if the spec file has the correct icon path"""
+    spec_file = 'bot_trading.spec'
+    
+    if not os.path.exists(spec_file):
+        print(f"❌ Spec file not found: {spec_file}")
+        return False
+    
+    with open(spec_file, 'r') as f:
+        content = f.read()
+    
+    # Check if the icon path is correctly specified
+    icon_path = 'gui/resources/logo.ico'
+    if f"icon='{icon_path}'" in content:
+        print(f"✓ Icon path in spec file is correct: {icon_path}")
+        return True
+    else:
+        print(f"❌ Icon path in spec file may be incorrect. Please check {spec_file}")
+        return False
+
+def main():
+    print("=" * 60)
+    print("Bot Trading - Icon Fix Tool")
+    print("=" * 60)
+    
+    # Create the icon
+    create_default_icon()
+    
+    # Check the spec file
+    check_spec_file()
+    
+    print("\nDone! You can now run 'python build_exe.py' to build the application.")
+    
+if __name__ == "__main__":
+    main()

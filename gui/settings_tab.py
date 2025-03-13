@@ -1,6 +1,7 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTabWidget, QLabel, 
                             QLineEdit, QPushButton, QComboBox, QDoubleSpinBox,
-                            QCheckBox, QGroupBox, QFormLayout, QSpinBox, QMessageBox)
+                            QCheckBox, QGroupBox, QFormLayout, QSpinBox, QMessageBox,
+                            QDialog)
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QIcon
 from gui.utils import create_label, StyleSheet, add_help_button

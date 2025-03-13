@@ -39,10 +39,10 @@ class Config:
     ENHANCED_BB_PERIOD = 20
     ENHANCED_BB_STD = 2.0
     ENHANCED_MIN_CONFIRMATION = 2
-    ENHANCED_MIN_VOLATILITY = 0.3
+    ENHANCED_MIN_VOLATILITY = 0.15
     
     # Volatility calculation timeframe (số nến để tính biến động)
-    VOLATILITY_TIMEFRAME = 5  # Tăng từ 3 lên 5 để có biến động lớn hơn
+    VOLATILITY_TIMEFRAME = 15
     
     # Risk Management
     RISK_PERCENT_PER_TRADE = 1.0
@@ -99,5 +99,4 @@ class Config:
             print(f"Lỗi khi tải cấu hình: {e}")
         return False
 
-# Call load_config as a class method correctly
 Config.load_config()

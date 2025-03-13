@@ -26,39 +26,66 @@ class TradeController:
         except Exception as e:
             logger.error(f"Lỗi cập nhật lệnh đang mở: {e}")
     
-    def execute_buy(self, quantity=None, symbol=None, price=None):
-        """Thực hiện lệnh mua"""
+    def execute_buy(self, quantity):
+        """Thực hiện lệnh mua với số lượng chỉ định"""
         try:
-            if symbol is None and quantity is not None:
-                symbol = Config.TRADING_SYMBOL
+            if quantity is None or quantity <= 0:
+                logger.error("Số lượng mua không hợp lệ")
+                return {'success': False, 'error': 'Số lượng mua không hợp lệ'}
                 
-            elif symbol is not None and quantity is None:
-                quantity = symbol
-                symbol = Config.TRADING_SYMBOL
+            symbol = Config.TRADING_SYMBOL
+            price = self.get_current_price()
             
+            if price is None or price == 0:
+                logger.error("Không thể lấy giá hiện tại")
+                return {'success': False, 'error': 'Không thể lấy giá hiện tại'}
+            
+            # Thực hiện đặt lệnh
             if Config.DEMO_MODE:
-                # Giả lập mua trong chế độ demo
-                trade = self.trade_tracker.add_trade(symbol, 'BUY', quantity, price)
-                logger.info(f"[DEMO] Thực hiện MUA {quantity} {symbol} tại giá {price}")
-                return {'price': price, 'quantity': quantity, 'trade_id': trade['id']}
+                # Chế độ demo - giả lập giao dịch
+                logger.info(f"[DEMO] Mua {quantity} {symbol} với giá {price}")
+                order = {
+                    'symbol': symbol,
+                    'side': 'BUY',
+                    'quantity': quantity,
+                    'price': price,
+                    'time': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                }
+                
+                # Thêm giao dịch vào lịch sử
+                self.trade_tracker.add_trade(symbol, 'BUY', quantity, price)
+                return order
             else:
-                # Thực hiện giao dịch thật
-                order = self.trade_executor.place_market_buy(symbol, quantity)
-                if order:
-                    price = float(order['fills'][0]['price'])
-                    trade = self.trade_tracker.add_trade(symbol, 'BUY', quantity, price, order['orderId'])
-                    logger.info(f"[LIVE] Thực hiện MUA {quantity} {symbol} tại giá {price}")
-                    return {'price': price, 'quantity': quantity, 'order_id': order['orderId']}
-                return None
+                # Chế độ thực - đặt lệnh thực
+                try:
+                    # Làm tròn số lượng để phù hợp với quy tắc của sàn
+                    quantity = self._round_quantity(quantity, symbol)
+                    
+                    # Kiểm tra xem số lượng đã làm tròn có hợp lệ không
+                    if quantity <= 0:
+                        logger.error(f"Số lượng sau khi làm tròn không hợp lệ: {quantity}")
+                        return {'success': False, 'error': 'Số lượng sau khi làm tròn không hợp lệ'}
+                    
+                    # Thực hiện đặt lệnh thị trường
+                    order = self.trade_executor.place_market_buy(symbol, quantity)
+                    
+                    if order:
+                        # Thêm giao dịch vào lịch sử
+                        self.trade_tracker.add_trade(symbol, 'BUY', quantity, price, order.get('orderId'))
+                        
+                        logger.info(f"Đã đặt lệnh mua {quantity} {symbol} với giá {price}")
+                        return order
+                    else:
+                        logger.error("Không thể đặt lệnh mua")
+                        return {'success': False, 'error': 'Không thể đặt lệnh mua'}
+                        
+                except Exception as e:
+                    logger.error(f"Lỗi thực hiện lệnh mua: {e}")
+                    return {'success': False, 'error': f'Lỗi: {str(e)}'}
+                    
         except Exception as e:
-            error_msg = str(e)
-            logger.error(f"Lỗi thực hiện lệnh mua: {error_msg}")
-            
-            # Return the error information instead of None
-            if "insufficient balance" in error_msg.lower():
-                return {'success': False, 'error': 'Số dư không đủ để thực hiện giao dịch này'}
-            else:
-                return {'success': False, 'error': f'Lỗi: {error_msg}'}
+            logger.error(f"Lỗi thực hiện lệnh mua: {e}")
+            return {'success': False, 'error': f'Lỗi: {str(e)}'}
     
     def execute_sell(self, quantity=None, symbol=None, price=None):
         """Thực hiện lệnh bán"""

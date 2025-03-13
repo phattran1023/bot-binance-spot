@@ -511,8 +511,8 @@ class BotController:
             return result
         except Exception as e:
             logger.error(f"Exception in execute_buy: {str(e)}")
-            return {'success': False, 'error': str(e)}
-    
+            return {'success': False, 'error': f"Lỗi: {str(e)}"}
+
     def execute_sell(self, quantity):
         """Thực hiện lệnh bán thủ công"""
         try:
@@ -739,6 +739,8 @@ class BotController:
         if not should_trade:
             logger.warning(f"Bỏ qua tín hiệu giao dịch: {reason}")
             return
+        elif "Chưa có đủ dữ liệu giao dịch thực tế" in reason:
+            logger.info(f"Lưu ý: {reason}. Tiếp tục giao dịch theo kế hoạch.")
             
         # Lấy kích thước vị thế cơ bản trước khi điều chỉnh
         base_quantity = self.position_controller.calculate_position_size(
@@ -751,13 +753,11 @@ class BotController:
         if (position_size_factor != 1.0):
             # Áp dụng hệ số vào kích thước vị thế
             adjusted_quantity = base_quantity * position_size_factor
-            logger.info(f"Điều chỉnh kích thước vị thế từ {base_quantity} thành {adjusted_quantity} (hệ số: {position_size_factor})")
-            # Cập nhật quantity để sử dụng trong giao dịch
-            quantity = adjusted_quantity
+            logger.info(f"Điều chỉnh kích thước vị thế: {position_size_factor:.2f}x (dựa trên phân tích thời điểm)")
         else:
-            # Nếu không có điều chỉnh, sử dụng kích thước cơ bản
-            quantity = base_quantity
-
+            adjusted_quantity = base_quantity
+            if not self.timing_optimizer.has_sufficient_data:
+                logger.info("Sử dụng kích thước vị thế mặc định (chưa đủ dữ liệu giao dịch thực tế)")
         
     def get_trade_history(self):
         """Lấy lịch sử giao dịch để phân tích"""
@@ -890,10 +890,13 @@ class BotController:
             # Nếu base_size là None hoặc 0, sử dụng giá trị mặc định
             if base_size is None or base_size == 0:
                 base_size = 0.001  # Giá trị mặc định an toàn
-                logger.warning(f"Sử dụng kích thước vị thế mặc định: {base_size} (ban đầu là None)")
+                logger.warning(f"Sử dụng kích thước vị thế mặc định: {base_size} (ban đầu là None hoặc 0)")
             
             # Lấy hệ số điều chỉnh từ timing optimizer
             factor = self.timing_optimizer.get_position_size_factor()
+            if factor is None:
+                factor = 1.0  # Giá trị mặc định nếu timing optimizer trả về None
+                logger.warning("Timing optimizer trả về hệ số None, sử dụng hệ số mặc định 1.0")
             
             # Điều chỉnh kích thước vị thế
             adjusted_size = base_size * factor

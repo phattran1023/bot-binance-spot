@@ -70,25 +70,46 @@ class PositionController:
         }
     
     def calculate_position_size(self, symbol, risk_percent):
-        """Tính toán kích thước vị thế dựa trên % rủi ro"""
+        """Tính toán kích thước vị thế dựa trên quản lý rủi ro"""
         try:
-            if Config.DEMO_MODE:
-                # Trong chế độ demo, sử dụng số lượng có sẵn
-                trading_params = self.settings_controller.get_trading_params() if hasattr(self, 'settings_controller') else None
-                default_quantity = trading_params.get('quantity', 0.001) if trading_params else 0.001
+            # Lấy số dư tài khoản (giả lập nếu là demo)
+            balance = 10000  # Giá trị mặc định
+            
+            if not self.demo_mode and self.client:
+                try:
+                    account = self.client.get_account()
+                    balances = account['balances']
+                    for bal in balances:
+                        if bal['asset'] == 'USDT':
+                            balance = float(bal['free'])
+                            break
+                except Exception as e:
+                    logger.error(f"Lỗi khi lấy số dư tài khoản: {e}")
+            
+            # Tính số tiền rủi ro
+            risk_amount = balance * (risk_percent / 100)
+            
+            # Lấy giá hiện tại
+            current_price = self.get_current_price(symbol)
+            if current_price is None or current_price == 0:
+                logger.warning(f"Không thể lấy giá hiện tại của {symbol}, sử dụng giá mặc định 40000")
+                current_price = 40000  # Giá mặc định nếu không lấy được giá thực
+            
+            # Tính kích thước vị thế (số lượng)
+            position_size = risk_amount / current_price
+            
+            # Làm tròn kích thước vị thế xuống để đảm bảo không vượt quá số dư
+            if 'BTC' in symbol:
+                position_size = round(position_size, 4)  # Làm tròn xuống 4 chữ số thập phân cho BTC
+            else:
+                position_size = round(position_size, 2)  # Làm tròn xuống 2 chữ số thập phân cho các coin khác
                 
-                # Đảm bảo không trả về None
-                if default_quantity is None or default_quantity == 0:
-                    logger.info(f"Sử dụng kích thước vị thế mặc định trong chế độ demo: 0.001 (ban đầu là {default_quantity})")
-                    default_quantity = 0.001
-                    
-                return default_quantity
-                
-            # ...existing code...
-                
+            logger.debug(f"Kích thước vị thế được tính: {position_size} (Số dư: {balance}, Rủi ro: {risk_percent}%, Giá: {current_price})")
+            
+            return position_size if position_size > 0 else 0.001  # Trả về tối thiểu 0.001 nếu kết quả là 0
         except Exception as e:
             logger.error(f"Lỗi khi tính toán kích thước vị thế: {e}")
-            return 0.001  # Trả về giá trị mặc định an toàn thay vì None
+            return 0.001  # Giá trị mặc định an toàn
     
     def reset_positions(self):
         """Reset tất cả vị thế"""
