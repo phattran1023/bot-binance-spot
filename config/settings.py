@@ -15,13 +15,13 @@ class Config:
     QUANTITY = 100
     
     # Strategy Parameters
-    STRATEGY_NAME = 'enhanced'  # Changed from 'moving_average' to 'enhanced'
+    STRATEGY_NAME = 'enhanced'  # Chỉ sử dụng Enhanced Strategy
     
-    # Moving Average Parameters
+    # Moving Average Parameters (giữ lại để tránh lỗi)
     SHORT_MA_PERIOD = 9
     LONG_MA_PERIOD = 21
     
-    # RSI Parameters
+    # RSI Parameters (giữ lại để tránh lỗi)
     RSI_PERIOD = 14
     RSI_OVERBOUGHT = 70 
     RSI_OVERSOLD = 30
@@ -98,19 +98,15 @@ class Config:
                 # Cập nhật các cài đặt từ file
                 for key, value in config_data.items():
                     if hasattr(cls, key):
+                        # Bỏ qua cài đặt STRATEGY_NAME từ file và luôn sử dụng "enhanced"
+                        if key == 'STRATEGY_NAME':
+                            continue
                         setattr(cls, key, value)
                         print(f"Cập nhật cài đặt: {key} = {value}")
                 
-                # Ghi log rõ ràng hơn về chiến lược đã tải
-                if 'STRATEGY_NAME' in config_data:
-                    print(f"Đã tải chiến lược: {config_data['STRATEGY_NAME']}")
-                    if config_data['STRATEGY_NAME'] == 'moving_average':
-                        print(f"  MA ngắn: {config_data.get('SHORT_MA_PERIOD', cls.SHORT_MA_PERIOD)}")
-                        print(f"  MA dài: {config_data.get('LONG_MA_PERIOD', cls.LONG_MA_PERIOD)}")
-                    elif config_data['STRATEGY_NAME'] == 'rsi':
-                        print(f"  RSI chu kỳ: {config_data.get('RSI_PERIOD', cls.RSI_PERIOD)}")
-                        print(f"  RSI quá mua: {config_data.get('RSI_OVERBOUGHT', cls.RSI_OVERBOUGHT)}")
-                        print(f"  RSI quá bán: {config_data.get('RSI_OVERSOLD', cls.RSI_OVERSOLD)}")
+                # Luôn đảm bảo STRATEGY_NAME là "enhanced"
+                cls.STRATEGY_NAME = 'enhanced'
+                print(f"Đã ghi đè chiến lược thành: enhanced (Enhanced Strategy)")
                 
                 print(f"Đã tải cấu hình từ {config_file}")
                 return True

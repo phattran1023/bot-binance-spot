@@ -85,22 +85,25 @@ class BotController:
             # Thiết lập tham chiếu market_controller cho position_controller
             self.position_controller.market_controller = self.market_controller
             
-            # Khởi tạo chiến lược sử dụng Factory thay vì khởi tạo trực tiếp
-            strategy_name = Config.STRATEGY_NAME if hasattr(Config, 'STRATEGY_NAME') else "moving_average"
+            # Khởi tạo chiến lược - Luôn sử dụng Enhanced Strategy
+            strategy_name = "enhanced"
             
-            # Chuẩn bị tham số cho chiến lược
-            strategy_params = {}
-            if strategy_name == "moving_average":
-                strategy_params = {
-                    'short_window': Config.SHORT_MA_PERIOD,
-                    'long_window': Config.LONG_MA_PERIOD
-                }
-            elif strategy_name == "rsi":
-                strategy_params = {
-                    'period': Config.RSI_PERIOD,
-                    'overbought': Config.RSI_OVERBOUGHT,
-                    'oversold': Config.RSI_OVERSOLD
-                }
+            # Chuẩn bị tham số cho Enhanced Strategy
+            strategy_params = {
+                'ma_short': Config.ENHANCED_MA_SHORT,
+                'ma_long': Config.ENHANCED_MA_LONG,
+                'ma_trend': Config.ENHANCED_MA_TREND,
+                'rsi_period': Config.ENHANCED_RSI_PERIOD,
+                'rsi_overbought': Config.ENHANCED_RSI_OVERBOUGHT,
+                'rsi_oversold': Config.ENHANCED_RSI_OVERSOLD,
+                'macd_fast': Config.ENHANCED_MACD_FAST,
+                'macd_slow': Config.ENHANCED_MACD_SLOW,
+                'macd_signal': Config.ENHANCED_MACD_SIGNAL,
+                'bb_period': Config.ENHANCED_BB_PERIOD,
+                'bb_std': Config.ENHANCED_BB_STD,
+                'min_confirmation': Config.ENHANCED_MIN_CONFIRMATION,
+                'min_volatility': Config.ENHANCED_MIN_VOLATILITY
+            }
             
             self.strategy = StrategyFactory.create_strategy(
                 strategy_name,
@@ -426,6 +429,43 @@ class BotController:
         except Exception as e:
             logger.error(f"Error in analyze_and_trade: {e}")
     
+    def reinitialize_strategy(self):
+        """Khởi tạo lại chiến lược dựa trên cài đặt hiện tại"""
+        try:
+            # Luôn sử dụng Enhanced Strategy
+            strategy_name = "enhanced"
+            
+            # Tạo tham số cho Enhanced Strategy
+            strategy_params = {
+                'ma_short': Config.ENHANCED_MA_SHORT,
+                'ma_long': Config.ENHANCED_MA_LONG,
+                'ma_trend': Config.ENHANCED_MA_TREND,
+                'rsi_period': Config.ENHANCED_RSI_PERIOD,
+                'rsi_overbought': Config.ENHANCED_RSI_OVERBOUGHT,
+                'rsi_oversold': Config.ENHANCED_RSI_OVERSOLD,
+                'macd_fast': Config.ENHANCED_MACD_FAST,
+                'macd_slow': Config.ENHANCED_MACD_SLOW,
+                'macd_signal': Config.ENHANCED_MACD_SIGNAL,
+                'bb_period': Config.ENHANCED_BB_PERIOD,
+                'bb_std': Config.ENHANCED_BB_STD,
+                'min_confirmation': Config.ENHANCED_MIN_CONFIRMATION,
+                'min_volatility': Config.ENHANCED_MIN_VOLATILITY
+            }
+                
+            # Tạo chiến lược mới
+            self.strategy = StrategyFactory.create_strategy(
+                strategy_name, 
+                self.market_controller, 
+                self.trade_controller,
+                **strategy_params
+            )
+            
+            logger.important(f"Đã khởi tạo lại chiến lược {strategy_name} với tham số mới")
+            return True
+        except Exception as e:
+            logger.error(f"Lỗi khi khởi tạo lại chiến lược: {str(e)}")
+            return False
+    
     # --- Các phương thức cho giao diện GUI ---
     
     def get_market_data(self):
@@ -618,19 +658,36 @@ class BotController:
     def run_backtest(self, strategy_name, symbol, timeframe, start_date, end_date, params):
         """Chạy backtest từ giao diện"""
         try:
+            import logging
             from backtest.backtest_runner import BacktestRunner
             
-            runner = BacktestRunner(self.client)
-            results = runner.run_test(
-                strategy_name, 
-                symbol, 
-                timeframe, 
-                start_date, 
-                end_date, 
-                params
-            )
+            # Đảm bảo luôn có strategy_name và luôn sử dụng Enhanced
+            if not strategy_name or strategy_name.strip() == '':
+                strategy_name = 'enhanced'
             
-            return results
+            # Tạm thời giảm cấp độ log trong quá trình backtest để tránh spam console
+            original_levels = {}
+            for handler in logger.handlers:
+                original_levels[handler] = handler.level
+                handler.setLevel(logging.WARNING)  # Chỉ hiển thị warning và error
+            
+            try:
+                runner = BacktestRunner(self.client)
+                results = runner.run_test(
+                    strategy_name, 
+                    symbol, 
+                    timeframe, 
+                    start_date, 
+                    end_date, 
+                    params
+                )
+                
+                return results
+            finally:
+                # Khôi phục cấp độ log ban đầu sau khi hoàn tất
+                for handler, level in original_levels.items():
+                    handler.setLevel(level)
+                    
         except Exception as e:
             logger.error(f"Error running backtest: {e}")
             return None

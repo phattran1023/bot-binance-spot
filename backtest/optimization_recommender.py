@@ -8,9 +8,29 @@ class OptimizationRecommender:
     def __init__(self):
         pass
     
-    def analyze_backtest_results(self, results, strategy_name, current_params):
+    def analyze_backtest_results(self, results, strategy_name=None, current_params=None):
         """Phân tích kết quả backtest và đưa ra đề xuất"""
         try:
+            # Set default values if not provided
+            if strategy_name is None:
+                strategy_name = 'enhanced'  # Always use Enhanced strategy
+                
+            if current_params is None:
+                # Default parameters for Enhanced strategy
+                current_params = {
+                    'ma_short': 9,
+                    'ma_long': 21,
+                    'ma_trend': 50, 
+                    'rsi_period': 14,
+                    'rsi_overbought': 70,
+                    'rsi_oversold': 30,
+                    'macd_fast': 12,
+                    'macd_slow': 26,
+                    'macd_signal': 9,
+                    'min_confirmation': 2,
+                    'min_volatility': 0.05
+                }
+            
             # Kiểm tra xem có đủ dữ liệu để phân tích không
             if not results or not results.get('trades') or len(results.get('trades', [])) < 5:
                 return {
@@ -19,228 +39,91 @@ class OptimizationRecommender:
                     'score': 0
                 }
             
-            # Phân tích dựa trên chiến lược
-            if strategy_name == 'moving_average':
-                return self._analyze_ma_strategy(results, current_params)
-            elif strategy_name == 'rsi':
-                return self._analyze_rsi_strategy(results, current_params)
+            # Phân tích dựa trên chiến lược (luôn coi là Enhanced)
+            metrics = results.get('metrics', {})
+            trades = results.get('trades', [])
+            
+            # Tính điểm hiệu suất
+            score = self._calculate_strategy_score(metrics)
+            
+            # Phân tích và đưa ra đề xuất cho Enhanced Strategy
+            recommendations = []
+            message = "Chiến lược Enhanced đã được phân tích."
+            
+            # Kiểm tra hiệu suất và đưa ra đề xuất
+            if score < 50:
+                message = "Hiệu suất chiến lược không tốt, cần điều chỉnh tham số."
+                
+                # Kiểm tra win rate
+                win_rate = metrics.get('win_rate', 0)
+                if win_rate < 0.45:
+                    recommendations.append({
+                        'param': 'min_confirmation',
+                        'current': current_params.get('min_confirmation', 2),
+                        'suggestion': '3',
+                        'description': 'Tăng số lượng xác nhận tối thiểu để giảm số lượng tín hiệu giả.'
+                    })
+                
+                # Kiểm tra profit factor
+                profit_factor = metrics.get('profit_factor', 0)
+                if profit_factor < 1.2:
+                    recommendations.append({
+                        'param': 'min_volatility',
+                        'current': current_params.get('min_volatility', 0.05),
+                        'suggestion': '0.1',
+                        'description': 'Tăng ngưỡng biến động tối thiểu để giao dịch chỉ khi thị trường đủ biến động.'
+                    })
+                
+                # Kiểm tra drawdown
+                max_drawdown = metrics.get('max_drawdown', 0)
+                if max_drawdown > 15:
+                    recommendations.append({
+                        'param': 'ma_trend',
+                        'current': current_params.get('ma_trend', 50),
+                        'suggestion': '100',
+                        'description': 'Tăng MA xu hướng để lọc tín hiệu tốt hơn trong thị trường biến động mạnh.'
+                    })
+            
+            elif score >= 50 and score < 75:
+                message = "Hiệu suất chiến lược khá tốt, có thể tinh chỉnh thêm."
+                
+                # Tinh chỉnh nhẹ cho hiệu suất tốt hơn
+                max_drawdown = metrics.get('max_drawdown', 0)
+                if max_drawdown > 10:
+                    recommendations.append({
+                        'param': 'min_confirmation',
+                        'current': current_params.get('min_confirmation', 2),
+                        'suggestion': str(current_params.get('min_confirmation', 2) + 1),
+                        'description': 'Tăng nhẹ số lượng xác nhận để giảm drawdown.'
+                    })
+            
             else:
-                return {
-                    'success': False,
-                    'message': f'Không hỗ trợ phân tích chiến lược {strategy_name}',
-                    'score': 0
-                }
+                message = "Hiệu suất chiến lược rất tốt! Không cần điều chỉnh lớn."
+                
+                # Gợi ý tinh chỉnh nhỏ nếu cần
+                total_trades = metrics.get('total_trades', 0)
+                if total_trades < 10:
+                    recommendations.append({
+                        'param': 'min_volatility',
+                        'current': current_params.get('min_volatility', 0.05),
+                        'suggestion': str(max(0.01, current_params.get('min_volatility', 0.05) - 0.02)),
+                        'description': 'Giảm nhẹ ngưỡng biến động để tăng số lượng giao dịch.'
+                    })
+            
+            return {
+                'success': True,
+                'message': message,
+                'score': score,
+                'recommendations': recommendations
+            }
                 
         except Exception as e:
             logger.error(f"Lỗi khi phân tích kết quả backtest: {e}")
+            import traceback
+            traceback.print_exc()
             return {
                 'success': False,
                 'message': f'Lỗi phân tích: {str(e)}',
-                'score': 0
-            }
-    
-    def _analyze_ma_strategy(self, results, current_params):
-        """Phân tích chiến lược Moving Average"""
-        try:
-            metrics = results.get('metrics', {})
-            trades = results.get('trades', [])
-            
-            # Tính điểm hiệu suất
-            score = self._calculate_strategy_score(metrics)
-            
-            # Phân tích độ phù hợp của các tham số hiện tại
-            short_window = current_params.get('short_window', 9)
-            long_window = current_params.get('long_window', 20)
-            window_distance = long_window - short_window
-            
-            recommendations = []
-            message = "Chiến lược Moving Average đã được phân tích."
-            
-            # Đánh giá tham số và đưa ra đề xuất
-            if score < 50:
-                message = "Hiệu suất chiến lược Moving Average không tốt, cần điều chỉnh tham số."
-                
-                # Đề xuất dựa trên khoảng cách giữa MA ngắn và dài
-                if window_distance < 10:
-                    recommendations.append({
-                        'param': 'window_distance',
-                        'current': window_distance,
-                        'suggestion': '15-20',
-                        'description': 'Khoảng cách giữa MA ngắn và dài quá nhỏ, điều này dễ tạo tín hiệu giả.'
-                    })
-                elif window_distance > 25:
-                    recommendations.append({
-                        'param': 'window_distance',
-                        'current': window_distance,
-                        'suggestion': '15-18',
-                        'description': 'Khoảng cách giữa MA ngắn và dài quá lớn, điều này làm chậm phản ứng của chiến lược.'
-                    })
-                    
-                # Đề xuất về MA ngắn
-                if short_window < 5:
-                    recommendations.append({
-                        'param': 'short_window',
-                        'current': short_window,
-                        'suggestion': '8-9',
-                        'description': 'MA ngắn quá nhỏ khiến chiến lược nhạy cảm với nhiễu thị trường.'
-                    })
-                elif short_window > 12:
-                    recommendations.append({
-                        'param': 'short_window',
-                        'current': short_window,
-                        'suggestion': '8-9',
-                        'description': 'MA ngắn quá lớn làm giảm khả năng phản ứng với xu hướng.'
-                    })
-                
-                # Đề xuất kết hợp cho cả short và long MA
-                if metrics.get('win_rate', 0) < 0.45 or metrics.get('profit_factor', 1) < 1.2:
-                    recommendations.append({
-                        'param': 'combined',
-                        'current': f'short={short_window}, long={long_window}',
-                        'suggestion': f'short=8, long=21',
-                        'description': 'Tham số MA tối ưu phổ biến cho nhiều cặp tiền là MA(8,21)'
-                    })
-            elif score >= 50 and score < 70:
-                message = "Hiệu suất chiến lược Moving Average tương đối ổn, có thể cải thiện."
-                
-                # Đề xuất tinh chỉnh nhỏ
-                if window_distance < 12 or window_distance > 20:
-                    recommendations.append({
-                        'param': 'window_distance',
-                        'current': window_distance,
-                        'suggestion': '15',
-                        'description': 'Khoảng cách MA lý tưởng thường trong khoảng 13-18.'
-                    })
-            else:
-                message = "Hiệu suất chiến lược Moving Average tốt, không cần điều chỉnh lớn."
-                
-                if metrics.get('max_drawdown', 0) > 15:
-                    recommendations.append({
-                        'param': 'long_window',
-                        'current': long_window,
-                        'suggestion': str(long_window + 2),
-                        'description': 'Tăng nhẹ MA dài để giảm số lượng tín hiệu và giảm drawdown.'
-                    })
-            
-            return {
-                'success': True,
-                'message': message,
-                'score': score,
-                'recommendations': recommendations
-            }
-            
-        except Exception as e:
-            logger.error(f"Lỗi phân tích MA: {e}")
-            return {
-                'success': False,
-                'message': f'Lỗi phân tích MA: {str(e)}',
-                'score': 0
-            }
-    
-    def _analyze_rsi_strategy(self, results, current_params):
-        """Phân tích chiến lược RSI"""
-        try:
-            metrics = results.get('metrics', {})
-            trades = results.get('trades', [])
-            
-            # Tính điểm hiệu suất
-            score = self._calculate_strategy_score(metrics)
-            
-            # Phân tích độ phù hợp của các tham số hiện tại
-            period = current_params.get('period', 14)
-            overbought = current_params.get('overbought', 70)
-            oversold = current_params.get('oversold', 30)
-            threshold_range = overbought - oversold
-            
-            recommendations = []
-            message = "Chiến lược RSI đã được phân tích."
-            
-            # Đánh giá tham số và đưa ra đề xuất
-            if score < 50:
-                message = "Hiệu suất chiến lược RSI không tốt, cần điều chỉnh tham số."
-                
-                # Đề xuất về chu kỳ RSI
-                if period < 8:
-                    recommendations.append({
-                        'param': 'period',
-                        'current': period,
-                        'suggestion': '14',
-                        'description': 'Chu kỳ RSI quá ngắn dễ tạo tín hiệu giả trong thị trường đi ngang.'
-                    })
-                elif period > 20:
-                    recommendations.append({
-                        'param': 'period',
-                        'current': period,
-                        'suggestion': '14',
-                        'description': 'Chu kỳ RSI quá dài làm trễ tín hiệu trong thị trường xu hướng mạnh.'
-                    })
-                
-                # Đề xuất về ngưỡng
-                if threshold_range < 30:
-                    recommendations.append({
-                        'param': 'thresholds',
-                        'current': f'overbought={overbought}, oversold={oversold}',
-                        'suggestion': f'overbought=70, oversold=30',
-                        'description': 'Khoảng cách giữa ngưỡng quá nhỏ tạo quá nhiều tín hiệu, dẫn đến nhiều giao dịch thua lỗ.'
-                    })
-                elif threshold_range > 50:
-                    recommendations.append({
-                        'param': 'thresholds',
-                        'current': f'overbought={overbought}, oversold={oversold}',
-                        'suggestion': f'overbought=70, oversold=30',
-                        'description': 'Khoảng cách giữa ngưỡng quá lớn khiến bỏ lỡ nhiều cơ hội giao dịch.'
-                    })
-                
-                # Đề xuất kết hợp
-                if metrics.get('win_rate', 0) < 0.45:
-                    recommendations.append({
-                        'param': 'combined',
-                        'current': f'period={period}, overbought={overbought}, oversold={oversold}',
-                        'suggestion': f'period=14, overbought=70, oversold=30',
-                        'description': 'Tham số chuẩn của RSI(14,70,30) thường hoạt động tốt cho nhiều cặp tiền.'
-                    })
-            elif score >= 50 and score < 70:
-                message = "Hiệu suất chiến lược RSI tương đối ổn, có thể cải thiện."
-                
-                # Đề xuất tinh chỉnh nhỏ
-                if overbought < 65:
-                    recommendations.append({
-                        'param': 'overbought',
-                        'current': overbought,
-                        'suggestion': '70',
-                        'description': 'Tăng ngưỡng quá mua để giảm số lượng tín hiệu bán giả.'
-                    })
-                if oversold > 35:
-                    recommendations.append({
-                        'param': 'oversold',
-                        'current': oversold,
-                        'suggestion': '30',
-                        'description': 'Giảm ngưỡng quá bán để giảm số lượng tín hiệu mua giả.'
-                    })
-            else:
-                message = "Hiệu suất chiến lược RSI tốt, không cần điều chỉnh lớn."
-                
-                if metrics.get('max_drawdown', 0) > 15:
-                    # Nếu hiệu suất tốt nhưng drawdown vẫn cao
-                    recommendations.append({
-                        'param': 'thresholds',
-                        'current': f'overbought={overbought}, oversold={oversold}',
-                        'suggestion': f'overbought={overbought + 5}, oversold={oversold - 5}',
-                        'description': 'Tăng khoảng cách giữa ngưỡng để giảm số lượng giao dịch, giúp giảm drawdown.'
-                    })
-            
-            return {
-                'success': True,
-                'message': message,
-                'score': score,
-                'recommendations': recommendations
-            }
-            
-        except Exception as e:
-            logger.error(f"Lỗi phân tích RSI: {e}")
-            return {
-                'success': False,
-                'message': f'Lỗi phân tích RSI: {str(e)}',
                 'score': 0
             }
     
@@ -316,3 +199,33 @@ class OptimizationRecommender:
         except Exception as e:
             logger.error(f"Lỗi tính điểm chiến lược: {e}")
             return 0
+    
+    def recommend_parameters(self, strategy_name, current_params, backtest_results):
+        """
+        Đề xuất các tham số tối ưu dựa trên kết quả backtest
+        
+        Parameters:
+        -----------
+        strategy_name : str
+            Tên chiến lược - sẽ luôn coi là Enhanced
+        current_params : dict
+            Tham số hiện tại
+        backtest_results : dict
+            Kết quả backtest
+            
+        Returns:
+        --------
+        dict
+            Tham số đề xuất và dự đoán cải thiện
+        """
+        try:
+            # Luôn sử dụng Enhanced, bỏ qua strategy_name đầu vào
+            logger.info("Đề xuất tham số tối ưu cho Enhanced Strategy")
+            
+            # ... rest of the method focusing on Enhanced Strategy parameters ...
+        except Exception as e:
+            logger.error(f"Lỗi khi đề xuất tham số: {e}")
+            return {
+                'success': False,
+                'message': f'Lỗi đề xuất tham số: {str(e)}'
+            }

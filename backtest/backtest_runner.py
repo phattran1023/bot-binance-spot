@@ -15,18 +15,43 @@ class BacktestRunner:
         self.market_data = MarketData(client)
     
     def run_test(self, strategy_name, symbol, timeframe, start_date, end_date, params=None, progress_callback=None):
-        """Chạy backtest cho một chiến lược"""
+        """
+        Chạy backtest với các tham số đã cho.
+        
+        Parameters:
+        -----------
+        strategy_name : str
+            Tên chiến lược - Luôn dùng 'enhanced' bất kể đầu vào
+        symbol : str
+            Cặp tiền (ví dụ: 'BTCUSDT')
+        timeframe : str
+            Khung thời gian (ví dụ: '1h', '4h', '1d')
+        start_date : str
+            Ngày bắt đầu (định dạng: 'YYYY-MM-DD')
+        end_date : str
+            Ngày kết thúc (định dạng: 'YYYY-MM-DD')
+        params : dict, optional
+            Các tham số tùy chỉnh cho chiến lược
+            
+        Returns:
+        --------
+        dict
+            Kết quả backtest
+        """
         try:
-            logger.info(f"Starting backtest for {symbol} with {strategy_name} strategy")
+            # Luôn sử dụng Enhanced Strategy bất kể đầu vào
+            strategy_name = 'enhanced'
+            
+            # Hiển thị thông báo đang sử dụng Enhanced Strategy
+            logger.info(f"Chạy backtest với Enhanced Strategy cho {symbol} từ {start_date} đến {end_date}")
             
             # Báo cáo tiến trình 10%
             if progress_callback:
                 progress_callback(10)
             
-            # Nhận instance của chiến lược từ factory
-            strategy_class = StrategyFactory.strategies.get(strategy_name)
-            if not strategy_class:
-                raise ValueError(f"Strategy {strategy_name} not found")
+            # Nhận class của chiến lược từ factory
+            from strategies.enhanced_strategy import EnhancedStrategy
+            strategy_class = EnhancedStrategy
             
             # Báo cáo tiến trình 15%
             if progress_callback:

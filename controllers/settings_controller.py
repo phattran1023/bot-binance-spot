@@ -125,48 +125,34 @@ class SettingsController:
             'rsi_period': Config.RSI_PERIOD
         }
     
-    def save_strategy_settings(self, strategy, short_ma, long_ma, rsi_period):
-        """Lưu cài đặt chiến lược"""
+    def save_strategy_settings(self, strategy=None, short_ma=None, long_ma=None, rsi_period=None):
+        """Lưu cài đặt chiến lược giao dịch - Luôn sử dụng Enhanced"""
         try:
-            # Đọc cấu hình hiện tại từ file để giữ các cài đặt khác
-            config = {}
-            if os.path.exists('config_backup.json'):
-                with open('config_backup.json', 'r') as f:
-                    config = json.load(f)
+            # Không cần tham số strategy vì chỉ hỗ trợ Enhanced
+            strategy_internal_name = "enhanced"
             
-            # Convert UI strategy name to internal name
-            strategy_internal_name = self._convert_strategy_name(strategy)
+            # Cập nhật Config
+            config_data = {'STRATEGY_NAME': strategy_internal_name}
             
-            # Cập nhật các tham số chiến lược
-            config['STRATEGY_NAME'] = strategy_internal_name
-            config['SHORT_MA_PERIOD'] = short_ma
-            config['LONG_MA_PERIOD'] = long_ma
-            config['RSI_PERIOD'] = rsi_period
+            # Tham số Enhanced từ UI nên đã được cập nhật trực tiếp 
+            # vào Config trong StrategySettingsWidget.save_settings()
             
-            # Lưu cấu hình vào file
-            with open('config_backup.json', 'w') as f:
-                json.dump(config, f, indent=4)
+            # Lưu vào file
+            self._save_config_to_file(config_data)
             
-            # Cập nhật Config class
-            Config.STRATEGY_NAME = strategy_internal_name
-            Config.SHORT_MA_PERIOD = short_ma
-            Config.LONG_MA_PERIOD = long_ma
-            Config.RSI_PERIOD = rsi_period
+            # Khởi tạo lại chiến lược
+            if hasattr(self.bot_controller, 'reinitialize_strategy'):
+                self.bot_controller.reinitialize_strategy()
             
-            logger.info(f"Đã lưu cấu hình vào file config_backup.json")
             return True
         except Exception as e:
-            logger.error(f"Lỗi khi lưu cài đặt chiến lược: {e}")
+            logger.error(f"Lỗi khi lưu cài đặt chiến lược: {str(e)}")
             return False
 
     def _convert_strategy_name(self, ui_strategy_name):
         """Convert UI strategy name to internal name used by the system"""
-        name_mapping = {
-            "Moving Average Crossover": "moving_average",
-            "RSI": "rsi",
-            "Enhanced Strategy": "enhanced"
-        }
-        return name_mapping.get(ui_strategy_name, ui_strategy_name.lower())
+        # Luôn trả về "enhanced" bất kể đầu vào là gì
+        return "enhanced"
 
     def get_risk_settings(self):
         """Lấy cài đặt quản lý rủi ro"""
@@ -213,30 +199,32 @@ class SettingsController:
         logger.info(f"Đã chuyển sang chế độ {'DEMO' if is_demo else 'LIVE'}")
         return True
     
-    def _save_config_to_file(self):
+    def _save_config_to_file(self, config_data=None):
         """Lưu cấu hình vào file"""
         try:
-            config_data = {
-                'TRADING_SYMBOL': Config.TRADING_SYMBOL,
-                'QUANTITY': Config.QUANTITY,
-                'SHORT_MA_PERIOD': Config.SHORT_MA_PERIOD,
-                'LONG_MA_PERIOD': Config.LONG_MA_PERIOD,
-                'RSI_PERIOD': Config.RSI_PERIOD,
-                'RSI_OVERBOUGHT': Config.RSI_OVERBOUGHT,
-                'RSI_OVERSOLD': Config.RSI_OVERSOLD,
-                'RISK_PERCENT_PER_TRADE': Config.RISK_PERCENT_PER_TRADE,
-                'STOP_LOSS_PERCENT': Config.STOP_LOSS_PERCENT,
-                'TAKE_PROFIT_PERCENT': Config.TAKE_PROFIT_PERCENT,
-                'USE_STOP_LOSS': Config.USE_STOP_LOSS,
-                'USE_TAKE_PROFIT': Config.USE_TAKE_PROFIT,
-                'USE_TRAILING_STOP': Config.USE_TRAILING_STOP,
-                'DEMO_MODE': Config.DEMO_MODE,
-                'STRATEGY_NAME': Config.STRATEGY_NAME
-            }
+            if config_data is None:
+                # Tạo config_data từ các thuộc tính có sẵn trong Config
+                config_data = {}
+                attributes_to_save = [
+                    'TRADING_SYMBOL', 'QUANTITY', 'SHORT_MA_PERIOD', 'LONG_MA_PERIOD',
+                    'RSI_PERIOD', 'RSI_OVERBOUGHT', 'RSI_OVERSOLD', 'RISK_PERCENT_PER_TRADE',
+                    'STOP_LOSS_PERCENT', 'TAKE_PROFIT_PERCENT', 'USE_STOP_LOSS',
+                    'USE_TAKE_PROFIT', 'USE_TRAILING_STOP', 'DEMO_MODE'
+                    # Bỏ 'STRATEGY_NAME' khỏi danh sách này
+                ]
+                
+                for attr in attributes_to_save:
+                    if hasattr(Config, attr):
+                        config_data[attr] = getattr(Config, attr)
+                    else:
+                        logger.debug(f"Thuộc tính '{attr}' không tồn tại trong Config")
             
-            logger.debug(f"Writing risk settings to file: {config_data['RISK_PERCENT_PER_TRADE']}, "
-                        f"{config_data['STOP_LOSS_PERCENT']}, {config_data['TAKE_PROFIT_PERCENT']}, "
-                        f"{config_data['USE_STOP_LOSS']}, {config_data['USE_TRAILING_STOP']}")
+            # Luôn đặt chiến lược thành Enhanced
+            config_data['STRATEGY_NAME'] = 'enhanced'
+            
+            logger.debug(f"Writing risk settings to file: {config_data.get('RISK_PERCENT_PER_TRADE', 'N/A')}, "
+                       f"{config_data.get('STOP_LOSS_PERCENT', 'N/A')}, {config_data.get('TAKE_PROFIT_PERCENT', 'N/A')}, "
+                       f"{config_data.get('USE_STOP_LOSS', 'N/A')}, {config_data.get('USE_TRAILING_STOP', 'N/A')}")
             
             with open('config_backup.json', 'w') as f:
                 json.dump(config_data, f, indent=4)

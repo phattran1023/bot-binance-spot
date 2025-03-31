@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import os
 from utils.logger import logger
 from trading.fee_calculator import FeeCalculator
+import logging
 
 class Backtester:
     def __init__(self, strategy_class, params, symbol, start_date, end_date):
@@ -32,6 +33,10 @@ class Backtester:
         # Tạo một instance giả của các dependency cho chiến lược
         mock_market_data = MockMarketData(self.data)
         mock_trade_executor = MockTradeExecutor()
+        
+        # Tạm thời giảm cấp độ logger trong quá trình backtest
+        original_level = logger.level
+        logger.setLevel(logging.WARNING)  # Chỉ hiển thị warning và error trong backtest
         
         # Tạo instance của chiến lược với mock objects
         try:
@@ -80,10 +85,6 @@ class Backtester:
                 
                 # Giả lập đóng nến để chiến lược phân tích
                 current_price = current_data['close'].iloc[-1]
-                
-                # Log định kỳ để biết tiến trình vẫn chạy
-                if i % 1000 == 0:
-                    logger.debug(f"Processing data point {i}/{data_length}, current date: {date}")
                 
                 # Phân tích và tạo tín hiệu
                 try:
@@ -162,12 +163,27 @@ class Backtester:
             logger.error(f"Error during backtest execution: {e}")
             self.results['error'] = f"Error during backtest: {str(e)}"
             
+        # Khôi phục cấp độ logger
+        logger.setLevel(original_level)
+        
         # Trả về kết quả ngay cả khi có lỗi
         self.results['trades'] = trades
         self.results['equity_curve'] = equity_curve
         
-        # Tính các chỉ số hiệu suất
-        self.calculate_metrics()
+        # Đảm bảo metrics chứa ít nhất các trường cần thiết để tránh lỗi
+        self.results['metrics'] = {
+            'total_pnl': 0,
+            'win_rate': 0,
+            'profit_factor': 0,
+            'max_drawdown': 0,
+            'total_trades': 0,
+            'winning_trades': 0,
+            'losing_trades': 0
+        }
+        
+        # Tính các chỉ số hiệu suất nếu có giao dịch
+        if trades:
+            self.calculate_metrics()
         
         logger.info(f"Backtest completed with {len(trades)} trades")
         return self.results
@@ -225,6 +241,39 @@ class Backtester:
         elif 'long_window' in self.params:  # MA
             return max(30, int(self.params.get('long_window', 20) * 1.5))
         return 30  # Mặc định
+
+    def _create_strategy(self, strategy_name, params=None):
+        """
+        Tạo đối tượng chiến lược dựa trên tên
+        
+        Parameters:
+        -----------
+        strategy_name : str
+            Tên chiến lược - sẽ luôn dùng Enhanced bất kể đầu vào
+        params : dict, optional
+            Tham số tùy chỉnh cho chiến lược
+            
+        Returns:
+        --------
+        StrategyBase
+            Đối tượng chiến lược đã tạo
+        """
+        logger.info(f"Tạo chiến lược cho backtest: {strategy_name}")
+        
+        # Luôn sử dụng Enhanced Strategy bất kể đầu vào
+        strategy_name = 'enhanced'
+        
+        # Tạo phiên bản chiến lược mặc định
+        from strategies.enhanced_strategy import EnhancedStrategy
+        strategy = EnhancedStrategy(self.market_data, self.trade_executor)
+        
+        # Cập nhật tham số nếu có
+        if params:
+            for key, value in params.items():
+                if hasattr(strategy, key):
+                    setattr(strategy, key, value)
+        
+        return strategy
 
 
 class MockMarketData:

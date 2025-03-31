@@ -186,48 +186,45 @@ class StrategySettingsWidget(QWidget):
     def initUI(self):
         layout = QFormLayout(self)
         
-        # Chiến lược
-        self.strategy_combo = QComboBox()
-        self.strategy_combo.addItems(["Moving Average Crossover", "RSI", "Enhanced Strategy"])
-        self.strategy_combo.currentIndexChanged.connect(self.on_strategy_changed)
-        layout.addRow("Chiến lược:", self.strategy_combo)
+        # Chiến lược - Chỉ hiển thị Enhanced Strategy
+        self.strategy_label = QLabel("Chiến lược: Enhanced Strategy")
+        self.strategy_label.setStyleSheet("font-weight: bold;")
+        layout.addRow(self.strategy_label)
         
         # Tạo một widget để chứa các tham số chiến lược
         self.strategy_params_widget = QWidget()
         self.strategy_params_layout = QFormLayout(self.strategy_params_widget)
         
-        # MA ngắn
-        self.short_ma_input = QSpinBox()
-        self.short_ma_input.setRange(2, 50)
-        self.strategy_params_layout.addRow("MA ngắn (giá trị):", self.short_ma_input)
+        # Enhanced Strategy Parameters
+        self.ma_short_input = QSpinBox()
+        self.ma_short_input.setRange(2, 50)
+        self.ma_short_input.setValue(9)
+        self.strategy_params_layout.addRow("MA ngắn (giá trị):", self.ma_short_input)
         
-        # MA dài
-        self.long_ma_input = QSpinBox()
-        self.long_ma_input.setRange(5, 200)
-        self.strategy_params_layout.addRow("MA dài (giá trị):", self.long_ma_input)
+        self.ma_long_input = QSpinBox()
+        self.ma_long_input.setRange(5, 200)
+        self.ma_long_input.setValue(21)
+        self.strategy_params_layout.addRow("MA dài (giá trị):", self.ma_long_input)
         
-        # RSI
-        self.rsi_input = QSpinBox()
-        self.rsi_input.setRange(2, 30)
-        self.strategy_params_layout.addRow("RSI (chu kỳ):", self.rsi_input)
+        self.ma_trend_input = QSpinBox()
+        self.ma_trend_input.setRange(20, 200)
+        self.ma_trend_input.setValue(50)
+        self.strategy_params_layout.addRow("MA xu hướng:", self.ma_trend_input)
         
-        # RSI Overbought
+        self.rsi_period_input = QSpinBox()
+        self.rsi_period_input.setRange(2, 30)
+        self.rsi_period_input.setValue(14)
+        self.strategy_params_layout.addRow("RSI (chu kỳ):", self.rsi_period_input)
+        
         self.rsi_overbought_input = QSpinBox()
         self.rsi_overbought_input.setRange(50, 90)
         self.rsi_overbought_input.setValue(70)
         self.strategy_params_layout.addRow("RSI quá mua:", self.rsi_overbought_input)
         
-        # RSI Oversold
         self.rsi_oversold_input = QSpinBox()
         self.rsi_oversold_input.setRange(10, 50)
         self.rsi_oversold_input.setValue(30)
         self.strategy_params_layout.addRow("RSI quá bán:", self.rsi_oversold_input)
-        
-        # Enhanced Strategy Parameters
-        self.ma_trend_input = QSpinBox()
-        self.ma_trend_input.setRange(20, 200)
-        self.ma_trend_input.setValue(50)
-        self.strategy_params_layout.addRow("MA xu hướng:", self.ma_trend_input)
         
         self.macd_fast_input = QSpinBox()
         self.macd_fast_input.setRange(5, 20)
@@ -261,159 +258,81 @@ class StrategySettingsWidget(QWidget):
         self.save_btn = QPushButton("Lưu thiết lập")
         self.save_btn.clicked.connect(self.save_settings)
         layout.addRow("", self.save_btn)
-        
-        # Hiển thị tham số thích hợp dựa trên chiến lược được chọn
-        self.on_strategy_changed(0)  # Mặc định là MA
 
-    def on_strategy_changed(self, index):
-        """Xử lý khi chiến lược thay đổi"""
-        # Ẩn tất cả tham số
-        for i in range(self.strategy_params_layout.rowCount()):
-            row_item = self.strategy_params_layout.itemAt(i, QFormLayout.LabelRole)
-            if row_item:
-                row_item.widget().setVisible(False)
-            row_item = self.strategy_params_layout.itemAt(i, QFormLayout.FieldRole)
-            if row_item:
-                row_item.widget().setVisible(False)
-        
-        # Hiển thị tham số phù hợp với chiến lược được chọn
-        if index == 0:  # Moving Average
-            self.strategy_params_layout.labelForField(self.short_ma_input).setVisible(True)
-            self.short_ma_input.setVisible(True)
-            self.strategy_params_layout.labelForField(self.long_ma_input).setVisible(True)
-            self.long_ma_input.setVisible(True)
-            self.strategy_params_layout.labelForField(self.rsi_input).setVisible(False)
-            self.rsi_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.rsi_overbought_input).setVisible(False)
-            self.rsi_overbought_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.rsi_oversold_input).setVisible(False)
-            self.rsi_oversold_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.ma_trend_input).setVisible(False)
-            self.ma_trend_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.macd_fast_input).setVisible(False)
-            self.macd_fast_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.macd_slow_input).setVisible(False)
-            self.macd_slow_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.macd_signal_input).setVisible(False)
-            self.macd_signal_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.min_confirmation_input).setVisible(False)
-            self.min_confirmation_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.min_volatility_input).setVisible(False)
-            self.min_volatility_input.setVisible(False)
-        elif index == 1:  # RSI
-            self.strategy_params_layout.labelForField(self.short_ma_input).setVisible(False)
-            self.short_ma_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.long_ma_input).setVisible(False)
-            self.long_ma_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.rsi_input).setVisible(True)
-            self.rsi_input.setVisible(True)
-            self.strategy_params_layout.labelForField(self.rsi_overbought_input).setVisible(True)
-            self.rsi_overbought_input.setVisible(True)
-            self.strategy_params_layout.labelForField(self.rsi_oversold_input).setVisible(True)
-            self.rsi_oversold_input.setVisible(True)
-            self.strategy_params_layout.labelForField(self.ma_trend_input).setVisible(False)
-            self.ma_trend_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.macd_fast_input).setVisible(False)
-            self.macd_fast_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.macd_slow_input).setVisible(False)
-            self.macd_slow_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.macd_signal_input).setVisible(False)
-            self.macd_signal_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.min_confirmation_input).setVisible(False)
-            self.min_confirmation_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.min_volatility_input).setVisible(False)
-            self.min_volatility_input.setVisible(False)
-        elif index == 2:  # Enhanced Strategy
-            self.strategy_params_layout.labelForField(self.short_ma_input).setVisible(False)
-            self.short_ma_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.long_ma_input).setVisible(False)
-            self.long_ma_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.rsi_input).setVisible(False)
-            self.rsi_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.rsi_overbought_input).setVisible(False)
-            self.rsi_overbought_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.rsi_oversold_input).setVisible(False)
-            self.rsi_oversold_input.setVisible(False)
-            self.strategy_params_layout.labelForField(self.ma_trend_input).setVisible(True)
-            self.ma_trend_input.setVisible(True)
-            self.strategy_params_layout.labelForField(self.macd_fast_input).setVisible(True)
-            self.macd_fast_input.setVisible(True)
-            self.strategy_params_layout.labelForField(self.macd_slow_input).setVisible(True)
-            self.macd_slow_input.setVisible(True)
-            self.strategy_params_layout.labelForField(self.macd_signal_input).setVisible(True)
-            self.macd_signal_input.setVisible(True)
-            self.strategy_params_layout.labelForField(self.min_confirmation_input).setVisible(True)
-            self.min_confirmation_input.setVisible(True)
-            self.strategy_params_layout.labelForField(self.min_volatility_input).setVisible(True)
-            self.min_volatility_input.setVisible(True)
-        
     def load_settings(self):
         """Tải cài đặt chiến lược"""
         try:
-            settings = self.bot_controller.get_strategy_settings()
+            from config.settings import Config
             
-            # Thiết lập combo box chiến lược
-            strategy_name = settings.get('strategy_name', 'moving_average')
+            # Tải các tham số Enhanced Strategy
+            self.ma_short_input.setValue(Config.ENHANCED_MA_SHORT)
+            self.ma_long_input.setValue(Config.ENHANCED_MA_LONG)
+            self.ma_trend_input.setValue(Config.ENHANCED_MA_TREND)
+            self.rsi_period_input.setValue(Config.ENHANCED_RSI_PERIOD)
+            self.rsi_overbought_input.setValue(Config.ENHANCED_RSI_OVERBOUGHT)
+            self.rsi_oversold_input.setValue(Config.ENHANCED_RSI_OVERSOLD)
+            self.macd_fast_input.setValue(Config.ENHANCED_MACD_FAST)
+            self.macd_slow_input.setValue(Config.ENHANCED_MACD_SLOW)
+            self.macd_signal_input.setValue(Config.ENHANCED_MACD_SIGNAL)
+            self.min_confirmation_input.setValue(Config.ENHANCED_MIN_CONFIRMATION)
+            self.min_volatility_input.setValue(Config.ENHANCED_MIN_VOLATILITY)
             
-            # Map internal strategy name to UI display name
-            strategy_display_name = self._map_strategy_to_display_name(strategy_name)
-            
-            # Find index in combo box
-            strategy_index = self.strategy_combo.findText(strategy_display_name)
-            if strategy_index >= 0:
-                self.strategy_combo.setCurrentIndex(strategy_index)
-            else:
-                logger.warning(f"Strategy name '{strategy_name}' not found in combo box")
-            
-            # Thiết lập các tham số
-            self.short_ma_input.setValue(settings.get('short_ma_period', 9))
-            self.long_ma_input.setValue(settings.get('long_ma_period', 21))
-            self.rsi_input.setValue(settings.get('rsi_period', 14))
-            
-            # Cập nhật UI dựa trên chiến lược đã chọn
-            self._update_strategy_ui(strategy_display_name)
-            
-            logger.info(f"Đã tải cài đặt chiến lược: {strategy_display_name} | {settings}")
+            logger.info(f"Đã tải cài đặt chiến lược Enhanced Strategy")
         except Exception as e:
             logger.error(f"Lỗi khi tải cài đặt chiến lược: {e}")
 
-    def _map_strategy_to_display_name(self, strategy_name):
-        """Map internal strategy name to UI display name"""
-        name_mapping = {
-            "moving_average": "Moving Average Crossover",
-            "rsi": "RSI",
-            "enhanced": "Enhanced Strategy"
-        }
-        return name_mapping.get(strategy_name, "Moving Average Crossover")  # Default to MA if not found
-
-    def _update_strategy_ui(self, strategy_name):
-        """Cập nhật UI dựa trên chiến lược"""
-        index = 0  # Default to Moving Average
-        
-        if strategy_name == "RSI":
-            index = 1
-        elif strategy_name == "Enhanced Strategy":
-            index = 2
-            
-        # Call the existing method to update UI
-        self.on_strategy_changed(index)
-
     def save_settings(self):
-        strategy = self.strategy_combo.currentText()
-        short_ma = self.short_ma_input.value()
-        long_ma = self.long_ma_input.value()
-        rsi_period = self.rsi_input.value()
-        
-        if short_ma >= long_ma:
-            QMessageBox.warning(self, "Lỗi", "MA ngắn phải nhỏ hơn MA dài.")
-            return
-        
-        result = self.bot_controller.save_strategy_settings(strategy, short_ma, long_ma, rsi_period)
-        
-        if result:
-            QMessageBox.information(self, "Thành công", "Thiết lập chiến lược đã được lưu.")
-        else:
-            QMessageBox.warning(self, "Lỗi", "Không thể lưu thiết lập chiến lược.")
+        """Lưu cài đặt chiến lược Enhanced"""
+        try:
+            # Lấy tham số từ UI
+            enhanced_params = {
+                'ma_short': self.ma_short_input.value(),
+                'ma_long': self.ma_long_input.value(),
+                'ma_trend': self.ma_trend_input.value(),
+                'rsi_period': self.rsi_period_input.value(),
+                'rsi_overbought': self.rsi_overbought_input.value(),
+                'rsi_oversold': self.rsi_oversold_input.value(),
+                'macd_fast': self.macd_fast_input.value(),
+                'macd_slow': self.macd_slow_input.value(),
+                'macd_signal': self.macd_signal_input.value(),
+                'min_confirmation': self.min_confirmation_input.value(),
+                'min_volatility': self.min_volatility_input.value()
+            }
+            
+            # Kiểm tra tham số hợp lệ
+            if enhanced_params['ma_short'] >= enhanced_params['ma_long']:
+                QMessageBox.warning(self, "Lỗi", "MA ngắn phải nhỏ hơn MA dài.")
+                return
+                
+            if enhanced_params['macd_fast'] >= enhanced_params['macd_slow']:
+                QMessageBox.warning(self, "Lỗi", "MACD Fast phải nhỏ hơn MACD Slow.")
+                return
+            
+            # Lưu cài đặt vào Config
+            from config.settings import Config
+            Config.ENHANCED_MA_SHORT = enhanced_params['ma_short']
+            Config.ENHANCED_MA_LONG = enhanced_params['ma_long']
+            Config.ENHANCED_MA_TREND = enhanced_params['ma_trend']
+            Config.ENHANCED_RSI_PERIOD = enhanced_params['rsi_period']
+            Config.ENHANCED_RSI_OVERBOUGHT = enhanced_params['rsi_overbought']
+            Config.ENHANCED_RSI_OVERSOLD = enhanced_params['rsi_oversold']
+            Config.ENHANCED_MACD_FAST = enhanced_params['macd_fast']
+            Config.ENHANCED_MACD_SLOW = enhanced_params['macd_slow']
+            Config.ENHANCED_MACD_SIGNAL = enhanced_params['macd_signal']
+            Config.ENHANCED_MIN_CONFIRMATION = enhanced_params['min_confirmation']
+            Config.ENHANCED_MIN_VOLATILITY = enhanced_params['min_volatility']
+            
+            # Lưu vào file và khởi tạo lại chiến lược
+            result = self.bot_controller.reinitialize_strategy()
+            
+            if result:
+                QMessageBox.information(self, "Thành công", "Thiết lập chiến lược Enhanced đã được lưu.")
+            else:
+                QMessageBox.warning(self, "Lỗi", "Không thể lưu thiết lập chiến lược.")
+                
+        except Exception as e:
+            logger.error(f"Lỗi khi lưu cài đặt Enhanced Strategy: {e}")
+            QMessageBox.warning(self, "Lỗi", f"Không thể lưu cài đặt: {str(e)}")
 
 
 class RiskSettingsWidget(QWidget):
