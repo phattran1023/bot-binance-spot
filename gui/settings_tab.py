@@ -348,12 +348,56 @@ class StrategySettingsWidget(QWidget):
             self.min_volatility_input.setVisible(True)
         
     def load_settings(self):
-        strategy_settings = self.bot_controller.get_strategy_settings()
-        if strategy_settings:
-            self.short_ma_input.setValue(strategy_settings.get('short_ma_period', 9))
-            self.long_ma_input.setValue(strategy_settings.get('long_ma_period', 20))
-            self.rsi_input.setValue(strategy_settings.get('rsi_period', 14))
+        """Tải cài đặt chiến lược"""
+        try:
+            settings = self.bot_controller.get_strategy_settings()
             
+            # Thiết lập combo box chiến lược
+            strategy_name = settings.get('strategy_name', 'moving_average')
+            
+            # Map internal strategy name to UI display name
+            strategy_display_name = self._map_strategy_to_display_name(strategy_name)
+            
+            # Find index in combo box
+            strategy_index = self.strategy_combo.findText(strategy_display_name)
+            if strategy_index >= 0:
+                self.strategy_combo.setCurrentIndex(strategy_index)
+            else:
+                logger.warning(f"Strategy name '{strategy_name}' not found in combo box")
+            
+            # Thiết lập các tham số
+            self.short_ma_input.setValue(settings.get('short_ma_period', 9))
+            self.long_ma_input.setValue(settings.get('long_ma_period', 21))
+            self.rsi_input.setValue(settings.get('rsi_period', 14))
+            
+            # Cập nhật UI dựa trên chiến lược đã chọn
+            self._update_strategy_ui(strategy_display_name)
+            
+            logger.info(f"Đã tải cài đặt chiến lược: {strategy_display_name} | {settings}")
+        except Exception as e:
+            logger.error(f"Lỗi khi tải cài đặt chiến lược: {e}")
+
+    def _map_strategy_to_display_name(self, strategy_name):
+        """Map internal strategy name to UI display name"""
+        name_mapping = {
+            "moving_average": "Moving Average Crossover",
+            "rsi": "RSI",
+            "enhanced": "Enhanced Strategy"
+        }
+        return name_mapping.get(strategy_name, "Moving Average Crossover")  # Default to MA if not found
+
+    def _update_strategy_ui(self, strategy_name):
+        """Cập nhật UI dựa trên chiến lược"""
+        index = 0  # Default to Moving Average
+        
+        if strategy_name == "RSI":
+            index = 1
+        elif strategy_name == "Enhanced Strategy":
+            index = 2
+            
+        # Call the existing method to update UI
+        self.on_strategy_changed(index)
+
     def save_settings(self):
         strategy = self.strategy_combo.currentText()
         short_ma = self.short_ma_input.value()

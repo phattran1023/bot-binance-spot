@@ -4,6 +4,7 @@ import threading
 from datetime import datetime, timedelta
 from utils.logger import logger
 from adaptive.strategy_manager import AdaptiveStrategyManager
+from config.settings import Config
 
 class AdaptiveIntegration:
     """
@@ -24,8 +25,9 @@ class AdaptiveIntegration:
         self.trade_executor = bot_controller.trade_controller.trade_executor
         self.adaptive_manager = AdaptiveStrategyManager(self.market_data, self.trade_executor)
         self.last_update_time = datetime.now()
-        self.update_interval = timedelta(minutes=30)  # Cập nhật mỗi 30 phút
-        self.enabled = True
+        self.update_interval = timedelta(minutes=Config.ADAPTIVE_UPDATE_INTERVAL if hasattr(Config, 'ADAPTIVE_UPDATE_INTERVAL') else 30)
+        # Sử dụng cài đặt từ Config thay vì mặc định là True
+        self.enabled = Config.ADAPTIVE_PARAMETERS_ENABLED if hasattr(Config, 'ADAPTIVE_PARAMETERS_ENABLED') else False
         self.initialized = False
         self.training_in_progress = False
         self.market_conditions = []  # Lưu trữ điều kiện thị trường gần đây
@@ -42,22 +44,24 @@ class AdaptiveIntegration:
                 return False
                 
             self.initialized = True
-            logger.info("Đã khởi tạo tích hợp thích ứng")
+            logger.info(f"Đã khởi tạo tích hợp thích ứng (Chế độ: {'BẬT' if self.enabled else 'TẮT'})")
             
-            # Tự động huấn luyện bộ phát hiện giai đoạn thị trường nếu có đủ dữ liệu
-            self._train_regime_detector_async()
-            
-            # Phát hiện giai đoạn thị trường hiện tại ngay khi khởi tạo
-            try:
-                symbol = self.bot_controller.settings_controller.get_trading_params().get('symbol', 'BTCUSDT')
-                recent_data = self._get_historical_data(symbol, days=30)
+            # Chỉ huấn luyện và phát hiện nếu tính năng được bật
+            if self.enabled:
+                # Tự động huấn luyện bộ phát hiện giai đoạn thị trường nếu có đủ dữ liệu
+                self._train_regime_detector_async()
                 
-                if recent_data is not None and len(recent_data) >= 30:
-                    self.adaptive_manager.update(recent_data)
-                    logger.info("Đã phát hiện giai đoạn thị trường ban đầu")
-            except Exception as e:
-                logger.error(f"Lỗi khi phát hiện giai đoạn thị trường ban đầu: {e}")
-                
+                # Phát hiện giai đoạn thị trường hiện tại ngay khi khởi tạo
+                try:
+                    symbol = self.bot_controller.settings_controller.get_trading_params().get('symbol', 'BTCUSDT')
+                    recent_data = self._get_historical_data(symbol, days=30)
+                    
+                    if recent_data is not None and len(recent_data) >= 30:
+                        self.adaptive_manager.update(recent_data)
+                        logger.info("Đã phát hiện giai đoạn thị trường ban đầu")
+                except Exception as e:
+                    logger.error(f"Lỗi khi phát hiện giai đoạn thị trường ban đầu: {e}")
+                    
             return True
         except Exception as e:
             logger.error(f"Lỗi khi khởi tạo tích hợp thích ứng: {e}")

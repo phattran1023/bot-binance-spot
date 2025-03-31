@@ -27,7 +27,7 @@ class Config:
     RSI_OVERSOLD = 30
     
     # Enhanced Strategy Parameters
-    ENHANCED_MA_SHORT = 8  # Updated from 9 to 8
+    ENHANCED_MA_SHORT = 9
     ENHANCED_MA_LONG = 21
     ENHANCED_MA_TREND = 50
     ENHANCED_RSI_PERIOD = 14
@@ -61,7 +61,7 @@ class Config:
     MIN_VOLUME_24H = 1000000  # Minimum 24h volume in USD to trade a pair
 
     # Adaptive Parameters
-    ADAPTIVE_PARAMETERS_ENABLED = True
+    ADAPTIVE_PARAMETERS_ENABLED = False
     ADAPTIVE_UPDATE_INTERVAL = 30  # minutes
     ADAPTIVE_CONFIDENCE_THRESHOLD = 0.6  # 0-1
     ADAPTIVE_REGIMES_COUNT = 3  # Number of market regimes to detect
@@ -99,6 +99,18 @@ class Config:
                 for key, value in config_data.items():
                     if hasattr(cls, key):
                         setattr(cls, key, value)
+                        print(f"Cập nhật cài đặt: {key} = {value}")
+                
+                # Ghi log rõ ràng hơn về chiến lược đã tải
+                if 'STRATEGY_NAME' in config_data:
+                    print(f"Đã tải chiến lược: {config_data['STRATEGY_NAME']}")
+                    if config_data['STRATEGY_NAME'] == 'moving_average':
+                        print(f"  MA ngắn: {config_data.get('SHORT_MA_PERIOD', cls.SHORT_MA_PERIOD)}")
+                        print(f"  MA dài: {config_data.get('LONG_MA_PERIOD', cls.LONG_MA_PERIOD)}")
+                    elif config_data['STRATEGY_NAME'] == 'rsi':
+                        print(f"  RSI chu kỳ: {config_data.get('RSI_PERIOD', cls.RSI_PERIOD)}")
+                        print(f"  RSI quá mua: {config_data.get('RSI_OVERBOUGHT', cls.RSI_OVERBOUGHT)}")
+                        print(f"  RSI quá bán: {config_data.get('RSI_OVERSOLD', cls.RSI_OVERSOLD)}")
                 
                 print(f"Đã tải cấu hình từ {config_file}")
                 return True

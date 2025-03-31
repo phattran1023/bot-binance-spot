@@ -169,3 +169,26 @@ class PositionController:
     def reset_positions(self):
         """Reset tất cả vị thế"""
         return self.position_manager.reset_positions()
+    
+    def update_risk_settings(self, stop_loss_percent=None, take_profit_percent=None, 
+                             use_stop_loss=None, use_take_profit=None, use_trailing_stop=None):
+        """Cập nhật cài đặt quản lý rủi ro cho các vị thế mới"""
+        from config.settings import Config
+        
+        if stop_loss_percent is not None:
+            Config.STOP_LOSS_PERCENT = stop_loss_percent
+        
+        if take_profit_percent is not None:
+            Config.TAKE_PROFIT_PERCENT = take_profit_percent
+        
+        if use_stop_loss is not None:
+            Config.USE_STOP_LOSS = use_stop_loss
+        
+        if use_take_profit is not None:
+            Config.USE_TAKE_PROFIT = use_take_profit
+        
+        if use_trailing_stop is not None:
+            Config.USE_TRAILING_STOP = use_trailing_stop
+        
+        logger.info("Đã cập nhật cài đặt quản lý rủi ro")
+        return True

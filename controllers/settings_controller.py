@@ -119,35 +119,55 @@ class SettingsController:
     def get_strategy_settings(self):
         """Lấy cài đặt chiến lược"""
         return {
+            'strategy_name': Config.STRATEGY_NAME,
             'short_ma_period': Config.SHORT_MA_PERIOD,
             'long_ma_period': Config.LONG_MA_PERIOD,
             'rsi_period': Config.RSI_PERIOD
         }
     
-    def save_strategy_settings(self, strategy, short_ma, long_ma, rsi_period, rsi_overbought=70, rsi_oversold=30):
+    def save_strategy_settings(self, strategy, short_ma, long_ma, rsi_period):
         """Lưu cài đặt chiến lược"""
         try:
-            # Đặt tên chiến lược
-            if strategy == "Moving Average Crossover":
-                Config.STRATEGY_NAME = "moving_average"
-            elif strategy == "RSI":
-                Config.STRATEGY_NAME = "rsi"
+            # Đọc cấu hình hiện tại từ file để giữ các cài đặt khác
+            config = {}
+            if os.path.exists('config_backup.json'):
+                with open('config_backup.json', 'r') as f:
+                    config = json.load(f)
             
-            # Lưu tham số cho tất cả chiến lược
+            # Convert UI strategy name to internal name
+            strategy_internal_name = self._convert_strategy_name(strategy)
+            
+            # Cập nhật các tham số chiến lược
+            config['STRATEGY_NAME'] = strategy_internal_name
+            config['SHORT_MA_PERIOD'] = short_ma
+            config['LONG_MA_PERIOD'] = long_ma
+            config['RSI_PERIOD'] = rsi_period
+            
+            # Lưu cấu hình vào file
+            with open('config_backup.json', 'w') as f:
+                json.dump(config, f, indent=4)
+            
+            # Cập nhật Config class
+            Config.STRATEGY_NAME = strategy_internal_name
             Config.SHORT_MA_PERIOD = short_ma
             Config.LONG_MA_PERIOD = long_ma
             Config.RSI_PERIOD = rsi_period
-            Config.RSI_OVERBOUGHT = rsi_overbought
-            Config.RSI_OVERSOLD = rsi_oversold
             
-            # Lưu vào file cấu hình
-            self._save_config_to_file()
-            
+            logger.info(f"Đã lưu cấu hình vào file config_backup.json")
             return True
         except Exception as e:
-            logger.error(f"Error saving strategy settings: {e}")
+            logger.error(f"Lỗi khi lưu cài đặt chiến lược: {e}")
             return False
-    
+
+    def _convert_strategy_name(self, ui_strategy_name):
+        """Convert UI strategy name to internal name used by the system"""
+        name_mapping = {
+            "Moving Average Crossover": "moving_average",
+            "RSI": "rsi",
+            "Enhanced Strategy": "enhanced"
+        }
+        return name_mapping.get(ui_strategy_name, ui_strategy_name.lower())
+
     def get_risk_settings(self):
         """Lấy cài đặt quản lý rủi ro"""
         return {
