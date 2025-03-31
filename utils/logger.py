@@ -2,80 +2,78 @@ import logging
 import os
 import sys
 from datetime import datetime
-from logging.handlers import RotatingFileHandler
+import colorama
+from colorama import Fore, Style
 
-class Logger:
-    """Custom logger class for the application"""
+# Khởi tạo colorama để hỗ trợ màu sắc trong Windows
+colorama.init()
+
+# Định nghĩa thêm mức độ LOG_IMPORTANT (giữa WARNING và ERROR)
+LOG_IMPORTANT = 35
+logging.addLevelName(LOG_IMPORTANT, "IMPORTANT")
+
+class ColoredFormatter(logging.Formatter):
+    """Định dạng logger với màu sắc"""
     
-    def __init__(self, name="BotTrading", log_level=logging.INFO):
-        self.logger = logging.getLogger(name)
-        self.logger.setLevel(log_level)
-        self.setup_handlers()
-        
-        # Thêm các phương thức thiếu cho tương thích
-        self.INFO = logging.INFO
-        self.DEBUG = logging.DEBUG
-        self.WARNING = logging.WARNING
-        self.ERROR = logging.ERROR
-        self.CRITICAL = logging.CRITICAL
-        
-    def setLevel(self, level):
-        """Adds compatibility with standard logging"""
-        self.logger.setLevel(level)
+    COLORS = {
+        'DEBUG': Fore.CYAN,
+        'INFO': Fore.WHITE,
+        'WARNING': Fore.YELLOW,
+        'IMPORTANT': Fore.LIGHTMAGENTA_EX,
+        'ERROR': Fore.RED,
+        'CRITICAL': Fore.RED + Style.BRIGHT
+    }
     
-    def setup_handlers(self):
-        # Tạo thư mục logs nếu chưa có
-        if not os.path.exists('logs'):
-            os.makedirs('logs')
+    def format(self, record):
+        # Gán màu tương ứng với mức độ log
+        levelname = record.levelname
+        if levelname in self.COLORS:
+            record.levelname = f"{self.COLORS[levelname]}{levelname}{Style.RESET_ALL}"
+            record.msg = f"{self.COLORS[levelname]}{record.msg}{Style.RESET_ALL}"
         
-        # Tạo tên file log dựa trên ngày
-        log_file = f"logs/bot_{datetime.now().strftime('%Y%m%d')}.log"
+        return super().format(record)
+
+class Logger(logging.Logger):
+    """Logger tùy chỉnh với màu sắc và các mức độ bổ sung"""
+    
+    def __init__(self, name):
+        super().__init__(name)
         
-        # Handler file
-        file_handler = RotatingFileHandler(
-            log_file, maxBytes=5*1024*1024, backupCount=5, encoding='utf-8'
-        )
-        file_formatter = logging.Formatter(
-            '%(asctime)s - %(levelname)s - %(message)s',
-            datefmt='%Y-%m-%d %H:%M:%S'
-        )
+        # Tạo thư mục logs nếu chưa tồn tại
+        os.makedirs('logs', exist_ok=True)
+        
+        # Đặt mức độ log mặc định
+        self.setLevel(logging.DEBUG)
+        
+        # Định dạng log
+        log_format = '%(asctime)s - %(levelname)s - %(message)s'
+        date_format = '%H:%M:%S'
+        
+        # Tạo file handler
+        log_file = os.path.join('logs', f"{datetime.now().strftime('%Y%m%d')}.log")
+        file_handler = logging.FileHandler(log_file, encoding='utf-8')
+        file_handler.setLevel(logging.DEBUG)
+        file_formatter = logging.Formatter(log_format, date_format)
         file_handler.setFormatter(file_formatter)
         
-        # Handler console
+        # Tạo console handler với màu sắc
         console_handler = logging.StreamHandler(sys.stdout)
-        console_formatter = logging.Formatter(
-            '%(asctime)s - %(levelname)s - %(message)s',
-            datefmt='%H:%M:%S'
-        )
+        console_handler.setLevel(logging.INFO)
+        console_formatter = ColoredFormatter(log_format, date_format)
         console_handler.setFormatter(console_formatter)
         
-        # Thêm handlers vào logger
-        self.logger.addHandler(file_handler)
-        self.logger.addHandler(console_handler)
+        # Thêm handlers
+        self.addHandler(file_handler)
+        self.addHandler(console_handler)
     
-    def debug(self, message):
-        self.logger.debug(message)
-    
-    def info(self, message):
-        self.logger.info(message)
-    
-    def warning(self, message):
-        self.logger.warning(message)
-    
-    def error(self, message):
-        self.logger.error(message)
-    
-    def critical(self, message):
-        self.logger.critical(message)
-    
-    def important(self, message):
-        """Log important messages with distinct formatting"""
-        self.logger.info(f"!!! {message} !!!")
-    
-    def transaction(self, message):
-        """Log transaction related messages"""
-        self.logger.info(f"💰 {message}")
+    def important(self, msg, *args, **kwargs):
+        """Phương thức log quan trọng - nổi bật"""
+        if self.isEnabledFor(LOG_IMPORTANT):
+            self._log(LOG_IMPORTANT, msg, args, **kwargs)
 
+# Khởi tạo logger toàn cục
+logging.setLoggerClass(Logger)
+logger = logging.getLogger('BotTrading')
 
-# Tạo instance logger toàn cục
-logger = Logger()
+# Thêm phương thức important cho logger
+setattr(logging.Logger, 'important', Logger.important)

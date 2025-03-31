@@ -149,7 +149,7 @@
   "risk_management": {
     "title": "Quản lý rủi ro",
     "description": "Quản lý rủi ro là yếu tố quan trọng trong giao dịch.",
-    "position_sizing": "Kích thước vị thế được tính dựa trên tỷ lệ phần trăm rủi ro của số dư tài khoản.",
+    "position_sizing": "Kích thước vị thế được tính dựa trên tỷ lệ phần trăm rủi ro của số dư tài khoản và được tự động điều chỉnh để tính đến phí giao dịch.",
     "stop_loss": "Stop Loss (SL) là mức giá tại đó vị thế sẽ tự động đóng để hạn chế tổn thất. Khi giá di chuyển bất lợi và chạm mức SL, bot sẽ tự động đóng vị thế.",
     "take_profit": "Take Profit (TP) là mức giá tại đó vị thế sẽ tự động đóng để thu lợi nhuận. Khi giá di chuyển có lợi và chạm mức TP, bot sẽ tự động chốt lời.",
     "trailing_stop": "Trailing Stop là một loại Stop Loss động giúp bảo vệ lợi nhuận trong khi vẫn cho phép giá tiếp tục phát triển theo hướng có lợi. Khi giá di chuyển có lợi, Trailing Stop sẽ 'di chuyển' theo để duy trì khoảng cách nhất định với giá hiện tại. Khi giá đảo chiều và chạm mức Trailing Stop, vị thế sẽ được đóng tự động.",
@@ -175,13 +175,109 @@
     "stop_loss_explanation": "Stop Loss là mức giá mà bot sẽ tự động bán để giới hạn khoản lỗ của bạn. Ví dụ: Nếu bạn đặt Stop Loss 2%, bot sẽ bán khi giá giảm 2% so với giá mua vào.",
     "take_profit_explanation": "Take Profit là mức giá mà bot sẽ tự động bán để chốt lời. Ví dụ: Nếu bạn đặt Take Profit 4%, bot sẽ bán khi giá tăng 4% so với giá mua vào.",
     "calculation": "Bot sẽ tự động tính toán giá Stop Loss và Take Profit dựa trên phần trăm bạn đặt và giá mua vào.",
-    "auto_mode": "Khi bật chức năng SL/TP tự động, bot sẽ đặt lệnh Stop Loss và Take Profit ngay sau khi mua vào."
+    "auto_mode": "Khi bật chức năng SL/TP tự động, bot sẽ đặt lệnh Stop Loss và Take Profit ngay sau khi mua vào.",
+    "fee_consideration": "Phí giao dịch được tính vào khi đánh giá lợi nhuận/lỗ thực tế. Nên đặt Take Profit cao hơn tổng phí giao dịch ít nhất 2-3 lần."
   },
   "trailing_stop_help": {
     "title": "Trailing Stop",
     "description": "Trailing Stop là một loại Stop Loss động, tự động điều chỉnh theo biến động giá có lợi.",
     "how_it_works": "Thay vì cố định ở một mức giá, Trailing Stop sẽ di chuyển theo giá thị trường khi có lợi nhuận, nhưng vẫn giữ nguyên khi thị trường đi ngược lại.",
     "benefits": "Trailing Stop giúp bạn chốt lời trong xu hướng tăng mà không cần đặt Take Profit cố định, đồng thời bảo vệ lợi nhuận đã có khi thị trường đảo chiều.",
-    "example": "Ví dụ: Bạn mua với giá $1.00 và đặt Trailing Stop 5%. Ban đầu, Stop sẽ đặt ở $0.95. Khi giá tăng lên $1.10, Stop sẽ tự động điều chỉnh lên $1.045 (= $1.10 - 5%). Nếu giá tiếp tục tăng lên $1.20, Stop sẽ theo lên $1.14. Khi giá giảm xuống dưới Stop, bot sẽ bán để bảo vệ lợi nhuận."
+    "example": "Ví dụ: Bạn mua với giá $1.00 và đặt Trailing Stop 5%. Ban đầu, Stop sẽ đặt ở $0.95. Khi giá tăng lên $1.10, Stop sẽ tự động điều chỉnh lên $1.045 (= $1.10 - 5%). Nếu giá tiếp tục tăng lên $1.20, Stop sẽ theo lên $1.14. Khi giá giảm xuống dưới Stop, bot sẽ bán để bảo vệ lợi nhuận.",
+    "configuration": "Bạn có thể cấu hình tham số Trailing Stop Offset trong phần cài đặt quản lý rủi ro.",
+    "fee_consideration": "Trailing Stop tự động tính toán ngưỡng kích hoạt để đảm bảo lợi nhuận sau khi trừ phí giao dịch."
+  },
+  "trading_fees_help": {
+    "title": "Phí giao dịch",
+    "description": "Bot tự động tính toán và điều chỉnh kích thước vị thế để tính đến phí giao dịch trên Binance.",
+    "fee_types": {
+      "maker": "Phí maker áp dụng khi bạn đặt lệnh giới hạn (limit order) không được thực hiện ngay lập tức và được thêm vào sổ lệnh.",
+      "taker": "Phí taker áp dụng khi lệnh của bạn được thực hiện ngay lập tức (thường là lệnh thị trường - market order)."
+    },
+    "default_fees": "Mặc định phí maker và taker đều là 0.1% (0.001), nhưng có thể thay đổi tùy theo cấp VIP của bạn trên Binance.",
+    "fee_calculation": "Bot tự động giảm kích thước vị thế để tính đến cả phí mua và bán, đảm bảo tổng phí không vượt quá mức rủi ro đã cài đặt.",
+    "position_adjustment": "Phí được tính vào kích thước vị thế để đảm bảo không giao dịch quá số lượng token bạn có thể mua/bán sau khi trừ phí.",
+    "backtest_fees": "Trong backtest, phí giao dịch được mô phỏng chính xác như giao dịch thực để đảm bảo kết quả phản ánh đúng hiệu suất thực tế.",
+    "fee_display": "Phí giao dịch được hiển thị trong lịch sử giao dịch và được sử dụng để tính toán chính xác lợi nhuận ròng."
+  },
+  "min_volatility_help": {
+    "title": "Ngưỡng biến động tối thiểu",
+    "description": "Tính năng này giúp bot chỉ giao dịch khi biến động thị trường đủ lớn để đảm bảo lợi nhuận sau phí.",
+    "purpose": "Mục đích chính là tránh các giao dịch có xác suất lỗ cao do phí giao dịch trong thị trường ít biến động.",
+    "how_it_works": "Bot tính toán biến động giá trong một khoảng thời gian (mặc định là 15 nến) và so sánh với ngưỡng tối thiểu (mặc định là 0.15%).",
+    "calculation": "Biến động được tính bằng ((giá cao nhất - giá thấp nhất) / giá trung bình) * 100% trong khung thời gian được cấu hình.",
+    "recommendation": "Nên đặt ngưỡng biến động ít nhất gấp 1.5 lần tổng phí giao dịch (mua + bán) để đảm bảo khả năng sinh lời.",
+    "configuration": "Bạn có thể điều chỉnh ngưỡng biến động tối thiểu trong cài đặt chiến lược Enhanced qua tham số MIN_VOLATILITY."
+  },
+  "loss_analysis_help": {
+    "title": "Phân tích giao dịch thua lỗ",
+    "description": "Tính năng này phân tích các giao dịch thua lỗ để xác định mẫu và đề xuất cải thiện.",
+    "patterns_detected": {
+      "consecutive_losses": "Phát hiện chuỗi thua lỗ liên tiếp, giúp xác định khi nào nên tạm dừng giao dịch.",
+      "timing_issues": "Phân tích thời điểm trong ngày/tuần có tỷ lệ thua cao nhất.",
+      "after_wins": "Phát hiện mẫu thua lỗ sau các giao dịch thắng lớn (tâm lý quá tự tin)."
+    },
+    "metrics": {
+      "average_loss": "Tính toán mức lỗ trung bình và độ lệch chuẩn.",
+      "max_consecutive": "Số lượng giao dịch thua lỗ liên tiếp lớn nhất.",
+      "recovery_rate": "Tốc độ phục hồi sau các giao dịch thua lỗ."
+    },
+    "recommendations": "Bot sẽ cung cấp đề xuất cụ thể để cải thiện hiệu suất dựa trên mẫu thua lỗ được phát hiện.",
+    "accessing": "Truy cập phân tích này qua tab Phân tích nâng cao > Phân tích thua lỗ sau khi chạy backtest."
+  },
+  "signal_analysis_help": {
+    "title": "Phân tích tín hiệu giao dịch",
+    "description": "Tính năng này phân tích chất lượng và độ tin cậy của các tín hiệu giao dịch được tạo ra.",
+    "metrics": {
+      "accuracy": "Tỷ lệ tín hiệu dẫn đến giao dịch có lãi.",
+      "signal_strength": "Đo lường mức độ mạnh yếu của tín hiệu dựa trên nhiều chỉ báo.",
+      "false_signals": "Phát hiện và phân loại tín hiệu giả (tín hiệu không dẫn đến xu hướng thực sự)."
+    },
+    "correlation": "Phân tích mối tương quan giữa tín hiệu và biến động thị trường, khối lượng giao dịch.",
+    "confirmation": "Xác định mức độ xác nhận cần thiết giữa các chỉ báo để tạo tín hiệu đáng tin cậy.",
+    "usage": "Để sử dụng chức năng này, xuất tín hiệu từ tab Tín hiệu & Giao dịch, sau đó sử dụng công cụ 'Phân tích tín hiệu'."
+  },
+  "diagnostics_help": {
+    "title": "Chẩn đoán hệ thống",
+    "description": "Công cụ này kiểm tra và khắc phục các vấn đề tiềm ẩn với bot giao dịch.",
+    "checks": {
+      "api_connection": "Kiểm tra kết nối với Binance API.",
+      "websocket": "Kiểm tra kết nối websocket để nhận dữ liệu thời gian thực.",
+      "data_integrity": "Kiểm tra tính toàn vẹn của dữ liệu lịch sử và giao dịch.",
+      "system_resources": "Kiểm tra tài nguyên hệ thống (CPU, RAM, disk)."
+    },
+    "troubleshooting": {
+      "reconnect": "Tự động thử kết nối lại nếu phát hiện mất kết nối.",
+      "repair_data": "Cố gắng khôi phục dữ liệu bị hỏng nếu có thể.",
+      "clear_cache": "Xóa bộ nhớ cache để giải quyết vấn đề hiệu suất."
+    },
+    "logs": "Tạo báo cáo chẩn đoán chi tiết để hỗ trợ khắc phục sự cố.",
+    "access": "Truy cập chức năng này qua menu Công cụ > Chẩn đoán hệ thống."
+  },
+  "enhanced_strategy_help": {
+    "title": "Chiến lược Enhanced",
+    "description": "Chiến lược Enhanced kết hợp nhiều chỉ báo kỹ thuật để có tín hiệu giao dịch chính xác hơn.",
+    "indicators": {
+      "moving_averages": "Sử dụng 3 đường MA (ngắn, dài và xu hướng) để xác định xu hướng thị trường.",
+      "rsi": "Sử dụng RSI để xác định vùng quá mua/quá bán.",
+      "macd": "Phát hiện điểm giao cắt MACD và Signal Line để xác định điểm vào lệnh.",
+      "bollinger_bands": "Phát hiện breakout hoặc rejection từ dải Bollinger Band."
+    },
+    "parameters": {
+      "ma_periods": "MA_SHORT (9), MA_LONG (21), MA_TREND (50)",
+      "rsi_settings": "RSI_PERIOD (14), OVERBOUGHT (70), OVERSOLD (30)",
+      "bb_settings": "BB_PERIOD (20), BB_STD (2.0)",
+      "confirmation": "MIN_CONFIRMATION (2) - Số chỉ báo tối thiểu phải xác nhận tín hiệu.",
+      "volatility": "MIN_VOLATILITY (0.15) - Ngưỡng biến động tối thiểu để giao dịch (%)"
+    },
+    "volatility_note": "Tham số MIN_VOLATILITY đặc biệt quan trọng vì đảm bảo bot chỉ giao dịch khi biến động thị trường đủ lớn để bù đắp phí giao dịch."
+  },
+  "fee_adjusted_position_help": {
+    "title": "Vị thế điều chỉnh theo phí",
+    "description": "Bot tự động điều chỉnh kích thước vị thế để tính đến phí giao dịch, đảm bảo tuân thủ mức quản lý rủi ro đã cài đặt.",
+    "calculation": "Kích thước vị thế được giảm một lượng đủ để bù đắp phí giao dịch cả khi mua và bán.",
+    "formula": "adjusted_quantity = base_quantity / (1 + 2 × fee_rate)",
+    "example": "Với phí 0.1% cho cả maker và taker, kích thước vị thế sẽ giảm khoảng 0.2% để đảm bảo tổng số tiền (bao gồm phí) không vượt quá mức rủi ro đã cài đặt.",
+    "benefits": "Cách tính này giúp đảm bảo quản lý vốn chính xác hơn và tránh vượt quá hạn mức rủi ro đã đặt."
   }
 }

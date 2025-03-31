@@ -30,3 +30,4 @@ pyinstaller>=5.1
 
 # Đảm bảo phiên bản Python
 # Python>=3.8,<3.10
+colorama

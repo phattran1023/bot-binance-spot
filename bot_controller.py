@@ -25,6 +25,8 @@ from adaptive.adaptive_integration import AdaptiveIntegration
 # Import TimingOptimizer
 from adaptive.timing_optimizer import TimingOptimizer
 
+from trading.fee_calculator import FeeCalculator
+
 class BotController:
     def __init__(self):
         # Trạng thái của bot
@@ -76,9 +78,12 @@ class BotController:
             
             # Khởi tạo các controller con
             self.market_controller = MarketController(self.client)
-            self.trade_controller = TradeController(self.client)
+            self.trade_controller = TradeController(self.client, self.market_controller)
             self.position_controller = PositionController(self.client)
             self.settings_controller = SettingsController()
+            
+            # Thiết lập tham chiếu market_controller cho position_controller
+            self.position_controller.market_controller = self.market_controller
             
             # Khởi tạo chiến lược sử dụng Factory thay vì khởi tạo trực tiếp
             strategy_name = Config.STRATEGY_NAME if hasattr(Config, 'STRATEGY_NAME') else "moving_average"
@@ -335,17 +340,33 @@ class BotController:
                             if order:
                                 entry_price = float(order['fills'][0]['price'])
                                 
-                                # Tạo vị thế mới với trailing stop
+                                # Tính toán phí từ thông tin fills
+                                fee_amount = 0
+                                for fill in order.get('fills', []):
+                                    if 'commission' in fill:
+                                        fee_amount += float(fill['commission'])
+                                
+                                # Tính kích thước thực tế sau khi trừ phí
+                                effective_size = position_size
+                                for fill in order.get('fills', []):
+                                    if fill.get('commissionAsset') == symbol.replace('USDT', ''):
+                                        effective_size -= float(fill['commission'])
+                                
+                                # Tạo vị thế mới với trailing stop và lưu thông tin phí
                                 position = self.position_controller.create_position(
                                     symbol,
                                     entry_price,
-                                    position_size
+                                    effective_size,
+                                    fee=fee_amount
                                 )
                                 
-                                # Ghi lại giao dịch
-                                self.trade_controller.trade_tracker.add_trade(symbol, 'BUY', position_size, self.market_controller.get_current_price(), order['orderId'])
+                                # Ghi lại giao dịch với thông tin phí
+                                self.trade_controller.trade_tracker.add_trade(
+                                    symbol, 'BUY', effective_size, entry_price, 
+                                    order['orderId'], fee=fee_amount
+                                )
                                 
-                                logger.important(f"Giá vào lệnh: {entry_price}, Stop Loss: {position.stop_loss}, Take Profit: {position.take_profit}")
+                                logger.important(f"Giá vào lệnh: {entry_price}, Stop Loss: {position.stop_loss}, Take Profit: {position.take_profit}, Phí: {fee_amount}")
                         
                         elif position_size and analysis['signal'] == 'SELL':
                             # Đóng tất cả vị thế mở
@@ -565,6 +586,24 @@ class BotController:
         logger.important("Signal history has been reset")
         return True
     
+    def reset_pnl(self):
+        """Đặt lại thông tin lãi/lỗ về 0"""
+        try:
+            # Reset các biến theo dõi lãi/lỗ
+            if hasattr(self, 'trade_controller') and self.trade_controller:
+                # Reset trong trade_controller
+                if hasattr(self.trade_controller, 'trade_tracker'):
+                    self.trade_controller.trade_tracker.reset_performance_stats()
+                
+            # Thêm reset cho các thành phần khác nếu cần
+            
+            # Ghi log
+            logger.info("Đã reset thông tin lãi/lỗ về 0")
+            return True
+        except Exception as e:
+            logger.error(f"Lỗi khi reset lãi/lỗ: {e}")
+            return False
+    
     def reset_all_history(self):
         """Reset all trading history, positions and signals"""
         results = [
@@ -653,13 +692,6 @@ class BotController:
             analysis_results, symbol, timeframe, strategy_name
         )
         
-    def auto_optimize_strategy(self, backtest_results, strategy_name, current_params):
-        """Tự động tối ưu hóa tham số chiến lược dựa trên kết quả backtest"""
-        # Triển khai tối ưu hóa tham số tại đây
-        pass
-        
-    # --- Thêm các phương thức quản lý tham số động ---
-    
     def get_adaptive_status(self):
         """Lấy trạng thái hệ thống tham số động"""
         if not hasattr(self, 'adaptive_integration') or not self.adaptive_integration:
@@ -733,31 +765,22 @@ class BotController:
         return self.adaptive_integration.get_regime_change_history()
     
     def process_signals(self):
-        
+        """Xử lý các tín hiệu giao dịch"""
         # Kiểm tra thời điểm giao dịch trước khi xử lý tín hiệu
         should_trade, reason = self.timing_optimizer.should_trade_now()
         if not should_trade:
             logger.warning(f"Bỏ qua tín hiệu giao dịch: {reason}")
             return
-        elif "Chưa có đủ dữ liệu giao dịch thực tế" in reason:
-            logger.info(f"Lưu ý: {reason}. Tiếp tục giao dịch theo kế hoạch.")
-            
-        # Lấy kích thước vị thế cơ bản trước khi điều chỉnh
-        base_quantity = self.position_controller.calculate_position_size(
+        
+        # Lấy kích thước vị thế với tối ưu thời gian
+        position_info = self.calculate_position_size_with_timing(
             Config.TRADING_SYMBOL, 
             Config.RISK_PERCENT_PER_TRADE
         )
         
-        # Điều chỉnh kích thước vị thế dựa trên phân tích thời điểm
-        position_size_factor = self.timing_optimizer.get_position_size_factor()
-        if (position_size_factor != 1.0):
-            # Áp dụng hệ số vào kích thước vị thế
-            adjusted_quantity = base_quantity * position_size_factor
-            logger.info(f"Điều chỉnh kích thước vị thế: {position_size_factor:.2f}x (dựa trên phân tích thời điểm)")
-        else:
-            adjusted_quantity = base_quantity
-            if not self.timing_optimizer.has_sufficient_data:
-                logger.info("Sử dụng kích thước vị thế mặc định (chưa đủ dữ liệu giao dịch thực tế)")
+        # Log thông tin điều chỉnh nếu cần
+        if position_info['factor'] != 1.0:
+            logger.info(f"Điều chỉnh kích thước vị thế: {position_info['factor']:.2f}x (dựa trên phân tích thời điểm)")
         
     def get_trade_history(self):
         """Lấy lịch sử giao dịch để phân tích"""
@@ -887,10 +910,10 @@ class BotController:
             # Tính toán kích thước vị thế cơ sở
             base_size = self.position_controller.calculate_position_size(symbol, risk_percent)
             
-            # Nếu base_size là None hoặc 0, sử dụng giá trị mặc định
-            if base_size is None or base_size == 0:
+            # Đảm bảo base_size luôn là một số hợp lệ
+            if base_size is None or base_size <= 0:
                 base_size = 0.001  # Giá trị mặc định an toàn
-                logger.warning(f"Sử dụng kích thước vị thế mặc định: {base_size} (ban đầu là None hoặc 0)")
+                logger.warning(f"Sử dụng kích thước vị thế mặc định: {base_size}")
             
             # Lấy hệ số điều chỉnh từ timing optimizer
             factor = self.timing_optimizer.get_position_size_factor()
@@ -900,6 +923,11 @@ class BotController:
             
             # Điều chỉnh kích thước vị thế
             adjusted_size = base_size * factor
+            
+            # Đảm bảo kết quả là số dương
+            if adjusted_size <= 0:
+                adjusted_size = 0.001
+                logger.warning(f"Kích thước vị thế sau điều chỉnh không hợp lệ, sử dụng giá trị mặc định: {adjusted_size}")
             
             return {
                 'base_size': base_size,

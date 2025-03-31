@@ -2,12 +2,13 @@ from config.settings import Config
 from trading.executor import TradeExecutor
 from trading.trade_tracker import TradeTracker
 from utils.logger import logger
-
+from datetime import datetime, timedelta
 class TradeController:
-    def __init__(self, client):
+    def __init__(self, client, market_controller=None):
         self.client = client
         self.trade_executor = TradeExecutor(client)
         self.trade_tracker = TradeTracker(Config)
+        self.market_controller = market_controller  # Lưu tham chiếu đến market_controller
         self.open_orders = []
     
     def update_open_orders(self):
@@ -25,6 +26,14 @@ class TradeController:
                 logger.info(f"Có {len(orders)} lệnh đang mở cho {Config.TRADING_SYMBOL}")
         except Exception as e:
             logger.error(f"Lỗi cập nhật lệnh đang mở: {e}")
+    
+    def get_current_price(self):
+        """Lấy giá hiện tại thông qua market_controller"""
+        if hasattr(self, 'market_controller') and self.market_controller:
+            return self.market_controller.get_current_price()
+        else:
+            logger.error("Không thể lấy giá hiện tại: market_controller chưa được khởi tạo")
+            return None
     
     def execute_buy(self, quantity):
         """Thực hiện lệnh mua với số lượng chỉ định"""

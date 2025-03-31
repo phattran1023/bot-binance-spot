@@ -7,13 +7,14 @@ from config.settings import Config
 
 class Position:
     def __init__(self, symbol, entry_price, quantity, position_id=None, 
-                stop_loss=None, take_profit=None, trailing_stop=False):
+                stop_loss=None, take_profit=None, trailing_stop=False, fee=0):
         # Thông tin cơ bản về vị thế
         self.position_id = position_id or str(uuid.uuid4())[:8]
         self.symbol = symbol
         self.entry_price = entry_price
         self.quantity = quantity
         self.value = entry_price * quantity
+        self.fee = fee  # Thêm phí giao dịch
         
         # Thông tin quản lý rủi ro
         self.stop_loss = stop_loss
@@ -38,7 +39,7 @@ class Position:
         self.current_price = current_price
         
         # Tính P&L
-        self.pnl = (current_price - self.entry_price) * self.quantity
+        self.pnl = (current_price - self.entry_price) * self.quantity - self.fee
         self.pnl_percent = (current_price / self.entry_price - 1) * 100
         
         # Kiểm tra nếu trailing stop đang bật và cần cập nhật
@@ -89,7 +90,7 @@ class Position:
         self.status = "CLOSED"
         
         # Cập nhật P&L cuối cùng
-        self.pnl = (exit_price - self.entry_price) * self.quantity
+        self.pnl = (exit_price - self.entry_price) * self.quantity - self.fee
         self.pnl_percent = (exit_price / self.entry_price - 1) * 100
         
         # Ghi nhận lý do đóng nếu chưa có
@@ -116,7 +117,8 @@ class Position:
             'status': self.status,
             'pnl': self.pnl,
             'pnl_percent': self.pnl_percent,
-            'exit_reason': self.exit_reason
+            'exit_reason': self.exit_reason,
+            'fee': self.fee
         }
     
     @staticmethod
@@ -129,7 +131,8 @@ class Position:
             position_id=data['position_id'],
             stop_loss=data.get('stop_loss'),
             take_profit=data.get('take_profit'),
-            trailing_stop=data.get('trailing_stop', False)
+            trailing_stop=data.get('trailing_stop', False),
+            fee=data.get('fee', 0)
         )
         
         # Cập nhật các trường bổ sung
@@ -151,10 +154,10 @@ class PositionManager:
         self.positions_file = "data/positions.json"
         self.load_positions()
     
-    def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=False):
+    def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=False, fee=0):
         """Tạo vị thế mới"""
         position = Position(symbol, entry_price, quantity, stop_loss=stop_loss, 
-                           take_profit=take_profit, trailing_stop=trailing_stop)
+                           take_profit=take_profit, trailing_stop=trailing_stop, fee=fee)
         self.positions.append(position)
         self.save_positions()
         

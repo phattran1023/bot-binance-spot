@@ -106,3 +106,13 @@ class TradeTracker:
         
         logger.important("Tất cả giao dịch đã được reset")
         return True
+
+    def reset_performance_stats(self):
+        """Đặt lại tất cả các thống kê hiệu suất về 0"""
+        # Giữ lại các giao dịch đang mở, reset các giao dịch đã đóng
+        self.trades = [trade for trade in self.trades if trade.get('status') == 'OPEN']
+        
+        # Lưu lại trạng thái mới
+        self.save_trades()
+        
+        logger.info("Đã reset tất cả thống kê giao dịch")

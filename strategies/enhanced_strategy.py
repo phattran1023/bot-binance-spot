@@ -193,6 +193,54 @@ class EnhancedStrategy(BaseStrategy):
             buy_signals = self._check_buy_signals(df, current, previous)
             sell_signals = self._check_sell_signals(df, current, previous)
             
+            # Log chi tiết các tín hiệu và giá trị từng chỉ báo
+            signal_details = []
+            
+            # 1. Thêm chi tiết MA
+            if current['ma_short'] > current['ma_long']:
+                signal_details.append(f"MA: MUA (short_ma {current['ma_short']:.6f} > long_ma {current['ma_long']:.6f})")
+            elif current['ma_short'] < current['ma_long']:
+                signal_details.append(f"MA: BÁN (short_ma {current['ma_short']:.6f} < long_ma {current['ma_long']:.6f})")
+            else:
+                signal_details.append(f"MA: HOLD (short_ma = long_ma: {current['ma_short']:.6f})")
+            
+            # 2. Thêm chi tiết RSI
+            if current['rsi'] < self.rsi_oversold:
+                signal_details.append(f"RSI: MUA (RSI {current['rsi']:.2f} < {self.rsi_oversold}, quá bán)")
+            elif current['rsi'] > self.rsi_overbought:
+                signal_details.append(f"RSI: BÁN (RSI {current['rsi']:.2f} > {self.rsi_overbought}, quá mua)")
+            else:
+                signal_details.append(f"RSI: HOLD (RSI {current['rsi']:.2f} trong vùng trung tính)")
+            
+            # 3. Thêm chi tiết MACD
+            if current['macd'] > current['macd_signal']:
+                signal_details.append(f"MACD: MUA (MACD {current['macd']:.6f} > Signal {current['macd_signal']:.6f})")
+            elif current['macd'] < current['macd_signal']:
+                signal_details.append(f"MACD: BÁN (MACD {current['macd']:.6f} < Signal {current['macd_signal']:.6f})")
+            else:
+                signal_details.append(f"MACD: HOLD (MACD = Signal: {current['macd']:.6f})")
+            
+            # 4. Thêm chi tiết Bollinger Bands
+            if current['close'] < current['bb_lower']:
+                signal_details.append(f"BB: MUA (Giá {current['close']:.6f} < BB dưới {current['bb_lower']:.6f})")
+            elif current['close'] > current['bb_upper']:
+                signal_details.append(f"BB: BÁN (Giá {current['close']:.6f} > BB trên {current['bb_upper']:.6f})")
+            else:
+                signal_details.append(f"BB: HOLD (Giá nằm trong dải Bollinger)")
+            
+            # 5. Thêm thông tin biến động
+            volatility_status = f"Biến động: {volatility:.4f}% {'OK' if volatility >= self.min_volatility else 'THẤP'} (yêu cầu > {self.min_volatility:.4f}%)"
+            signal_details.append(volatility_status)
+            
+            # 6. Thêm thông tin xu hướng dài hạn
+            if current['close'] > current['ma_trend']:
+                signal_details.append(f"Xu hướng dài hạn: TĂNG (Giá > MA{self.ma_trend})")
+            else:
+                signal_details.append(f"Xu hướng dài hạn: GIẢM (Giá < MA{self.ma_trend})")
+                
+            # Log thông tin chi tiết với định dạng đẹp hơn
+            logger.info(f"Chi tiết tín hiệu:\n    - " + "\n    - ".join(signal_details))
+            
             # Quyết định tín hiệu dựa trên số lượng tín hiệu mua/bán và điều kiện xác nhận
             self._make_trading_decision(buy_signals, sell_signals, df, current)
             
@@ -344,7 +392,7 @@ class EnhancedStrategy(BaseStrategy):
         # Log chi tiết về số lượng tín hiệu
         logger.debug(f"Tín hiệu mua: {buy_count}/{self.min_confirmation}, Tín hiệu bán: {sell_count}/{self.min_confirmation}")
         
-        # Xác định tín hiệu mới dựa trên số tín hiệu mua/bán
+        # Xác định tín hiệu mới dựa trên số lượng tín hiệu mua/bán
         new_signal = "HOLD"
         if buy_count > sell_count and buy_count >= self.min_confirmation:
             new_signal = "BUY"
@@ -391,13 +439,6 @@ class EnhancedStrategy(BaseStrategy):
         # Chuyển đổi giá trị 100 thành 1
         df['bullish_engulfing'] = np.where(df['bullish_engulfing'] > 0, 1, 0)
         
-        df['morning_star'] = ti.CDLMORNINGSTAR(
-            df['open'].values, df['high'].values, 
-            df['low'].values, df['close'].values
-        )
-        # Chuyển đổi giá trị 100 thành 1
-        df['morning_star'] = np.where(df['morning_star'] > 0, 1, 0)
-        
         # Các mẫu nến giảm
         df['shooting_star'] = ti.CDLSHOOTINGSTAR(
             df['open'].values, df['high'].values, 
@@ -412,13 +453,6 @@ class EnhancedStrategy(BaseStrategy):
         )
         # Chuyển đổi giá trị -100 thành 1
         df['bearish_engulfing'] = np.where(df['bearish_engulfing'] < 0, 1, 0)
-        
-        df['evening_star'] = ti.CDLEVENINGSTAR(
-            df['open'].values, df['high'].values, 
-            df['low'].values, df['close'].values
-        )
-        # Chuyển đổi giá trị -100 thành 1
-        df['evening_star'] = np.where(df['evening_star'] < 0, 1, 0)
     
     def get_signal(self):
         """Trả về tín hiệu giao dịch hiện tại"""

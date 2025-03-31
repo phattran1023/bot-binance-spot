@@ -1,10 +1,10 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, 
-                           QTableWidget, QTableWidgetItem, QPushButton, QHeaderView)
+                           QTableWidget, QTableWidgetItem, QPushButton, QHeaderView, QMessageBox)
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor, QBrush
 import pandas as pd
 from datetime import datetime
-from gui.utils import add_help_button,create_label
+from gui.utils import add_help_button, create_label
 
 class MarketInfoWidget(QGroupBox):
     def __init__(self, title, parent=None):
@@ -333,10 +333,17 @@ class MarketTab(QWidget):
         pnl_info_layout.addStretch(1)
         pnl_layout.addLayout(pnl_info_layout)
         
+        # Thêm nút Reset Lãi/Lỗ
+        self.reset_pnl_button = QPushButton("Reset Lãi/Lỗ")
+        self.reset_pnl_button.setToolTip("Đặt lại thông tin lãi/lỗ về 0")
+        self.reset_pnl_button.clicked.connect(self.reset_pnl)
+        pnl_layout.addWidget(self.reset_pnl_button)
+        
         layout.addWidget(pnl_group)
         
         # Thêm spacer để các widget không bị giãn quá mức
         layout.addStretch()
+        self.setLayout(layout)
     
     def update_data(self):
         """Cập nhật dữ liệu thị trường"""
@@ -347,7 +354,7 @@ class MarketTab(QWidget):
             if market_data:
                 # Cập nhật thông tin thị trường
                 self.symbol_label.setText(f"Symbol: {market_data.get('symbol', '-')}")
-                
+
                 price = market_data.get('price', 0)
                 self.price_label.setText(f"Giá hiện tại: {price:.8f}")
                 
@@ -497,6 +504,28 @@ class MarketTab(QWidget):
             
         except Exception as e:
             print(f"Lỗi khi cập nhật lãi/lỗ: {e}")
+    
+    def reset_pnl(self):
+        """Reset thông tin lãi/lỗ về 0"""
+        # Hiển thị hộp thoại xác nhận
+        reply = QMessageBox.question(
+            self,
+            'Xác nhận Reset',
+            'Bạn có chắc chắn muốn đặt lại tất cả thông tin lãi/lỗ về 0?',
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No
+        )
+        
+        if reply == QMessageBox.Yes:
+            # Gọi phương thức reset từ controller
+            if self.bot_controller and hasattr(self.bot_controller, 'reset_pnl'):
+                self.bot_controller.reset_pnl()
+                QMessageBox.information(self, "Thành công", "Đã đặt lại thông tin lãi/lỗ về 0")
+                
+                # Cập nhật lại giao diện
+                self.update_pnl()
+            else:
+                QMessageBox.warning(self, "Lỗi", "Không thể đặt lại thông tin lãi/lỗ")
     
     def update_signals(self):
         """Cập nhật lịch sử tín hiệu"""

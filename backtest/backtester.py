@@ -4,6 +4,7 @@ from datetime import datetime
 import matplotlib.pyplot as plt
 import os
 from utils.logger import logger
+from trading.fee_calculator import FeeCalculator
 
 class Backtester:
     def __init__(self, strategy_class, params, symbol, start_date, end_date):
@@ -96,19 +97,37 @@ class Backtester:
                     if signal == "BUY" and position is None:
                         # Mua với toàn bộ số dư
                         position_size = balance / current_price
+                        
+                        # Tính phí và điều chỉnh số lượng thực tế nhận được
+                        fee_info = FeeCalculator.calculate_buy_fee(position_size, current_price)
+                        effective_size = fee_info['effective_quantity']
+                        fee_amount = fee_info['fee_amount']
+                        
                         position = {
                             'entry_price': current_price,
-                            'size': position_size,
-                            'entry_date': date
+                            'size': effective_size,  # Số lượng đã trừ phí
+                            'entry_date': date,
+                            'entry_fee': fee_amount
                         }
                         
+                        # Cập nhật số dư sau khi trừ giá trị giao dịch và phí
+                        balance -= (position_size * current_price)
+                    
                     elif signal == "SELL" and position is not None:
                         # Tính lãi/lỗ
                         exit_price = current_price
-                        pnl = (exit_price - position['entry_price']) * position['size']
+                        
+                        # Tính phí bán
+                        fee_info = FeeCalculator.calculate_sell_fee(position['size'], exit_price, 'taker')
+                        fee_amount = fee_info['fee_amount']
+                        effective_value = fee_info['effective_value']
+                        
+                        # PnL là giá trị thực nhận được trừ đi giá trị ban đầu
+                        initial_value = position['entry_price'] * position['size']
+                        pnl = effective_value - initial_value
                         
                         # Cập nhật số dư
-                        balance += pnl
+                        balance += effective_value
                         
                         # Lưu giao dịch
                         trades.append({
@@ -117,8 +136,10 @@ class Backtester:
                             'entry_price': position['entry_price'],
                             'exit_price': exit_price,
                             'size': position['size'],
+                            'entry_fee': position.get('entry_fee', 0),
+                            'exit_fee': fee_amount,
                             'pnl': pnl,
-                            'pnl_percent': (pnl / (position['entry_price'] * position['size'])) * 100
+                            'pnl_percent': (pnl / initial_value) * 100
                         })
                         
                         # Reset vị thế

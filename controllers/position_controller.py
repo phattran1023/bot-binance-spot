@@ -1,13 +1,16 @@
+import pandas as pd
 from config.settings import Config
 from trading.position_manager import PositionManager
 from risk.risk_manager import RiskManager
 from utils.logger import logger
+from trading.fee_calculator import FeeCalculator
 
 class PositionController:
     def __init__(self, client):
         self.client = client
         self.position_manager = PositionManager()
         self.risk_manager = RiskManager(client, Config)
+        self.market_controller = None
     
     def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=None):
         """Tạo vị thế mới"""
@@ -70,46 +73,98 @@ class PositionController:
         }
     
     def calculate_position_size(self, symbol, risk_percent):
-        """Tính toán kích thước vị thế dựa trên quản lý rủi ro"""
+        """Tính toán kích thước vị thế dựa theo mức độ rủi ro và số dư khả dụng"""
         try:
-            # Lấy số dư tài khoản (giả lập nếu là demo)
-            balance = 10000  # Giá trị mặc định
+            # Lấy số dư khả dụng
+            available_balance = self.get_available_balance()
             
-            if not self.demo_mode and self.client:
-                try:
-                    account = self.client.get_account()
-                    balances = account['balances']
-                    for bal in balances:
-                        if bal['asset'] == 'USDT':
-                            balance = float(bal['free'])
-                            break
-                except Exception as e:
-                    logger.error(f"Lỗi khi lấy số dư tài khoản: {e}")
-            
-            # Tính số tiền rủi ro
-            risk_amount = balance * (risk_percent / 100)
+            if available_balance <= 0:
+                logger.warning("Không đủ số dư khả dụng để tính toán kích thước vị thế")
+                return 0.001
+                
+            # Tính số tiền rủi ro dựa trên phần trăm
+            risk_amount = available_balance * (risk_percent / 100)
             
             # Lấy giá hiện tại
-            current_price = self.get_current_price(symbol)
-            if current_price is None or current_price == 0:
-                logger.warning(f"Không thể lấy giá hiện tại của {symbol}, sử dụng giá mặc định 40000")
-                current_price = 40000  # Giá mặc định nếu không lấy được giá thực
-            
-            # Tính kích thước vị thế (số lượng)
-            position_size = risk_amount / current_price
-            
-            # Làm tròn kích thước vị thế xuống để đảm bảo không vượt quá số dư
-            if 'BTC' in symbol:
-                position_size = round(position_size, 4)  # Làm tròn xuống 4 chữ số thập phân cho BTC
-            else:
-                position_size = round(position_size, 2)  # Làm tròn xuống 2 chữ số thập phân cho các coin khác
+            current_price = self.market_controller.get_current_price() if self.market_controller else 0
+            if current_price is None or current_price <= 0:
+                logger.warning(f"Không thể lấy giá hiện tại cho {symbol}, sử dụng giá mặc định")
+                return 0.001
                 
-            logger.debug(f"Kích thước vị thế được tính: {position_size} (Số dư: {balance}, Rủi ro: {risk_percent}%, Giá: {current_price})")
+            # Tính kích thước vị thế cơ bản
+            base_size = risk_amount / current_price
             
-            return position_size if position_size > 0 else 0.001  # Trả về tối thiểu 0.001 nếu kết quả là 0
+            # Điều chỉnh kích thước vị thế để tính đến phí
+            adjusted_size = FeeCalculator.adjust_quantity_for_fees(base_size, current_price, risk_percent)
+            
+            # Làm tròn số lượng theo quy tắc của Binance
+            precision = self._get_quantity_precision(symbol)
+            position_size = round(adjusted_size, precision)
+            
+            logger.debug(f"Kích thước vị thế đã tính: {position_size} (đã tính phí)")
+            return position_size if position_size > 0 else 0.001  # Ensure we return a positive value
         except Exception as e:
-            logger.error(f"Lỗi khi tính toán kích thước vị thế: {e}")
-            return 0.001  # Giá trị mặc định an toàn
+            logger.error(f"Lỗi khi tính kích thước vị thế: {e}")
+            return 0.001
+    
+    def get_available_balance(self):
+        """Lấy số dư khả dụng cho giao dịch"""
+        try:
+            if self.client is None or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY:
+                # Nếu không có kết nối API, sử dụng số dư mặc định
+                logger.warning("Không có kết nối API, sử dụng số dư mặc định")
+                return 1000.0  # Giá trị mặc định
+
+            if Config.DEMO_MODE:
+                # In demo mode, use a fixed balance
+                return 1000.0
+            
+            # Lấy thông tin tài khoản
+            account_info = self.client.get_account()
+            
+            # Lấy số dư USDT khả dụng
+            quote_currency = Config.TRADING_SYMBOL.replace(Config.TRADING_SYMBOL.rstrip('USDT'), '')
+            if quote_currency == '':
+                quote_currency = 'USDT'  # Mặc định là USDT
+                
+            for balance in account_info['balances']:
+                if balance['asset'] == quote_currency:
+                    free_balance = float(balance['free'])
+                    logger.debug(f"Số dư {quote_currency} khả dụng: {free_balance}")
+                    return free_balance
+            
+            # Nếu không tìm thấy quote_currency
+            logger.warning(f"Không tìm thấy số dư cho {quote_currency}, sử dụng số dư mặc định")
+            return 1000.0
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy số dư khả dụng: {e}")
+            return 1000.0  # Giá trị mặc định an toàn
+    
+    def _get_quantity_precision(self, symbol):
+        """Lấy độ chính xác của số lượng cho symbol"""
+        try:
+            if self.client is None:
+                return 5
+                
+            # Get exchange info for the symbol
+            info = self.client.get_symbol_info(symbol)
+            if info is None:
+                return 5
+                
+            # Find the LOT_SIZE filter
+            for filter_item in info['filters']:
+                if filter_item['filterType'] == 'LOT_SIZE':
+                    step_size = float(filter_item['stepSize'])
+                    precision = 0
+                    while step_size < 1:
+                        step_size *= 10
+                        precision += 1
+                    return precision
+            
+            return 5
+        except Exception as e:
+            logger.error(f"Error getting quantity precision: {e}")
+            return 5
     
     def reset_positions(self):
         """Reset tất cả vị thế"""

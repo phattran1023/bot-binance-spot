@@ -11,8 +11,8 @@ class Config:
     API_SECRET = os.getenv('BINANCE_API_SECRET')
     
     # Trading Parameters
-    TRADING_SYMBOL = 'BTCUSDT'
-    QUANTITY = 0.001  # Default BTC quantity
+    TRADING_SYMBOL = 'DOGEUSDT'
+    QUANTITY = 100
     
     # Strategy Parameters
     STRATEGY_NAME = 'enhanced'  # Changed from 'moving_average' to 'enhanced'
@@ -27,7 +27,7 @@ class Config:
     RSI_OVERSOLD = 30
     
     # Enhanced Strategy Parameters
-    ENHANCED_MA_SHORT = 9
+    ENHANCED_MA_SHORT = 8  # Updated from 9 to 8
     ENHANCED_MA_LONG = 21
     ENHANCED_MA_TREND = 50
     ENHANCED_RSI_PERIOD = 14
@@ -38,11 +38,11 @@ class Config:
     ENHANCED_MACD_SIGNAL = 9
     ENHANCED_BB_PERIOD = 20
     ENHANCED_BB_STD = 2.0
-    ENHANCED_MIN_CONFIRMATION = 2
-    ENHANCED_MIN_VOLATILITY = 0.15
+    ENHANCED_MIN_CONFIRMATION = 2  # Minimum confirmation candles for entry
+    ENHANCED_MIN_VOLATILITY = 0.05  # Reduced from 0.15% to 0.05% to match current market volatility
     
-    # Volatility calculation timeframe (số nến để tính biến động)
-    VOLATILITY_TIMEFRAME = 15
+    # Volatility calculation timeframe (số nến để tính biến động - dựa trên timeframe phút)
+    VOLATILITY_TIMEFRAME = 30  # Reduced from 60 minutes to 30 minutes for quicker response
     
     # Risk Management
     RISK_PERCENT_PER_TRADE = 1.0
@@ -77,6 +77,13 @@ class Config:
     REDDIT_CLIENT_ID = os.getenv('REDDIT_CLIENT_ID')
     REDDIT_CLIENT_SECRET = os.getenv('REDDIT_CLIENT_SECRET')
     REDDIT_USER_AGENT = os.getenv('REDDIT_USER_AGENT', 'bottrading-sentiment:v1.0')
+
+    # Cấu hình phí giao dịch
+    TRADING_FEES = {
+        'maker': 0.001,  # 0.1% phí maker
+        'taker': 0.001,  # 0.1% phí taker
+        'default': 0.001  # Phí mặc định nếu không xác định được loại giao dịch
+    }
 
     @classmethod
     def load_config(cls):
