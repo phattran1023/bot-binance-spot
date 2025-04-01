@@ -308,25 +308,18 @@ class StrategySettingsWidget(QWidget):
                 QMessageBox.warning(self, "Lỗi", "MACD Fast phải nhỏ hơn MACD Slow.")
                 return
             
-            # Lưu cài đặt vào Config
-            from config.settings import Config
-            Config.ENHANCED_MA_SHORT = enhanced_params['ma_short']
-            Config.ENHANCED_MA_LONG = enhanced_params['ma_long']
-            Config.ENHANCED_MA_TREND = enhanced_params['ma_trend']
-            Config.ENHANCED_RSI_PERIOD = enhanced_params['rsi_period']
-            Config.ENHANCED_RSI_OVERBOUGHT = enhanced_params['rsi_overbought']
-            Config.ENHANCED_RSI_OVERSOLD = enhanced_params['rsi_oversold']
-            Config.ENHANCED_MACD_FAST = enhanced_params['macd_fast']
-            Config.ENHANCED_MACD_SLOW = enhanced_params['macd_slow']
-            Config.ENHANCED_MACD_SIGNAL = enhanced_params['macd_signal']
-            Config.ENHANCED_MIN_CONFIRMATION = enhanced_params['min_confirmation']
-            Config.ENHANCED_MIN_VOLATILITY = enhanced_params['min_volatility']
-            
-            # Lưu vào file và khởi tạo lại chiến lược
-            result = self.bot_controller.reinitialize_strategy()
+            # Lưu cài đặt vào cài đặt của bot
+            result = self.bot_controller.settings_controller.save_strategy_settings(enhanced_params)
             
             if result:
-                QMessageBox.information(self, "Thành công", "Thiết lập chiến lược Enhanced đã được lưu.")
+                # Áp dụng tham số mới ngay lập tức cho chiến lược đang chạy
+                reinit_result = self.bot_controller.reinitialize_strategy()
+                
+                if reinit_result:
+                    QMessageBox.information(self, "Thành công", "Thiết lập chiến lược đã được lưu và áp dụng ngay lập tức.")
+                else:
+                    QMessageBox.warning(self, "Cảnh báo", 
+                                      "Đã lưu thiết lập nhưng không thể áp dụng ngay lập tức. Hãy khởi động lại bot để áp dụng tham số mới.")
             else:
                 QMessageBox.warning(self, "Lỗi", "Không thể lưu thiết lập chiến lược.")
                 
@@ -385,7 +378,6 @@ class RiskSettingsWidget(QWidget):
             }
         """)
         
-        # Kiểm tra và tải biểu tượng trợ giúp
         icon_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'resources', 'help_icon.png')
         if os.path.exists(icon_path):
             help_btn.setIcon(QIcon(icon_path))

@@ -430,40 +430,33 @@ class BotController:
             logger.error(f"Error in analyze_and_trade: {e}")
     
     def reinitialize_strategy(self):
-        """Khởi tạo lại chiến lược dựa trên cài đặt hiện tại"""
+        """Khởi tạo lại chiến lược với tham số mới từ Config"""
         try:
-            # Luôn sử dụng Enhanced Strategy
-            strategy_name = "enhanced"
+            from config.settings import Config
             
-            # Tạo tham số cho Enhanced Strategy
-            strategy_params = {
-                'ma_short': Config.ENHANCED_MA_SHORT,
-                'ma_long': Config.ENHANCED_MA_LONG,
-                'ma_trend': Config.ENHANCED_MA_TREND,
-                'rsi_period': Config.ENHANCED_RSI_PERIOD,
-                'rsi_overbought': Config.ENHANCED_RSI_OVERBOUGHT,
-                'rsi_oversold': Config.ENHANCED_RSI_OVERSOLD,
-                'macd_fast': Config.ENHANCED_MACD_FAST,
-                'macd_slow': Config.ENHANCED_MACD_SLOW,
-                'macd_signal': Config.ENHANCED_MACD_SIGNAL,
-                'bb_period': Config.ENHANCED_BB_PERIOD,
-                'bb_std': Config.ENHANCED_BB_STD,
-                'min_confirmation': Config.ENHANCED_MIN_CONFIRMATION,
-                'min_volatility': Config.ENHANCED_MIN_VOLATILITY
-            }
+            with self.lock:
+                # Lấy tham số mới từ Config
+                strategy_name = Config.STRATEGY_NAME
                 
-            # Tạo chiến lược mới
-            self.strategy = StrategyFactory.create_strategy(
-                strategy_name, 
-                self.market_controller, 
-                self.trade_controller,
-                **strategy_params
-            )
-            
-            logger.important(f"Đã khởi tạo lại chiến lược {strategy_name} với tham số mới")
-            return True
+                # Tạo một đối tượng chiến lược mới
+                from strategies.strategy_factory import StrategyFactory
+                new_strategy = StrategyFactory.create_strategy(
+                    strategy_name,
+                    self.market_controller.market_data_obj,
+                    self.trade_controller.trade_executor
+                )
+                
+                # Thay thế chiến lược hiện tại
+                self.strategy = new_strategy
+                
+                # Gọi phương thức on_params_updated nếu có
+                if hasattr(self.strategy, 'on_params_updated'):
+                    self.strategy.on_params_updated()
+                    
+                logger.important(f"Đã khởi tạo lại chiến lược {strategy_name} với tham số mới")
+                return True
         except Exception as e:
-            logger.error(f"Lỗi khi khởi tạo lại chiến lược: {str(e)}")
+            logger.error(f"Lỗi khi khởi tạo lại chiến lược: {e}")
             return False
     
     # --- Các phương thức cho giao diện GUI ---
@@ -484,10 +477,24 @@ class BotController:
         """Lấy dữ liệu lãi/lỗ cho UI"""
         return self.trade_controller.get_pnl_data()
     
-    def get_signal_history(self):
-        """Lấy lịch sử tín hiệu cho UI"""
+    def get_signal_history(self, limit=None):
+        """Lấy lịch sử tín hiệu cho UI
+        
+        Parameters:
+        -----------
+        limit : int, optional
+            Số lượng tín hiệu tối đa cần trả về. Mặc định trả về tất cả tín hiệu.
+            
+        Returns:
+        --------
+        list
+            Danh sách tín hiệu giao dịch
+        """
         with self.lock:
-            return list(self.recent_signals)
+            signals = list(self.recent_signals)
+            if limit is not None and isinstance(limit, int) and limit > 0:
+                return signals[:limit]
+            return signals
     
     def get_open_orders(self):
         """Lấy danh sách lệnh đang mở cho UI"""
@@ -501,6 +508,36 @@ class BotController:
         """Lấy dữ liệu tín hiệu cho biểu đồ"""
         return self.market_controller.get_signal_data(timeframe, candle_count)
     
+    def get_signals(self, limit=20):
+        """
+        Lấy danh sách tín hiệu giao dịch gần đây
+        
+        Parameters:
+        -----------
+        limit : int or None, optional
+            Số lượng tín hiệu tối đa để trả về. Nếu là None, trả về tất cả tín hiệu.
+        
+        Returns:
+        --------
+        list
+            Danh sách tín hiệu giao dịch
+        """
+        try:
+            # Lấy tất cả tín hiệu từ TradeController
+            all_signals = self.trade_controller.get_signals()
+            
+            # Sắp xếp tín hiệu theo thời gian giảm dần (mới nhất trước)
+            all_signals.sort(key=lambda x: x.get('timestamp', 0), reverse=True)
+            
+            # Trả về số lượng tín hiệu tùy theo limit
+            if limit is None:
+                return all_signals
+            else:
+                return all_signals[:limit]
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy tín hiệu: {e}")
+            return []
+
     # --- Phương thức cấu hình ---
     
     def get_api_config(self):

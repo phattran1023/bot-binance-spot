@@ -26,3 +26,10 @@ class BaseStrategy(ABC):
         else:
             logger.info(f"No action for signal: {signal}")
             return None
+
+    def on_params_updated(self):
+        """
+        Được gọi khi tham số được cập nhật
+        Các lớp con cần ghi đè phương thức này để xử lý cập nhật tham số
+        """
+        pass

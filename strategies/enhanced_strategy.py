@@ -17,46 +17,67 @@ class EnhancedStrategy(BaseStrategy):
     - Volume - Xác nhận sức mạnh của chuyển động giá
     """
     
-    def __init__(self, market_data, trade_executor, 
-                 ma_short=9, ma_long=21, ma_trend=50, 
-                 rsi_period=14, rsi_overbought=70, rsi_oversold=30,
-                 macd_fast=12, macd_slow=26, macd_signal=9,
-                 bb_period=20, bb_std=2.0,
-                 min_confirmation=2, min_volatility=0.3):
+    def __init__(self, market_data, trade_executor, **kwargs):
+        # Khởi tạo các thuộc tính trước khi gọi super().__init__
+        self.signal = "HOLD"
+        self.previous_signals = []
+        self.confirmation_count = 0
+        self.last_analysis = None
+        
+        # Gọi phương thức của lớp cha
         super().__init__(market_data, trade_executor)
         
-        # Tham số Moving Average
-        self.ma_short = ma_short  # MA ngắn hạn
-        self.ma_long = ma_long    # MA trung hạn
-        self.ma_trend = ma_trend  # MA xu hướng dài hạn
+        self.name = "Enhanced Strategy"
+        # Lưu trữ các tham số tùy chọn
+        self.params = kwargs
         
-        # Tham số RSI
-        self.rsi_period = rsi_period
-        self.rsi_overbought = rsi_overbought
-        self.rsi_oversold = rsi_oversold
+        # Khởi tạo tham số
+        self._init_params()
         
-        # Tham số MACD
-        self.macd_fast = macd_fast
-        self.macd_slow = macd_slow
-        self.macd_signal = macd_signal
+    def _init_params(self):
+        """Khởi tạo tham số từ Config hoặc từ tham số được truyền vào"""
+        from config.settings import Config
         
-        # Tham số Bollinger Bands
-        self.bb_period = bb_period
-        self.bb_std = bb_std
+        # MA parameters - ưu tiên tham số truyền vào
+        self.ma_short = self.params.get('ma_short', Config.ENHANCED_MA_SHORT)
+        self.ma_long = self.params.get('ma_long', Config.ENHANCED_MA_LONG)
+        self.ma_trend = self.params.get('ma_trend', Config.ENHANCED_MA_TREND)
         
-        # Tham số xác nhận 
-        self.min_confirmation = min_confirmation  # Giảm số chỉ báo tối thiểu cần xác nhận từ 3 xuống 2
-        self.min_volatility = min_volatility      # Giảm biến động tối thiểu từ 0.5% xuống 0.3%
+        # RSI parameters
+        self.rsi_period = self.params.get('rsi_period', Config.ENHANCED_RSI_PERIOD)
+        self.rsi_overbought = self.params.get('rsi_overbought', Config.ENHANCED_RSI_OVERBOUGHT)
+        self.rsi_oversold = self.params.get('rsi_oversold', Config.ENHANCED_RSI_OVERSOLD)
         
-        # Biến lưu trữ trạng thái
-        self.signal = "HOLD"
-        self.last_analysis = None
-        self.confirmation_count = 0  # Đếm số lần xác nhận liên tiếp
+        # MACD parameters
+        self.macd_fast = self.params.get('macd_fast', Config.ENHANCED_MACD_FAST)
+        self.macd_slow = self.params.get('macd_slow', Config.ENHANCED_MACD_SLOW)
+        self.macd_signal = self.params.get('macd_signal', Config.ENHANCED_MACD_SIGNAL)
         
-        # Biến theo dõi các tín hiệu trước đó
-        self.previous_signals = []
+        # Bollinger Bands parameters
+        self.bb_period = self.params.get('bb_period', Config.ENHANCED_BB_PERIOD)
+        self.bb_std = self.params.get('bb_std', Config.ENHANCED_BB_STD)
         
-        logger.info(f"Khởi tạo EnhancedStrategy với {min_confirmation} xác nhận tối thiểu")
+        # Confirmation
+        self.min_confirmation = self.params.get('min_confirmation', Config.ENHANCED_MIN_CONFIRMATION)
+        
+        # Volatility
+        self.min_volatility = self.params.get('min_volatility', Config.ENHANCED_MIN_VOLATILITY)
+        self.volatility_timeframe = self.params.get('volatility_timeframe', Config.VOLATILITY_TIMEFRAME)
+        
+        # Xác định xem đây có phải là backtest hay không
+        self.real_time_mode = self.params.get('real_time_mode', True)
+        
+        # Log tham số
+        logger.info(f"Khởi tạo Enhanced Strategy với tham số: MA({self.ma_short}/{self.ma_long}/{self.ma_trend}), " +
+                   f"RSI({self.rsi_period}/{self.rsi_overbought}/{self.rsi_oversold}), " +
+                   f"MACD({self.macd_fast}/{self.macd_slow}/{self.macd_signal}), " +
+                   f"BB({self.bb_period}/{self.bb_std}), " +
+                   f"Xác nhận: {self.min_confirmation}, Biến động: {self.min_volatility}%")
+    
+    def on_params_updated(self):
+        """Được gọi khi tham số được cập nhật"""
+        self._init_params()
+        logger.important("Đã cập nhật tham số chiến lược Enhanced")
     
     def calculate_volatility(self, df, timeframe=None):
         """Tính toán biến động của thị trường
@@ -69,7 +90,7 @@ class EnhancedStrategy(BaseStrategy):
             float: Biến động tính theo phần trăm
         """
         if timeframe is None:
-            timeframe = Config.VOLATILITY_TIMEFRAME
+            timeframe = self.volatility_timeframe
             
         # Đảm bảo timeframe hợp lệ
         timeframe = max(2, min(timeframe, len(df)))
@@ -171,7 +192,7 @@ class EnhancedStrategy(BaseStrategy):
             previous = df.iloc[-2]
             
             # Tính biến động thị trường dựa trên khung thời gian được cấu hình
-            volatility = self.calculate_volatility(df, Config.VOLATILITY_TIMEFRAME)
+            volatility = self.calculate_volatility(df, self.volatility_timeframe)
             
             # Kiểm tra biến động
             if volatility < self.min_volatility:

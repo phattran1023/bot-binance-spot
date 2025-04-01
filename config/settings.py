@@ -38,7 +38,7 @@ class Config:
     ENHANCED_MACD_SIGNAL = 9
     ENHANCED_BB_PERIOD = 20
     ENHANCED_BB_STD = 2.0
-    ENHANCED_MIN_CONFIRMATION = 2  # Minimum confirmation candles for entry
+    ENHANCED_MIN_CONFIRMATION = 1  # Minimum confirmation candles for entry
     ENHANCED_MIN_VOLATILITY = 0.05  # Reduced from 0.15% to 0.05% to match current market volatility
     
     # Volatility calculation timeframe (số nến để tính biến động - dựa trên timeframe phút)

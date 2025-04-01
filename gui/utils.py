@@ -1,25 +1,10 @@
-from PyQt5.QtWidgets import QLabel, QHBoxLayout, QPushButton, QWidget, QSizePolicy
+from PyQt5.QtWidgets import QLabel, QHBoxLayout, QPushButton, QWidget, QSizePolicy, QMessageBox
 from PyQt5.QtGui import QFont, QIcon, QPixmap
 from PyQt5.QtCore import Qt
 import os
+import logging
 
-from gui.dialogs.help_dialog import HelpDialog
-
-class StyleSheet:
-    HEADER = """
-        QGroupBox { 
-            font-weight: bold;
-            border: 1px solid #cccccc;
-            border-radius: 5px;
-            margin-top: 10px;
-            padding-top: 5px;
-        }
-        QGroupBox::title {
-            subcontrol-origin: margin;
-            left: 10px;
-            padding: 0 5px;
-        }
-    """
+logger = logging.getLogger(__name__)
 
 def create_label(text, bold=False, size=None, color=None):
     """Create a QLabel with specified styling"""
@@ -47,22 +32,22 @@ def create_button(text, icon_path=None, callback=None):
         button.clicked.connect(callback)
     return button
 
-def add_help_button(parent, layout, help_key):
+def add_help_button(parent, layout, help_id):
     """
-    Thêm nút trợ giúp vào layout với key để lấy nội dung trợ giúp từ help_texts.json
+    Thêm nút trợ giúp vào layout
     
     Parameters:
     -----------
     parent : QWidget
-        Widget cha để gắn HelpDialog
+        Widget cha
     layout : QLayout
         Layout để thêm nút trợ giúp
-    help_key : str
-        Key trong file help_texts.json để lấy nội dung trợ giúp
+    help_id : str
+        ID của mục trợ giúp cần hiển thị
     """
     help_btn = QPushButton()
     help_btn.setFixedSize(22, 22)
-    help_btn.setToolTip("Xem hướng dẫn")
+    help_btn.setToolTip("Trợ giúp")
     help_btn.setStyleSheet("""
         QPushButton {
             background-color: transparent;
@@ -73,22 +58,82 @@ def add_help_button(parent, layout, help_key):
         }
     """)
     
-    # Tìm icon help
+    # Tìm icon trợ giúp
     icon_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'resources', 'help_icon.png')
     if os.path.exists(icon_path):
         help_btn.setIcon(QIcon(icon_path))
     else:
         help_btn.setText("?")
     
-    # Tạo hàm hiển thị help dialog
-    def show_help():
-        dialog = HelpDialog(help_key, parent)
+    # Khi nhấn nút trợ giúp, hiển thị dialog help
+    help_btn.clicked.connect(lambda: show_help_dialog(parent, help_id))
+    
+    layout.addWidget(help_btn)
+    layout.addStretch()
+
+def show_help_dialog(parent, help_id):
+    """
+    Hiển thị dialog trợ giúp
+    
+    Parameters:
+    -----------
+    parent : QWidget
+        Widget cha
+    help_id : str
+        ID của mục trợ giúp cần hiển thị
+    """
+    try:
+        from gui.dialogs.help_dialog import HelpDialog
+        dialog = HelpDialog(help_id, parent)
         dialog.exec_()
+    except Exception as e:
+        logger.error(f"Lỗi khi hiển thị dialog trợ giúp: {e}")
+        QMessageBox.warning(parent, "Lỗi", f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
+
+def format_number(value, decimals=8):
+    """
+    Định dạng số để hiển thị trong GUI với số lượng chữ số thập phân phù hợp
     
-    help_btn.clicked.connect(show_help)
-    layout.addWidget(help_btn, 0, Qt.AlignRight)
-    
-    return help_btn
+    Parameters:
+    -----------
+    value : float
+        Giá trị cần định dạng
+    decimals : int, default=8
+        Số chữ số thập phân tối đa
+        
+    Returns:
+    --------
+    str
+        Chuỗi đã được định dạng
+    """
+    if value is None:
+        return ""
+        
+    try:
+        value = float(value)
+        
+        # Giảm số lượng chữ số thập phân cho các số lớn
+        if abs(value) >= 1000:
+            decimals = min(2, decimals)
+        elif abs(value) >= 100:
+            decimals = min(3, decimals)
+        elif abs(value) >= 10:
+            decimals = min(4, decimals)
+        elif abs(value) >= 1:
+            decimals = min(5, decimals)
+            
+        # Xử lý giá trị rất nhỏ - sử dụng đủ chữ số thập phân
+        format_string = f"{{:.{decimals}f}}"
+        formatted = format_string.format(value)
+        
+        # Loại bỏ các số 0 không cần thiết ở cuối
+        if '.' in formatted:
+            formatted = formatted.rstrip('0').rstrip('.')
+            
+        return formatted
+    except (ValueError, TypeError):
+        # Trả về chuỗi gốc nếu không thể chuyển đổi
+        return str(value)
 
 class HelpableWidget:
     """Mixin class to add help functionality to widgets"""

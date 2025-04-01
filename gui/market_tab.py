@@ -204,7 +204,7 @@ class MarketTab(QWidget):
         # Tiêu đề và nút trợ giúp
         header_layout = QHBoxLayout()
         title_label = QLabel("Thông tin thị trường")
-        title_label.setStyleSheet("font-size: 16px; font-weight: bold;")
+        title_label.setStyleSheet("font-size: 14px; font-weight: bold;")
         header_layout.addWidget(title_label)
         
         # Thêm nút trợ giúp

@@ -6,278 +6,314 @@
   },
   "tabs": {
     "market": {
-      "title": "Tab Thị trường",
-      "description": "Tab này hiển thị thông tin thị trường hiện tại, dữ liệu phân tích và kết quả giao dịch.",
-      "market_info": "Hiển thị giá hiện tại, giá cao/thấp 24h, khối lượng và % thay đổi giá.",
-      "analysis": "Hiển thị tín hiệu giao dịch từ các chỉ báo kỹ thuật như MA và RSI.",
-      "pnl": "Hiển thị tổng giá trị mua, bán và lãi/lỗ.",
-      "trade_history": "Hiển thị lịch sử các giao dịch gần đây."
+      "title": "Hướng dẫn sử dụng Tab Thị trường",
+      "content": [
+        "Tab Thị trường hiển thị thông tin chi tiết về tình hình thị trường hiện tại, bao gồm giá, khối lượng giao dịch và các chỉ báo kỹ thuật quan trọng. Dưới đây là giải thích chi tiết về các thành phần của tab này:",
+        
+        "### Thông tin thị trường",
+        "- **Cặp giao dịch**: Hiển thị cặp tiền đang giao dịch (ví dụ: BTCUSDT, ETHUSDT...)",
+        "- **Giá hiện tại**: Giá mới nhất của cặp giao dịch",
+        "- **Thay đổi 24h**: Phần trăm thay đổi giá trong 24 giờ qua",
+        "- **Giá cao nhất 24h**: Mức giá cao nhất trong 24 giờ qua",
+        "- **Giá thấp nhất 24h**: Mức giá thấp nhất trong 24 giờ qua",
+        "- **Khối lượng 24h**: Tổng khối lượng giao dịch trong 24 giờ qua",
+        
+        "### Chỉ báo kỹ thuật",
+        "- **RSI (Relative Strength Index)**: Chỉ báo động lượng đo lường tốc độ và sự thay đổi của biến động giá. Giá trị trên 70 thường được coi là quá mua, dưới 30 là quá bán.",
+        "- **MACD (Moving Average Convergence Divergence)**: Chỉ báo xu hướng theo dõi mối quan hệ giữa hai trung bình động của giá chứng khoán.",
+        "- **Bollinger Bands**: Dải băng chỉ báo độ biến động, bao gồm trung bình động và hai dải độ lệch chuẩn.",
+        "- **MA (Moving Average)**: Giá trị trung bình của giá trong một khoảng thời gian nhất định, giúp xác định xu hướng thị trường.",
+        
+        "### Phát hiện mẫu hình giá",
+        "- **Mẫu hình nến**: Hiển thị các mẫu hình nến Nhật đã được phát hiện trong dữ liệu giá gần đây.",
+        "- **Mẫu hình kỹ thuật**: Hiển thị các mẫu hình kỹ thuật phổ biến như Đầu và Vai, Tam giác, Hai đáy...",
+        
+        "### Thị trường đặt lệnh (Order Book)",
+        "- **Lệnh mua**: Hiển thị các lệnh mua đang chờ xử lý và khối lượng tương ứng.",
+        "- **Lệnh bán**: Hiển thị các lệnh bán đang chờ xử lý và khối lượng tương ứng.",
+        "- **Độ sâu thị trường**: Biểu đồ hiển thị tổng khối lượng lệnh mua/bán theo các mức giá khác nhau.",
+        
+        "### Các tính năng tương tác",
+        "- **Nút Làm mới**: Cập nhật thủ công dữ liệu thị trường mới nhất.",
+        "- **Thay đổi timeframe**: Cho phép bạn chọn khung thời gian để hiển thị dữ liệu (1m, 5m, 15m, 1h, 4h, 1d).",
+        "- **Biểu đồ heatmap**: Hiển thị mức độ hoạt động giao dịch theo thời gian trong ngày.",
+        
+        "### Lời khuyên sử dụng",
+        "- Theo dõi các chỉ báo kỹ thuật cùng với giá để có cái nhìn tổng quan về tình hình thị trường.",
+        "- Chú ý đến khối lượng giao dịch, đây là một chỉ báo quan trọng về tính hợp lệ của biến động giá.",
+        "- Sử dụng biểu đồ heatmap để xác định thời điểm tốt nhất để giao dịch dựa trên lịch sử hoạt động thị trường.",
+        "- Kết hợp thông tin từ tab này với phân tích trong tab Biểu đồ để có quyết định giao dịch tốt hơn."
+      ]
+    },
+    "signals": {
+      "title": "Hướng dẫn sử dụng Tab Tín hiệu Giao dịch",
+      "content": [
+        "Tab Tín hiệu Giao dịch cung cấp thông tin về các tín hiệu mua/bán được phát hiện bởi bot và cho phép bạn thực hiện giao dịch thủ công. Dưới đây là chi tiết về các thành phần của tab này:",
+        
+        "### Lịch sử tín hiệu gần đây",
+        "- Bảng này hiển thị lịch sử các tín hiệu giao dịch được phát hiện bởi bot.",
+        "- **Thời gian**: Thời điểm tín hiệu được phát hiện.",
+        "- **Symbol**: Cặp tiền của tín hiệu.",
+        "- **Tín hiệu**: Loại tín hiệu (MUA hoặc BÁN) - màu xanh cho tín hiệu mua, màu đỏ cho tín hiệu bán.",
+        "- **Giá**: Giá tại thời điểm phát hiện tín hiệu.",
+        "- **MA ngắn/dài**: Giá trị của đường trung bình động ngắn và dài tại thời điểm tín hiệu được phát hiện.",
+        "- **Số lượng tín hiệu**: Có thể điều chỉnh số lượng tín hiệu hiển thị (20, 50, 100, 200, 500 hoặc tất cả) thông qua dropdown.",
+        
+        "### Giao dịch thủ công",
+        "Khu vực này cho phép bạn thực hiện giao dịch thủ công:",
+        "- **Giá hiện tại**: Hiển thị giá hiện tại của cặp tiền đang được giao dịch.",
+        "- **Chế độ**: Hiển thị chế độ giao dịch (DEMO hoặc LIVE).",
+        "- **Số lượng**: Cho phép bạn nhập số lượng muốn mua/bán.",
+        "- **Tổng tiền**: Hiển thị tổng giá trị của giao dịch dựa trên số lượng và giá hiện tại.",
+        "- **Nút MUA/BÁN**: Cho phép thực hiện giao dịch mua hoặc bán với số lượng đã nhập.",
+        
+        "### Các chức năng bổ sung",
+        "- **Xuất tín hiệu (JSON)**: Lưu lịch sử tín hiệu vào file JSON để phân tích sau.",
+        "- **Phân tích tín hiệu**: Mở công cụ phân tích tín hiệu đã xuất để đánh giá hiệu suất.",
+        "- **Xóa tín hiệu**: Xóa lịch sử tín hiệu đã lưu.",
+        
+        "### Lưu ý khi sử dụng",
+        "- Giao dịch thủ công chỉ nên được thực hiện khi bạn hiểu rõ thị trường hiện tại.",
+        "- Luôn kiểm tra chế độ (DEMO/LIVE) trước khi thực hiện giao dịch.",
+        "- Nên xuất và phân tích tín hiệu định kỳ để đánh giá hiệu suất của chiến lược.",
+        "- Số lượng giao dịch nên được tính toán dựa trên quản lý vốn hợp lý, không nên sử dụng quá nhiều vốn cho một giao dịch."
+      ]
     },
     "chart": {
-      "title": "Tab Biểu đồ",
-      "description": "Tab này hiển thị biểu đồ giá và các chỉ báo kỹ thuật.",
-      "chart_types": "Có 3 loại biểu đồ: Đường, Nến và kết hợp cả hai.",
-      "timeframes": "Chọn khung thời gian từ 1 phút đến 1 ngày.",
-      "signals": "Điểm xanh là tín hiệu MUA, điểm đỏ là tín hiệu BÁN.",
-      "moving_averages": "Đường MA ngắn (đỏ) và MA dài (xanh lá) được sử dụng trong chiến lược."
+      "title": "Hướng dẫn sử dụng Tab Biểu đồ",
+      "content": [
+        "Tab Biểu đồ hiển thị biểu đồ giá của cặp tiền đang giao dịch cùng với các chỉ báo kỹ thuật và tín hiệu giao dịch. Dưới đây là chi tiết về các thành phần của tab này:",
+        
+        "### Biểu đồ giá",
+        "- Biểu đồ chính hiển thị diễn biến giá theo thời gian của cặp tiền đang giao dịch.",
+        "- Có thể chọn loại biểu đồ: Đường (Line), Nến (Candlestick), hoặc Kết hợp (Hybrid).",
+        "- Biểu đồ nến hiển thị giá mở, cao, thấp và đóng (OHLC) của mỗi nến.",
+        "- Chấm xanh trên biểu đồ đại diện cho tín hiệu MUA, chấm đỏ đại diện cho tín hiệu BÁN.",
+        
+        "### Chỉ báo kỹ thuật",
+        "- **Đường MA (Moving Average)**: Hiển thị trung bình động ngắn (màu đỏ) và dài (màu xanh lá).",
+        "- **RSI (Relative Strength Index)**: Hiển thị chỉ báo RSI với các đường ngưỡng quá mua (70) và quá bán (30).",
+        "- **MACD (Moving Average Convergence Divergence)**: Hiển thị chỉ báo MACD với đường tín hiệu và histogram.",
+        "- **Bollinger Bands**: Hiển thị dải Bollinger Bands với đường trung bình và hai dải độ lệch chuẩn.",
+        
+        "### Tùy chọn biểu đồ",
+        "- **Timeframe**: Chọn khung thời gian hiển thị (1 phút, 5 phút, 15 phút, 1 giờ, 4 giờ, 1 ngày).",
+        "- **Loại biểu đồ**: Chọn loại biểu đồ (Đường, Nến, Kết hợp).",
+        "- **Chỉ báo**: Bật/tắt hiển thị các chỉ báo kỹ thuật.",
+        "- **Phóng to/thu nhỏ**: Điều chỉnh tỷ lệ phóng to/thu nhỏ của biểu đồ.",
+        "- **Khoảng thời gian**: Điều chỉnh khoảng thời gian hiển thị trên biểu đồ.",
+        
+        "### Thông tin giá",
+        "- Hiển thị thông tin chi tiết về giá và khối lượng giao dịch tại vị trí con trỏ trên biểu đồ.",
+        "- Giá mở, cao, thấp, đóng của nến được chọn.",
+        "- Khối lượng giao dịch của nến được chọn.",
+        "- Giá trị của các chỉ báo kỹ thuật tại vị trí con trỏ.",
+        
+        "### Vùng tín hiệu",
+        "- Hiển thị danh sách các tín hiệu giao dịch gần đây.",
+        "- Chi tiết về thời gian, loại tín hiệu, giá và các chỉ báo liên quan.",
+        
+        "### Điều hướng biểu đồ",
+        "- **Cuộn/kéo**: Di chuyển biểu đồ để xem các phần khác nhau của dữ liệu.",
+        "- **Thu phóng**: Sử dụng con lăn chuột để phóng to/thu nhỏ biểu đồ.",
+        "- **Điểm đánh dấu**: Click vào biểu đồ để đánh dấu một điểm và xem thông tin chi tiết.",
+        
+        "### Lưu ý khi sử dụng",
+        "- Chỉ báo kỹ thuật nên được sử dụng kết hợp để có quyết định giao dịch tốt hơn.",
+        "- Khung thời gian khác nhau có thể cho tín hiệu khác nhau, nên phân tích trên nhiều timeframe.",
+        "- Khối lượng giao dịch là chỉ báo quan trọng để xác nhận sự hợp lệ của chuyển động giá.",
+        "- Biểu đồ không tự động cuộn theo thời gian thực, bạn cần nhấn nút làm mới để cập nhật dữ liệu mới nhất."
+      ]
     },
     "positions": {
-      "title": "Tab Vị thế",
-      "description": "Tab này cho phép bạn cấu hình các thiết lập cho bot giao dịch."
-    },
-    "settings": {
-      "title": "Tab Cài đặt",
-      "description": "Tab này cho phép bạn cấu hình các thiết lập cho bot giao dịch.",
-      "api_settings": "Cài đặt API key và API secret cho tài khoản Binance.",
-      "trading_params": "Cài đặt cặp tiền và số lượng giao dịch mặc định.",
-      "strategy_settings": "Cài đặt tham số cho các chiến lược giao dịch.",
-      "risk_settings": "Cài đặt quản lý rủi ro như Stop Loss và Take Profit."
+      "title": "Hướng dẫn sử dụng Tab Vị thế",
+      "content": [
+        "Tab Vị thế cho phép bạn theo dõi và quản lý các vị thế giao dịch hiện tại cũng như lịch sử vị thế đã đóng. Dưới đây là chi tiết về các thành phần của tab này:",
+        
+        "### Vị thế mở",
+        "- Bảng này hiển thị danh sách các vị thế đang mở (chưa đóng).",
+        "- **ID**: Mã định danh duy nhất của vị thế.",
+        "- **Cặp tiền**: Cặp tiền của vị thế (ví dụ: BTCUSDT).",
+        "- **Loại**: Loại vị thế (LONG hoặc SHORT).",
+        "- **Giá vào**: Giá khi mở vị thế.",
+        "- **Số lượng**: Khối lượng của vị thế.",
+        "- **Giá hiện tại**: Giá hiện tại của cặp tiền.",
+        "- **Lãi/Lỗ**: Lãi hoặc lỗ hiện tại của vị thế, được tính bằng (giá hiện tại - giá vào) × số lượng.",
+        "- **Lãi/Lỗ %**: Phần trăm lãi hoặc lỗ.",
+        "- **Stop Loss**: Mức giá Stop Loss của vị thế.",
+        "- **Take Profit**: Mức giá Take Profit của vị thế.",
+        "- **Hành động**: Các nút để quản lý vị thế (Đóng, Chỉnh sửa).",
+        
+        "### Lịch sử vị thế",
+        "- Bảng này hiển thị danh sách các vị thế đã đóng.",
+        "- **ID**: Mã định danh duy nhất của vị thế.",
+        "- **Cặp tiền**: Cặp tiền của vị thế.",
+        "- **Loại**: Loại vị thế (LONG hoặc SHORT).",
+        "- **Giá vào**: Giá khi mở vị thế.",
+        "- **Giá ra**: Giá khi đóng vị thế.",
+        "- **Số lượng**: Khối lượng của vị thế.",
+        "- **Lãi/Lỗ**: Lãi hoặc lỗ của vị thế.",
+        "- **Lãi/Lỗ %**: Phần trăm lãi hoặc lỗ.",
+        "- **Thời gian mở**: Thời điểm mở vị thế.",
+        "- **Thời gian đóng**: Thời điểm đóng vị thế.",
+        "- **Thời gian giữ**: Khoảng thời gian giữ vị thế.",
+        
+        "### Tóm tắt hiệu suất",
+        "- **Tổng vị thế**: Tổng số vị thế đã mở.",
+        "- **Vị thế có lãi**: Số lượng vị thế có lãi.",
+        "- **Vị thế thua lỗ**: Số lượng vị thế thua lỗ."
+      ]
     },
     "adaptive": {
-      "title": "Tab Tham Số Động",
-      "description": "Tab này quản lý việc tự động điều chỉnh tham số chiến lược dựa trên giai đoạn thị trường.",
-      "introduction": "Tính năng Tham Số Động tự động điều chỉnh chiến lược giao dịch dựa trên phân tích giai đoạn thị trường hiện tại như 'Tăng giá ổn định', 'Giảm giá biến động cao', hoặc 'Sideway'.",
-      "overview_tab": "Tab Tổng quan hiển thị giai đoạn thị trường hiện tại và các tham số đang được áp dụng.",
-      "history_tab": "Tab Lịch sử hiển thị lịch sử các lần chuyển đổi giữa các giai đoạn thị trường.",
-      "regimes_tab": "Tab Giai đoạn thị trường cung cấp thông tin chi tiết về các giai đoạn và tham số tối ưu.",
-      "settings_tab": "Tab Cài đặt cho phép tùy chỉnh hành vi của chức năng tham số động.",
-      "usage": {
-        "title": "Cách sử dụng",
-        "step1": "Đảm bảo bạn đã kết nối với API và có đủ dữ liệu lịch sử.",
-        "step2": "Nhấn nút 'Phát hiện giai đoạn' để xác định giai đoạn thị trường hiện tại.",
-        "step3": "Bật chức năng tham số động trong tab Cài đặt để kích hoạt tính năng.",
-        "step4": "Theo dõi các thay đổi trong tab Lịch sử để đánh giá hiệu quả của tính năng."
-      },
-      "common_issues": {
-        "title": "Xử lý các vấn đề thường gặp",
-        "no_data": {
-          "title": "Không đủ dữ liệu lịch sử",
-          "description": "Khi gặp thông báo này, hãy đảm bảo rằng:",
-          "step1": "Bạn đã cài đặt đúng cặp giao dịch trong Cài đặt Giao dịch.",
-          "step2": "Bot đã chạy đủ lâu để thu thập dữ liệu (ít nhất 30 phút).",
-          "step3": "API key có quyền truy cập dữ liệu lịch sử.",
-          "step4": "Thử sử dụng cặp tiền có thanh khoản cao như BTC/USDT."
-        },
-        "not_initialized": {
-          "title": "Chức năng chưa được khởi tạo",
-          "description": "Khi gặp lỗi này, bạn có thể:",
-          "step1": "Chọn 'Có' khi được hỏi để khởi tạo thủ công.",
-          "step2": "Khởi động bot để khởi tạo tự động.",
-          "step3": "Kiểm tra log hệ thống để biết thêm chi tiết về lỗi."
-        }
-      },
-      "benefits": {
-        "title": "Lợi ích",
-        "point1": "Tự động điều chỉnh chiến lược theo điều kiện thị trường",
-        "point2": "Giảm thiểu tác động của biến động thị trường",
-        "point3": "Tối ưu hóa hiệu suất giao dịch trong các giai đoạn khác nhau",
-        "point4": "Giảm thời gian quản lý tham số thủ công"
-      },
-      "notes": "Lưu ý: Tính năng này hoạt động tốt nhất khi có đủ dữ liệu lịch sử và bot đã chạy trong một khoảng thời gian."
-    },
-    "timing_optimization": {
-      "title": "Tối ưu hóa thời điểm giao dịch",
+      "title": "Hướng dẫn sử dụng Tab Tham Số Động",
       "content": [
-        "Tab này cho phép bạn cấu hình và quản lý tối ưu hóa thời điểm giao dịch dựa trên phân tích lịch sử các giao dịch trước đó.",
-        "Bot sẽ xác định thời gian nào trong ngày và ngày nào trong tuần mang lại hiệu suất tốt nhất, và điều chỉnh chiến lược giao dịch tương ứng.",
-        "",
-        "Các cài đặt bao gồm:",
-        "- Bật/tắt tối ưu hóa thời điểm",
-        "- Hạn chế giao dịch vào thời điểm kém hiệu quả (tránh giờ và ngày có tỷ lệ thắng thấp)",
-        "- Điều chỉnh kích thước vị thế theo thời điểm (tăng vốn khi giao dịch vào giờ/ngày tốt)",
-        "- Cài đặt tăng/giảm kích thước vị thế tối đa",
-        "",
-        "Để phân tích thời điểm giao dịch, bạn cần có ít nhất 20 giao dịch trong lịch sử."
+        "Tab Tham Số Động giúp điều chỉnh tự động các tham số chiến lược giao dịch dựa trên điều kiện thị trường hiện tại. Dưới đây là chi tiết về cách sử dụng và các chức năng của tab này:",
+        
+        "### Tổng quan giai đoạn thị trường",
+        "- **Giai đoạn hiện tại**: Hiển thị tên của giai đoạn thị trường hiện tại (ví dụ: Tăng giá ổn định, Giảm giá biến động cao, Sideway, v.v.).",
+        "- **Mô tả giai đoạn**: Giải thích chi tiết về đặc điểm của giai đoạn thị trường hiện tại.",
+        "- **Độ tin cậy**: Mức độ tin cậy của việc phát hiện giai đoạn thị trường (từ 0% đến 100%).",
+        "- **Tham số được điều chỉnh**: Hiển thị các tham số chiến lược đã được tối ưu hóa cho giai đoạn thị trường hiện tại.",
+        
+        "### Lịch sử chuyển đổi giai đoạn",
+        "- Bảng này hiển thị lịch sử các lần chuyển đổi giữa các giai đoạn thị trường khác nhau.",
+        "- **Thời gian**: Thời điểm chuyển đổi giai đoạn.",
+        "- **Giai đoạn cũ**: Tên giai đoạn thị trường trước khi chuyển đổi.",
+        "- **Giai đoạn mới**: Tên giai đoạn thị trường sau khi chuyển đổi.",
+        "- **Độ tin cậy**: Mức độ tin cậy của việc phát hiện giai đoạn mới.",
+        
+        "### Danh sách các giai đoạn thị trường",
+        "- Hiển thị danh sách tất cả các giai đoạn thị trường có thể được phát hiện.",
+        "- **Tên giai đoạn**: Tên của giai đoạn thị trường.",
+        "- **Mô tả**: Mô tả chi tiết về đặc điểm của giai đoạn.",
+        "- **Tham số tối ưu**: Các tham số chiến lược tối ưu cho từng giai đoạn.",
+        
+        "### Cài đặt tham số động",
+        "- **Bật/tắt tham số động**: Cho phép bật hoặc tắt tính năng tự động điều chỉnh tham số.",
+        "- **Khoảng thời gian cập nhật**: Thời gian giữa các lần kiểm tra và cập nhật giai đoạn thị trường (phút).",
+        "- **Ngưỡng độ tin cậy**: Mức độ tin cậy tối thiểu để thay đổi tham số chiến lược (%).",
+        "- **Số lượng giai đoạn**: Số lượng giai đoạn thị trường khác nhau để phân loại.",
+        
+        "### Các nút chức năng",
+        "- **Phát hiện giai đoạn**: Thực hiện phát hiện thủ công giai đoạn thị trường hiện tại.",
+        "- **Huấn luyện lại**: Huấn luyện lại bộ phát hiện giai đoạn thị trường với dữ liệu mới nhất.",
+        "- **Khôi phục mặc định**: Đặt lại tất cả các tham số chiến lược về giá trị mặc định.",
+        
+        "### Cách hoạt động",
+        "1. Bot phân tích lịch sử giá và khối lượng giao dịch để xác định các giai đoạn thị trường khác nhau.",
+        "2. Mỗi giai đoạn thị trường được gán một bộ tham số chiến lược tối ưu dựa trên đặc điểm của giai đoạn đó.",
+        "3. Khi thị trường chuyển từ giai đoạn này sang giai đoạn khác, bot tự động điều chỉnh tham số chiến lược.",
+        "4. Việc điều chỉnh này giúp chiến lược giao dịch thích nghi tốt hơn với điều kiện thị trường hiện tại.",
+        
+        "### Lợi ích của tham số động",
+        "- Giảm nhu cầu điều chỉnh tham số thủ công khi thị trường thay đổi.",
+        "- Cải thiện hiệu suất giao dịch bằng cách tối ưu hóa chiến lược cho từng giai đoạn thị trường cụ thể.",
+        "- Giảm thiểu thua lỗ trong các giai đoạn thị trường bất lợi.",
+        "- Tận dụng tối đa cơ hội trong các giai đoạn thị trường thuận lợi.",
+        
+        "### Lưu ý quan trọng",
+        "- Tính năng này hoạt động tốt nhất khi có đủ dữ liệu lịch sử (tối thiểu 60 nến).",
+        "- Độ tin cậy của việc phát hiện giai đoạn thị trường phụ thuộc vào chất lượng và số lượng dữ liệu lịch sử.",
+        "- Trong một số trường hợp, sử dụng tham số cố định có thể hiệu quả hơn, đặc biệt là trong thị trường có xu hướng rõ ràng và ổn định.",
+        "- Luôn kiểm tra hiệu suất giao dịch sau khi bật tính năng tham số động để đảm bảo nó mang lại lợi ích thực sự."
+      ]
+    },
+    "sentiment": {
+      "title": "Hướng dẫn sử dụng Tab Phân tích Tâm lý",
+      "content": [
+        "Tab Phân tích Tâm lý cung cấp thông tin về tâm lý thị trường và cảm xúc của nhà đầu tư đối với một tài sản cụ thể. Thông tin này giúp bạn đưa ra quyết định giao dịch sáng suốt hơn dựa trên những dữ liệu thị trường mở rộng, vượt ra ngoài các chỉ báo kỹ thuật. Dưới đây là chi tiết về các thành phần của tab này:",
+        
+        "### Chỉ số tâm lý thị trường",
+        "- **Điểm tâm lý tổng hợp**: Thang điểm từ -100 (cực kỳ tiêu cực) đến +100 (cực kỳ tích cực) dựa trên phân tích tổng hợp nhiều nguồn dữ liệu.",
+        "- **Xu hướng tâm lý**: Biểu đồ thể hiện sự thay đổi trong tâm lý thị trường theo thời gian.",
+        "- **Mức biến động tâm lý**: Độ biến động của tâm lý thị trường - mức cao có thể ám chỉ sự không chắc chắn.",
+        
+        "### Phân tích mạng xã hội",
+        "- **Twitter/X**: Phân tích sentiment từ các tweet gần đây về tài sản.",
+        "- **Reddit**: Phân tích bài viết và bình luận về tài sản trên các cộng đồng crypto.",
+        "- **Độ quan tâm cộng đồng**: Đo lường mức độ thảo luận về tài sản trên mạng xã hội.",
+        "- **Biểu đồ tương quan**: Hiển thị mối quan hệ giữa độ quan tâm trên mạng xã hội và biến động giá.",
+        
+        "### Tin tức và sự kiện",
+        "- **Các tin tức gần đây**: Hiển thị tin tức quan trọng liên quan đến tài sản.",
+        "- **Phân tích tin tức**: Đánh giá mức độ tích cực/tiêu cực của các tin tức gần đây.",
+        "- **Sự kiện sắp tới**: Danh sách các sự kiện quan trọng có thể ảnh hưởng đến giá.",
+        "- **Lịch sử tác động**: Đánh giá mức độ ảnh hưởng của các tin tức trước đây lên giá.",
+        
+        "### Chỉ số chuyên sâu",
+        "- **Chỉ số sợ hãi & tham lam**: Đánh giá tổng thể tâm lý thị trường dựa trên nhiều yếu tố.",
+        "- **Tỷ lệ Long/Short**: Tỷ lệ vị thế mua/bán trên các sàn giao dịch - chỉ báo tâm lý quan trọng.",
+        "- **Dòng tiền vào/ra**: Phân tích lượng tiền đang chảy vào hoặc rời khỏi tài sản.",
+        "- **Whales Analysis**: Phân tích hành vi của các ví lớn (whales) có thể ảnh hưởng đến thị trường.",
+        
+        "### Các tính năng tương tác",
+        "- **Bộ lọc thời gian**: Lọc dữ liệu theo các khoảng thời gian khác nhau (1 ngày, 7 ngày, 30 ngày).",
+        "- **Cập nhật dữ liệu**: Cập nhật dữ liệu tâm lý theo yêu cầu.",
+        "- **Xuất dữ liệu**: Lưu dữ liệu phân tích tâm lý để tham khảo sau.",
+        
+        "### Bảng điều khiển Sentiment Alert",
+        "- **Thiết lập cảnh báo**: Cấu hình thông báo khi tâm lý thị trường thay đổi đáng kể.",
+        "- **Ngưỡng cảnh báo**: Thiết lập ngưỡng tích cực/tiêu cực để nhận thông báo.",
+        "- **Lịch sử cảnh báo**: Xem lại các cảnh báo tâm lý đã được kích hoạt trước đây.",
+        
+        "### Cách sử dụng trong giao dịch",
+        "- **Tín hiệu trái chiều**: Tâm lý cực kỳ tiêu cực có thể là dấu hiệu mua vào và ngược lại.",
+        "- **Xác nhận xu hướng**: Sự đồng thuận giữa phân tích kỹ thuật và tâm lý thị trường.",
+        "- **Dự đoán biến động**: Sự gia tăng đột ngột trong tâm lý tiêu cực hoặc tích cực có thể dẫn đến biến động giá.",
+        "- **Quản lý rủi ro**: Điều chỉnh kích thước vị thế dựa trên mức độ không chắc chắn của tâm lý thị trường.",
+        
+        "### Lưu ý quan trọng",
+        "- Phân tích tâm lý nên được sử dụng kết hợp với phân tích kỹ thuật và cơ bản.",
+        "- Tâm lý thị trường có thể thay đổi nhanh chóng, đặc biệt là khi có tin tức quan trọng.",
+        "- Dữ liệu tâm lý từ mạng xã hội có thể bị ảnh hưởng bởi bot và thông tin sai lệch.",
+        "- Trong một số trường hợp, tín hiệu trái chiều có thể hiệu quả (ví dụ: tâm lý quá mức)."
+      ]
+    },
+    "settings": {
+      "title": "Hướng dẫn sử dụng Tab Cài đặt",
+      "content": [
+        "Tab Cài đặt cho phép bạn cấu hình và tùy chỉnh tất cả các thông số cho bot giao dịch. Dưới đây là chi tiết về từng phần cài đặt:",
+        
+        "### Cài đặt API",
+        "- **API Key**: Nhập API Key của tài khoản Binance của bạn.",
+        "- **API Secret**: Nhập API Secret của tài khoản Binance của bạn.",
+        "- **Kiểm tra kết nối**: Kiểm tra kết nối đến Binance API với các thông tin đã nhập.",
+        "- **Lưu API Key**: Lưu thông tin API để sử dụng cho các phiên giao dịch sau.",
+        "- **Lưu ý**: Đảm bảo API Key có quyền đọc thông tin thị trường và đặt lệnh giao dịch.",
+        
+        "### Tham số giao dịch",
+        "- **Cặp tiền**: Chọn cặp tiền bạn muốn giao dịch (ví dụ: BTCUSDT, ETHUSDT...).",
+        "- **Số lượng mặc định**: Thiết lập số lượng mặc định cho mỗi giao dịch.",
+        "- **Chọn từ số dư spot**: Cho phép chọn cặp giao dịch từ số dư spot có sẵn.",
+        
+        "### Cài đặt chiến lược",
+        "- **Chiến lược**: Bot sử dụng Enhanced Strategy, kết hợp nhiều chỉ báo kỹ thuật.",
+        "- **MA ngắn**: Chu kỳ của Moving Average ngắn (mặc định: 9).",
+        "- **MA dài**: Chu kỳ của Moving Average dài (mặc định: 21).",
+        "- **MA xu hướng**: Chu kỳ của Moving Average xu hướng dài hạn (mặc định: 50).",
+        "- **RSI**: Các tham số RSI bao gồm chu kỳ, ngưỡng quá mua và quá bán.",
+        "- **MACD**: Các tham số MACD bao gồm đường nhanh, chậm và tín hiệu.",
+        "- **Xác nhận tối thiểu**: Số lượng chỉ báo tối thiểu phải xác nhận để tạo tín hiệu.",
+        "- **Biến động tối thiểu**: Ngưỡng biến động tối thiểu để bot thực hiện giao dịch.",
+        
+        "### Quản lý rủi ro",
+        "- **% rủi ro cho mỗi giao dịch**: Phần trăm vốn tối đa rủi ro cho mỗi giao dịch.",
+        "- **Stop Loss (%)**: Mức Stop Loss (% dưới giá vào).",
+        "- **Take Profit (%)**: Mức Take Profit (% trên giá vào).",
+        "- **Sử dụng Stop Loss và Take Profit tự động**: Tự động đặt SL/TP cho mỗi giao dịch.",
+        "- **Sử dụng Trailing Stop**: Bật/tắt Trailing Stop để bảo vệ lợi nhuận trong xu hướng tăng.",
+        
+        "### Chế độ giao dịch",
+        "- **Chế độ DEMO**: Khi bật, bot chỉ mô phỏng giao dịch mà không thực sự đặt lệnh.",
+        "- **Chế độ LIVE**: Khi tắt chế độ DEMO, bot sẽ thực hiện giao dịch thật trên tài khoản Binance của bạn.",
+        "- **Cảnh báo**: Luôn đảm bảo chiến lược của bạn đã được kiểm tra kỹ lưỡng trong chế độ DEMO trước khi chuyển sang chế độ LIVE.",
+        
+        "### Lời khuyên",
+        "- Bắt đầu với chế độ DEMO để hiểu cách hoạt động của bot và chiến lược giao dịch.",
+        "- Thiết lập mức Stop Loss phù hợp để giới hạn tổn thất cho mỗi giao dịch.",
+        "- Điều chỉnh tham số chiến lược dựa trên cặp tiền và khung thời gian giao dịch của bạn.",
+        "- Lưu ý đến biến động thị trường khi thiết lập ngưỡng biến động tối thiểu."
       ]
     }
-  },
-  "advanced_analysis": {
-    "title": "Phân tích nâng cao",
-    "description": "Module phân tích nâng cao giúp bạn hiểu rõ hiệu suất chiến lược giao dịch thông qua nhiều góc nhìn khác nhau.",
-    "overview": {
-      "title": "Tổng quan hiệu suất",
-      "description": "Tab này cung cấp tổng quan về hiệu suất của chiến lược giao dịch.",
-      "metrics": "Các chỉ số hiệu suất quan trọng bao gồm tổng lợi nhuận, tỷ lệ thắng, profit factor và drawdown tối đa.",
-      "risk_metrics": "Các chỉ số rủi ro như Sharpe Ratio, Sortino Ratio và Recovery Factor giúp đánh giá hiệu quả điều chỉnh theo rủi ro.",
-      "rating": "Xếp hạng tổng thể dựa trên điểm số từ 0-100, tính toán từ nhiều chỉ số khác nhau."
-    },
-    "market_analysis": {
-      "title": "Phân tích điều kiện thị trường",
-      "description": "Tab này phân tích hiệu suất chiến lược trong các điều kiện thị trường khác nhau.",
-      "conditions": "Hiệu suất được phân tích trong các điều kiện thị trường như xu hướng tăng, xu hướng giảm, đi ngang và biến động cao.",
-      "best_worst": "Xác định điều kiện thị trường tốt nhất và tệ nhất cho chiến lược này.",
-      "recommendations": "Đưa ra khuyến nghị về thời điểm nên sử dụng chiến lược này."
-    },
-    "timing_analysis": {
-      "title": "Phân tích thời gian giao dịch",
-      "description": "Tab này phân tích mối quan hệ giữa thời gian giao dịch và hiệu suất.",
-      "hold_time": "Phân tích thời gian nắm giữ tối ưu cho các giao dịch.",
-      "hour_analysis": "Phân tích hiệu suất theo giờ trong ngày để xác định thời điểm giao dịch tốt nhất.",
-      "day_analysis": "Phân tích hiệu suất theo ngày trong tuần."
-    },
-    "loss_analysis": {
-      "title": "Phân tích giao dịch thua lỗ",
-      "description": "Tab này phân tích chi tiết về các giao dịch thua lỗ để tìm ra nguyên nhân và cách cải thiện.",
-      "stats": "Thống kê về số lượng, tỷ lệ, và mức độ thua lỗ trung bình.",
-      "patterns": "Phát hiện các mẫu thua lỗ lặp lại và đề xuất giải pháp.",
-      "worst_trades": "Phân tích các giao dịch thua lỗ nặng nhất để tìm nguyên nhân."
-    },
-    "parameter_optimization": {
-      "title": "Tối ưu hóa tham số",
-      "description": "Tab này phân tích các tham số chiến lược để tìm ra cấu hình tối ưu.",
-      "current_vs_optimal": "So sánh tham số hiện tại với tham số được đề xuất.",
-      "improvement": "Ước tính mức độ cải thiện khi sử dụng tham số được đề xuất.",
-      "sensitivity": "Phân tích độ nhạy của các tham số để xác định mức độ ảnh hưởng đến hiệu suất."
-    }
-  },
-  "strategies": {
-    "moving_average": {
-      "title": "Chiến lược Moving Average Crossover",
-      "description": "Chiến lược này dựa trên sự giao cắt của hai đường trung bình động (MA).",
-      "buy_signal": "Tín hiệu MUA xuất hiện khi MA ngắn cắt lên trên MA dài.",
-      "sell_signal": "Tín hiệu BÁN xuất hiện khi MA ngắn cắt xuống dưới MA dài.",
-      "parameters": "Các tham số: SHORT_MA_PERIOD (mặc định: 9), LONG_MA_PERIOD (mặc định: 20)."
-    },
-    "rsi": {
-      "title": "Chiến lược RSI (Relative Strength Index)",
-      "description": "Chiến lược này dựa trên chỉ báo RSI để xác định vùng quá mua/quá bán.",
-      "buy_signal": "Tín hiệu MUA xuất hiện khi RSI tăng từ vùng quá bán (dưới 30).",
-      "sell_signal": "Tín hiệu BÁN xuất hiện khi RSI giảm từ vùng quá mua (trên 70).",
-      "parameters": "Các tham số: RSI_PERIOD (mặc định: 14), ngưỡng quá bán (30), ngưỡng quá mua (70)."
-    }
-  },
-  "risk_management": {
-    "title": "Quản lý rủi ro",
-    "description": "Quản lý rủi ro là yếu tố quan trọng trong giao dịch.",
-    "position_sizing": "Kích thước vị thế được tính dựa trên tỷ lệ phần trăm rủi ro của số dư tài khoản và được tự động điều chỉnh để tính đến phí giao dịch.",
-    "stop_loss": "Stop Loss (SL) là mức giá tại đó vị thế sẽ tự động đóng để hạn chế tổn thất. Khi giá di chuyển bất lợi và chạm mức SL, bot sẽ tự động đóng vị thế.",
-    "take_profit": "Take Profit (TP) là mức giá tại đó vị thế sẽ tự động đóng để thu lợi nhuận. Khi giá di chuyển có lợi và chạm mức TP, bot sẽ tự động chốt lời.",
-    "trailing_stop": "Trailing Stop là một loại Stop Loss động giúp bảo vệ lợi nhuận trong khi vẫn cho phép giá tiếp tục phát triển theo hướng có lợi. Khi giá di chuyển có lợi, Trailing Stop sẽ 'di chuyển' theo để duy trì khoảng cách nhất định với giá hiện tại. Khi giá đảo chiều và chạm mức Trailing Stop, vị thế sẽ được đóng tự động.",
-    "auto_sltp": "Khi bật tính năng này, mỗi vị thế mở mới sẽ tự động được đặt mức SL và TP. Mức SL được tính bằng giá vào lệnh - (giá vào lệnh × % Stop Loss). Mức TP được tính bằng giá vào lệnh + (giá vào lệnh × % Take Profit)."
-  },
-  "trading_modes": {
-    "demo": {
-      "title": "Chế độ DEMO",
-      "description": "Trong chế độ này, bot chỉ mô phỏng giao dịch mà không thực sự đặt lệnh.",
-      "purpose": "Mục đích là để kiểm tra chiến lược và làm quen với giao diện trước khi giao dịch thật.",
-      "limitations": "Trong DEMO, lệnh stop-loss và take-profit chỉ được mô phỏng, không thực sự đặt trên sàn."
-    },
-    "live": {
-      "title": "Chế độ LIVE",
-      "description": "Trong chế độ này, bot sẽ thực hiện giao dịch thật trên tài khoản Binance của bạn.",
-      "warning": "Đảm bảo bạn đã kiểm tra chiến lược trong DEMO trước khi chuyển sang chế độ LIVE.",
-      "requirements": "Yêu cầu API key Binance với quyền giao dịch."
-    }
-  },
-  "sltp_help": {
-    "title": "Stop Loss và Take Profit",
-    "description": "Stop Loss (SL) và Take Profit (TP) là các công cụ quản lý rủi ro quan trọng trong giao dịch.",
-    "stop_loss_explanation": "Stop Loss là mức giá mà bot sẽ tự động bán để giới hạn khoản lỗ của bạn. Ví dụ: Nếu bạn đặt Stop Loss 2%, bot sẽ bán khi giá giảm 2% so với giá mua vào.",
-    "take_profit_explanation": "Take Profit là mức giá mà bot sẽ tự động bán để chốt lời. Ví dụ: Nếu bạn đặt Take Profit 4%, bot sẽ bán khi giá tăng 4% so với giá mua vào.",
-    "calculation": "Bot sẽ tự động tính toán giá Stop Loss và Take Profit dựa trên phần trăm bạn đặt và giá mua vào.",
-    "auto_mode": "Khi bật chức năng SL/TP tự động, bot sẽ đặt lệnh Stop Loss và Take Profit ngay sau khi mua vào.",
-    "fee_consideration": "Phí giao dịch được tính vào khi đánh giá lợi nhuận/lỗ thực tế. Nên đặt Take Profit cao hơn tổng phí giao dịch ít nhất 2-3 lần."
-  },
-  "trailing_stop_help": {
-    "title": "Trailing Stop",
-    "description": "Trailing Stop là một loại Stop Loss động, tự động điều chỉnh theo biến động giá có lợi.",
-    "how_it_works": "Thay vì cố định ở một mức giá, Trailing Stop sẽ di chuyển theo giá thị trường khi có lợi nhuận, nhưng vẫn giữ nguyên khi thị trường đi ngược lại.",
-    "benefits": "Trailing Stop giúp bạn chốt lời trong xu hướng tăng mà không cần đặt Take Profit cố định, đồng thời bảo vệ lợi nhuận đã có khi thị trường đảo chiều.",
-    "example": "Ví dụ: Bạn mua với giá $1.00 và đặt Trailing Stop 5%. Ban đầu, Stop sẽ đặt ở $0.95. Khi giá tăng lên $1.10, Stop sẽ tự động điều chỉnh lên $1.045 (= $1.10 - 5%). Nếu giá tiếp tục tăng lên $1.20, Stop sẽ theo lên $1.14. Khi giá giảm xuống dưới Stop, bot sẽ bán để bảo vệ lợi nhuận.",
-    "configuration": "Bạn có thể cấu hình tham số Trailing Stop Offset trong phần cài đặt quản lý rủi ro.",
-    "fee_consideration": "Trailing Stop tự động tính toán ngưỡng kích hoạt để đảm bảo lợi nhuận sau khi trừ phí giao dịch."
-  },
-  "trading_fees_help": {
-    "title": "Phí giao dịch",
-    "description": "Bot tự động tính toán và điều chỉnh kích thước vị thế để tính đến phí giao dịch trên Binance.",
-    "fee_types": {
-      "maker": "Phí maker áp dụng khi bạn đặt lệnh giới hạn (limit order) không được thực hiện ngay lập tức và được thêm vào sổ lệnh.",
-      "taker": "Phí taker áp dụng khi lệnh của bạn được thực hiện ngay lập tức (thường là lệnh thị trường - market order)."
-    },
-    "default_fees": "Mặc định phí maker và taker đều là 0.1% (0.001), nhưng có thể thay đổi tùy theo cấp VIP của bạn trên Binance.",
-    "fee_calculation": "Bot tự động giảm kích thước vị thế để tính đến cả phí mua và bán, đảm bảo tổng phí không vượt quá mức rủi ro đã cài đặt.",
-    "position_adjustment": "Phí được tính vào kích thước vị thế để đảm bảo không giao dịch quá số lượng token bạn có thể mua/bán sau khi trừ phí.",
-    "backtest_fees": "Trong backtest, phí giao dịch được mô phỏng chính xác như giao dịch thực để đảm bảo kết quả phản ánh đúng hiệu suất thực tế.",
-    "fee_display": "Phí giao dịch được hiển thị trong lịch sử giao dịch và được sử dụng để tính toán chính xác lợi nhuận ròng."
-  },
-  "min_volatility_help": {
-    "title": "Ngưỡng biến động tối thiểu",
-    "description": "Tính năng này giúp bot chỉ giao dịch khi biến động thị trường đủ lớn để đảm bảo lợi nhuận sau phí.",
-    "purpose": "Mục đích chính là tránh các giao dịch có xác suất lỗ cao do phí giao dịch trong thị trường ít biến động.",
-    "how_it_works": "Bot tính toán biến động giá trong một khoảng thời gian (mặc định là 15 nến) và so sánh với ngưỡng tối thiểu (mặc định là 0.15%).",
-    "calculation": "Biến động được tính bằng ((giá cao nhất - giá thấp nhất) / giá trung bình) * 100% trong khung thời gian được cấu hình.",
-    "recommendation": "Nên đặt ngưỡng biến động ít nhất gấp 1.5 lần tổng phí giao dịch (mua + bán) để đảm bảo khả năng sinh lời.",
-    "configuration": "Bạn có thể điều chỉnh ngưỡng biến động tối thiểu trong cài đặt chiến lược Enhanced qua tham số MIN_VOLATILITY."
-  },
-  "loss_analysis_help": {
-    "title": "Phân tích giao dịch thua lỗ",
-    "description": "Tính năng này phân tích các giao dịch thua lỗ để xác định mẫu và đề xuất cải thiện.",
-    "patterns_detected": {
-      "consecutive_losses": "Phát hiện chuỗi thua lỗ liên tiếp, giúp xác định khi nào nên tạm dừng giao dịch.",
-      "timing_issues": "Phân tích thời điểm trong ngày/tuần có tỷ lệ thua cao nhất.",
-      "after_wins": "Phát hiện mẫu thua lỗ sau các giao dịch thắng lớn (tâm lý quá tự tin)."
-    },
-    "metrics": {
-      "average_loss": "Tính toán mức lỗ trung bình và độ lệch chuẩn.",
-      "max_consecutive": "Số lượng giao dịch thua lỗ liên tiếp lớn nhất.",
-      "recovery_rate": "Tốc độ phục hồi sau các giao dịch thua lỗ."
-    },
-    "recommendations": "Bot sẽ cung cấp đề xuất cụ thể để cải thiện hiệu suất dựa trên mẫu thua lỗ được phát hiện.",
-    "accessing": "Truy cập phân tích này qua tab Phân tích nâng cao > Phân tích thua lỗ sau khi chạy backtest."
-  },
-  "signal_analysis_help": {
-    "title": "Phân tích tín hiệu giao dịch",
-    "description": "Tính năng này phân tích chất lượng và độ tin cậy của các tín hiệu giao dịch được tạo ra.",
-    "metrics": {
-      "accuracy": "Tỷ lệ tín hiệu dẫn đến giao dịch có lãi.",
-      "signal_strength": "Đo lường mức độ mạnh yếu của tín hiệu dựa trên nhiều chỉ báo.",
-      "false_signals": "Phát hiện và phân loại tín hiệu giả (tín hiệu không dẫn đến xu hướng thực sự)."
-    },
-    "correlation": "Phân tích mối tương quan giữa tín hiệu và biến động thị trường, khối lượng giao dịch.",
-    "confirmation": "Xác định mức độ xác nhận cần thiết giữa các chỉ báo để tạo tín hiệu đáng tin cậy.",
-    "usage": "Để sử dụng chức năng này, xuất tín hiệu từ tab Tín hiệu & Giao dịch, sau đó sử dụng công cụ 'Phân tích tín hiệu'."
-  },
-  "diagnostics_help": {
-    "title": "Chẩn đoán hệ thống",
-    "description": "Công cụ này kiểm tra và khắc phục các vấn đề tiềm ẩn với bot giao dịch.",
-    "checks": {
-      "api_connection": "Kiểm tra kết nối với Binance API.",
-      "websocket": "Kiểm tra kết nối websocket để nhận dữ liệu thời gian thực.",
-      "data_integrity": "Kiểm tra tính toàn vẹn của dữ liệu lịch sử và giao dịch.",
-      "system_resources": "Kiểm tra tài nguyên hệ thống (CPU, RAM, disk)."
-    },
-    "troubleshooting": {
-      "reconnect": "Tự động thử kết nối lại nếu phát hiện mất kết nối.",
-      "repair_data": "Cố gắng khôi phục dữ liệu bị hỏng nếu có thể.",
-      "clear_cache": "Xóa bộ nhớ cache để giải quyết vấn đề hiệu suất."
-    },
-    "logs": "Tạo báo cáo chẩn đoán chi tiết để hỗ trợ khắc phục sự cố.",
-    "access": "Truy cập chức năng này qua menu Công cụ > Chẩn đoán hệ thống."
-  },
-  "enhanced_strategy_help": {
-    "title": "Chiến lược Enhanced",
-    "description": "Chiến lược Enhanced kết hợp nhiều chỉ báo kỹ thuật để có tín hiệu giao dịch chính xác hơn.",
-    "indicators": {
-      "moving_averages": "Sử dụng 3 đường MA (ngắn, dài và xu hướng) để xác định xu hướng thị trường.",
-      "rsi": "Sử dụng RSI để xác định vùng quá mua/quá bán.",
-      "macd": "Phát hiện điểm giao cắt MACD và Signal Line để xác định điểm vào lệnh.",
-      "bollinger_bands": "Phát hiện breakout hoặc rejection từ dải Bollinger Band."
-    },
-    "parameters": {
-      "ma_periods": "MA_SHORT (9), MA_LONG (21), MA_TREND (50)",
-      "rsi_settings": "RSI_PERIOD (14), OVERBOUGHT (70), OVERSOLD (30)",
-      "bb_settings": "BB_PERIOD (20), BB_STD (2.0)",
-      "confirmation": "MIN_CONFIRMATION (2) - Số chỉ báo tối thiểu phải xác nhận tín hiệu.",
-      "volatility": "MIN_VOLATILITY (0.15) - Ngưỡng biến động tối thiểu để giao dịch (%)"
-    },
-    "volatility_note": "Tham số MIN_VOLATILITY đặc biệt quan trọng vì đảm bảo bot chỉ giao dịch khi biến động thị trường đủ lớn để bù đắp phí giao dịch."
-  },
-  "fee_adjusted_position_help": {
-    "title": "Vị thế điều chỉnh theo phí",
-    "description": "Bot tự động điều chỉnh kích thước vị thế để tính đến phí giao dịch, đảm bảo tuân thủ mức quản lý rủi ro đã cài đặt.",
-    "calculation": "Kích thước vị thế được giảm một lượng đủ để bù đắp phí giao dịch cả khi mua và bán.",
-    "formula": "adjusted_quantity = base_quantity / (1 + 2 × fee_rate)",
-    "example": "Với phí 0.1% cho cả maker và taker, kích thước vị thế sẽ giảm khoảng 0.2% để đảm bảo tổng số tiền (bao gồm phí) không vượt quá mức rủi ro đã cài đặt.",
-    "benefits": "Cách tính này giúp đảm bảo quản lý vốn chính xác hơn và tránh vượt quá hạn mức rủi ro đã đặt."
   }
 }

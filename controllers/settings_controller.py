@@ -125,28 +125,47 @@ class SettingsController:
             'rsi_period': Config.RSI_PERIOD
         }
     
-    def save_strategy_settings(self, strategy=None, short_ma=None, long_ma=None, rsi_period=None):
-        """Lưu cài đặt chiến lược giao dịch - Luôn sử dụng Enhanced"""
+    def save_strategy_settings(self, strategy_settings):
+        """Lưu cài đặt chiến lược"""
         try:
-            # Không cần tham số strategy vì chỉ hỗ trợ Enhanced
-            strategy_internal_name = "enhanced"
+            # Cập nhật cài đặt trong Config
+            from config.settings import Config
             
-            # Cập nhật Config
-            config_data = {'STRATEGY_NAME': strategy_internal_name}
+            # Enhanced Strategy
+            if 'ma_short' in strategy_settings:
+                Config.ENHANCED_MA_SHORT = strategy_settings['ma_short']
+            if 'ma_long' in strategy_settings:
+                Config.ENHANCED_MA_LONG = strategy_settings['ma_long']
+            if 'ma_trend' in strategy_settings:
+                Config.ENHANCED_MA_TREND = strategy_settings['ma_trend']
+            if 'rsi_period' in strategy_settings:
+                Config.ENHANCED_RSI_PERIOD = strategy_settings['rsi_period']
+            if 'rsi_overbought' in strategy_settings:
+                Config.ENHANCED_RSI_OVERBOUGHT = strategy_settings['rsi_overbought']
+            if 'rsi_oversold' in strategy_settings:
+                Config.ENHANCED_RSI_OVERSOLD = strategy_settings['rsi_oversold']
+            if 'macd_fast' in strategy_settings:
+                Config.ENHANCED_MACD_FAST = strategy_settings['macd_fast']
+            if 'macd_slow' in strategy_settings:
+                Config.ENHANCED_MACD_SLOW = strategy_settings['macd_slow']
+            if 'macd_signal' in strategy_settings:
+                Config.ENHANCED_MACD_SIGNAL = strategy_settings['macd_signal']
+            if 'min_confirmation' in strategy_settings:
+                Config.ENHANCED_MIN_CONFIRMATION = strategy_settings['min_confirmation']
+            if 'min_volatility' in strategy_settings:
+                Config.ENHANCED_MIN_VOLATILITY = strategy_settings['min_volatility']
             
-            # Tham số Enhanced từ UI nên đã được cập nhật trực tiếp 
-            # vào Config trong StrategySettingsWidget.save_settings()
+            # Lưu thay đổi vào file
+            self._save_config_to_file()
             
-            # Lưu vào file
-            self._save_config_to_file(config_data)
-            
-            # Khởi tạo lại chiến lược
-            if hasattr(self.bot_controller, 'reinitialize_strategy'):
+            # Tạo một sự kiện hoặc thông báo để chiến lược hiện tại cập nhật tham số
+            if self.bot_controller and hasattr(self.bot_controller, 'reinitialize_strategy'):
                 self.bot_controller.reinitialize_strategy()
             
+            logger.info(f"Đã lưu cài đặt chiến lược: {strategy_settings}")
             return True
         except Exception as e:
-            logger.error(f"Lỗi khi lưu cài đặt chiến lược: {str(e)}")
+            logger.error(f"Lỗi khi lưu cài đặt chiến lược: {e}")
             return False
 
     def _convert_strategy_name(self, ui_strategy_name):

@@ -1,9 +1,12 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
                            QTableWidget, QTableWidgetItem, QPushButton, 
-                           QGroupBox, QHeaderView, QDoubleSpinBox, QFileDialog, QMessageBox)
-from PyQt5.QtCore import Qt, QTimer
+                           QGroupBox, QHeaderView, QDoubleSpinBox, QFileDialog, QMessageBox, QComboBox, QCheckBox)
+from PyQt5.QtCore import Qt, QTimer, QDateTime
 from PyQt5.QtGui import QColor, QBrush
-from gui.utils import create_label, StyleSheet, add_help_button  # Đảm bảo add_help_button có trong import
+from gui.utils import create_label, StyleSheet, add_help_button, format_number
+from utils.logger import logger
+import time
+import datetime
 
 class SignalHistoryWidget(QGroupBox):
     def __init__(self, title, parent=None):
@@ -18,6 +21,7 @@ class SignalHistoryWidget(QGroupBox):
         self.table.setHorizontalHeaderLabels(["Thời gian", "Symbol", "Tín hiệu", "Giá", "MA ngắn/dài"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setAlternatingRowColors(True)
+        self.table.setSortingEnabled(False)  # Bỏ cho phép sắp xếp các cột
         
         layout.addWidget(self.table)
         
@@ -31,7 +35,28 @@ class SignalHistoryWidget(QGroupBox):
             self.table.insertRow(row)
             
             # Thêm thời gian
-            time_item = QTableWidgetItem(signal.get('timestamp', ''))
+            time_item = QTableWidgetItem()
+            
+            # Xử lý timestamp có thể là chuỗi hoặc số
+            timestamp = signal.get('timestamp', '')
+            try:
+                # Nếu timestamp là chuỗi định dạng thời gian ISO
+                if isinstance(timestamp, str):
+                    # Chuyển từ chuỗi thời gian sang hiển thị trực tiếp
+                    display_time = timestamp
+                    time_item.setText(display_time)
+                elif isinstance(timestamp, (int, float)):
+                    # Nếu đã là timestamp số, chuyển sang hiển thị dạng chuỗi
+                    dt = QDateTime.fromSecsSinceEpoch(int(timestamp))
+                    display_time = dt.toString("yyyy-MM-dd HH:mm:ss")
+                    time_item.setText(display_time)
+                else:
+                    # Trường hợp không xác định
+                    time_item.setText(str(timestamp))
+            except Exception as e:
+                logger.error(f"Lỗi xử lý timestamp: {e}")
+                time_item.setText(str(timestamp))
+                
             self.table.setItem(row, 0, time_item)
             
             # Thêm symbol
@@ -51,15 +76,12 @@ class SignalHistoryWidget(QGroupBox):
             
             # Thêm giá với định dạng thập phân
             price = signal.get('price', 0)
-            # Sửa: Định dạng giá với 8 chữ số thập phân
             price_item = QTableWidgetItem(f"{price:.8f}" if price else "")
             self.table.setItem(row, 3, price_item)
             
             # Thêm thông tin MA
             short_ma = signal.get('short_ma', 0)
             long_ma = signal.get('long_ma', 0)
-            
-            # Sửa: Định dạng thập phân cho các giá trị MA
             ma_info = f"{short_ma:.8f} / {long_ma:.8f}" if short_ma and long_ma else ""
             ma_item = QTableWidgetItem(ma_info)
             self.table.setItem(row, 4, ma_item)
@@ -136,47 +158,34 @@ class ManualTradingWidget(QGroupBox):
         quantity = self.quantity_input.value()
         result = self.bot_controller.execute_buy(quantity)
         
-        from PyQt5.QtWidgets import QMessageBox
-        
         if result is None:
             QMessageBox.warning(self, "Lỗi giao dịch", "Không thể thực hiện lệnh mua")
         elif isinstance(result, dict):
             if 'success' in result and result['success'] == False:
-                # This is an explicit error response
                 QMessageBox.warning(self, "Lỗi giao dịch", result.get('error', 'Không thể thực hiện lệnh mua'))
             elif 'price' in result:
-                # This is a success response
                 QMessageBox.information(self, "Giao dịch thành công", 
                                       f"Đã thực hiện MUA {quantity} tại giá {result.get('price', 'N/A')}")
             else:
-                # This is an unknown response format
                 QMessageBox.warning(self, "Lỗi giao dịch", "Phản hồi không xác định từ hệ thống")
         else:
-            # This is an unexpected response type
             QMessageBox.warning(self, "Lỗi giao dịch", "Phản hồi không xác định từ hệ thống")
     
     def execute_sell(self):
         quantity = self.quantity_input.value()
         result = self.bot_controller.execute_sell(quantity)
         
-        from PyQt5.QtWidgets import QMessageBox
-        
-        # Improved error detection - handle both formats of error response
         if result is None:
             QMessageBox.warning(self, "Lỗi giao dịch", "Không thể thực hiện lệnh bán")
         elif isinstance(result, dict):
             if 'success' in result and result['success'] == False:
-                # This is an explicit error response
                 QMessageBox.warning(self, "Lỗi giao dịch", result.get('error', 'Không thể thực hiện lệnh bán'))
             elif 'price' in result:
-                # This is a success response
                 QMessageBox.information(self, "Giao dịch thành công", 
                                       f"Đã thực hiện BÁN {quantity} tại giá {result.get('price', 'N/A')}")
             else:
-                # This is an unknown response format
                 QMessageBox.warning(self, "Lỗi giao dịch", "Phản hồi không xác định từ hệ thống")
         else:
-            # This is an unexpected response type
             QMessageBox.warning(self, "Lỗi giao dịch", "Phản hồi không xác định từ hệ thống")
 
 
@@ -236,9 +245,6 @@ class OpenOrdersWidget(QGroupBox):
         row = selected_items[0].row()
         order_id = self.table.item(row, 0).text()
         symbol = self.table.item(row, 1).text()
-        
-        # Gọi controller để hủy lệnh
-        # self.bot_controller.cancel_order(symbol, order_id)
 
 
 class SignalsTab(QWidget):
@@ -263,6 +269,16 @@ class SignalsTab(QWidget):
         
         # Thêm nút trợ giúp
         add_help_button(self, header_layout, "tabs.signals")
+        
+        # Thêm combo box cho số lượng tín hiệu hiển thị
+        self.signal_limit_label = QLabel("Số lượng tín hiệu:")
+        header_layout.addWidget(self.signal_limit_label)
+        
+        self.signal_limit_combo = QComboBox()
+        self.signal_limit_combo.addItems(["20", "50", "100", "200", "500", "Tất cả"])
+        self.signal_limit_combo.setCurrentIndex(0)  # Mặc định là 20
+        self.signal_limit_combo.currentIndexChanged.connect(self.update_signals_table)
+        header_layout.addWidget(self.signal_limit_combo)
         
         header_layout.addStretch()
         layout.addLayout(header_layout)
@@ -299,7 +315,6 @@ class SignalsTab(QWidget):
         
         layout.addLayout(buttons_layout)
     
-    # Adding the missing method
     def clear_signals(self):
         """Xóa lịch sử tín hiệu"""
         reply = QMessageBox.question(
@@ -313,7 +328,6 @@ class SignalsTab(QWidget):
         if reply == QMessageBox.Yes:
             if self.bot_controller.reset_signals():
                 QMessageBox.information(self, "Thành công", "Đã xóa lịch sử tín hiệu.")
-                # Cập nhật bảng tín hiệu sau khi xóa
                 self.update_signals_table()
             else:
                 QMessageBox.warning(self, "Lỗi", "Không thể xóa lịch sử tín hiệu.")
@@ -345,7 +359,6 @@ class SignalsTab(QWidget):
     def analyze_signals(self):
         """Mở hộp thoại để chọn tệp JSON và phân tích tín hiệu"""
         try:
-            # Mở hộp thoại chọn file
             file_dialog = QFileDialog()
             file_dialog.setNameFilter("JSON files (*.json)")
             file_dialog.setFileMode(QFileDialog.ExistingFile)
@@ -356,14 +369,11 @@ class SignalsTab(QWidget):
                     filepath = files[0]
                     from analysis.signal_analyzer import SignalAnalyzer
                     
-                    # Phân tích tín hiệu
                     analyzer = SignalAnalyzer()
                     if analyzer.load_from_file(filepath):
-                        # Tạo báo cáo và đồ thị
                         report_path = analyzer.generate_report()
                         plots = analyzer.plot_signals()
                         
-                        # Hiển thị thông báo thành công và mở báo cáo
                         reply = QMessageBox.information(
                             self,
                             "Phân tích tín hiệu thành công",
@@ -373,7 +383,6 @@ class SignalsTab(QWidget):
                         )
                         
                         if reply == QMessageBox.Yes:
-                            # Mở báo cáo bằng trình duyệt mặc định
                             import webbrowser
                             webbrowser.open(report_path)
                     else:
@@ -390,7 +399,6 @@ class SignalsTab(QWidget):
             )
 
     def update_data(self):
-        # Lấy dữ liệu từ bot controller và cập nhật UI
         signals = self.bot_controller.get_signal_history()
         self.signal_history.update_signals(signals)
         
@@ -400,114 +408,14 @@ class SignalsTab(QWidget):
     def update_signals_table(self):
         """Cập nhật bảng tín hiệu giao dịch"""
         try:
-            signals = self.bot_controller.get_signal_history()
+            limit_text = self.signal_limit_combo.currentText()
+            if limit_text == "Tất cả":
+                limit = None
+            else:
+                limit = int(limit_text)
             
-            # Xóa dữ liệu cũ
-            self.signals_table.setRowCount(0)
+            signals = self.bot_controller.get_signal_history(limit=limit)
             
-            # Đổ dữ liệu mới
-            for row, signal in enumerate(reversed(signals)):  # Hiển thị tín hiệu mới nhất ở trên cùng
-                self.signals_table.insertRow(row)
-                
-                # Thời gian
-                time_item = QTableWidgetItem(signal.get('timestamp', ''))
-                self.signals_table.setItem(row, 0, time_item)
-                
-                # Symbol
-                symbol_item = QTableWidgetItem(signal.get('symbol', ''))
-                self.signals_table.setItem(row, 1, symbol_item)
-                
-                # Tín hiệu
-                signal_text = signal.get('signal', '')
-                signal_item = QTableWidgetItem(signal_text)
-                
-                # Đổi màu tùy theo loại tín hiệu
-                if signal_text == 'BUY':
-                    signal_item.setForeground(QBrush(QColor("green")))
-                elif signal_text == 'SELL':
-                    signal_item.setForeground(QBrush(QColor("red")))
-                    
-                self.signals_table.setItem(row, 2, signal_item)
-                
-                # Giá - Sửa để hiển thị đúng định dạng số thập phân
-                price = signal.get('price', 0)
-                # Định dạng giá theo số thập phân với 8 chữ số sau dấu phẩy
-                price_text = f"{price:.8f}"
-                price_item = QTableWidgetItem(price_text)
-                self.signals_table.setItem(row, 3, price_item)
-                
+            self.signal_history.update_signals(signals)
         except Exception as e:
-            print(f"Lỗi khi cập nhật bảng tín hiệu: {e}")
-
-    def update_trades_table(self):
-        """Cập nhật bảng giao dịch"""
-        try:
-            trades = self.bot_controller.get_recent_trades()
-            
-            # Xóa dữ liệu cũ
-            self.trades_table.setRowCount(0)
-            
-            # Đổ dữ liệu mới
-            for row, trade in enumerate(reversed(trades)):
-                self.trades_table.insertRow(row)
-                
-                # Thời gian
-                time_item = QTableWidgetItem(trade.get('timestamp', ''))
-                self.trades_table.setItem(row, 0, time_item)
-                
-                # Symbol
-                symbol_item = QTableWidgetItem(trade.get('symbol', ''))
-                self.trades_table.setItem(row, 1, symbol_item)
-                
-                # Loại giao dịch
-                side = trade.get('side', '')
-                side_item = QTableWidgetItem(side)
-                
-                if side == 'BUY':
-                    side_item.setForeground(QBrush(QColor("green")))
-                else:
-                    side_item.setForeground(QBrush(QColor("red")))
-                    
-                self.trades_table.setItem(row, 2, side_item)
-                
-                # Giá - Sửa để hiển thị đúng định dạng số thập phân
-                price = trade.get('price', 0)
-                price_text = f"{price:.8f}"
-                self.trades_table.setItem(row, 3, QTableWidgetItem(price_text))
-                
-                # Số lượng - Cũng cần định dạng số thập phân nếu là số nhỏ
-                quantity = trade.get('quantity', 0)
-                quantity_text = f"{quantity:.8f}" if quantity < 0.1 else f"{quantity:.4f}"
-                self.trades_table.setItem(row, 4, QTableWidgetItem(quantity_text))
-                
-        except Exception as e:
-            print(f"Lỗi khi cập nhật bảng giao dịch: {e}")
-
-    def update_pnl(self):
-        """Cập nhật thông tin lãi/lỗ"""
-        try:
-            pnl_data = self.bot_controller.get_pnl_data()
-            
-            if pnl_data:
-                total_buy = pnl_data.get('total_buy_value', 0)
-                total_sell = pnl_data.get('total_sell_value', 0)
-                pnl = pnl_data.get('pnl', 0)
-                pnl_percent = pnl_data.get('pnl_percent', 0)
-                
-                # Cập nhật labels với định dạng số thập phân
-                self.total_buy_value.setText(f"${total_buy:.2f}")
-                self.total_sell_value.setText(f"${total_sell:.2f}")
-                
-                # Định dạng PNL với số thập phân và màu sắc
-                pnl_text = f"${pnl:.2f} ({pnl_percent:.2f}%)"
-                self.total_pnl_value.setText(pnl_text)
-                
-                if pnl > 0:
-                    self.total_pnl_value.setStyleSheet("color: green; font-weight: bold;")
-                elif pnl < 0:
-                    self.total_pnl_value.setStyleSheet("color: red; font-weight: bold;")
-                else:
-                    self.total_pnl_value.setStyleSheet("font-weight: bold;")
-                    
-        except Exception as e:
-            print(f"Lỗi khi cập nhật thông tin PnL: {e}")
+            logger.error(f"Lỗi khi cập nhật bảng tín hiệu: {e}")

@@ -150,3 +150,19 @@ class TradeController:
     def reset_trade_history(self):
         """Alias cho reset_trades để giữ tính nhất quán API"""
         return self.reset_trades()
+
+    def get_signals(self):
+        """
+        Lấy danh sách tín hiệu giao dịch
+        
+        Returns:
+        --------
+        list
+            Danh sách tín hiệu giao dịch
+        """
+        try:
+            # Trả về danh sách tín hiệu đã lưu trữ
+            return self.signals.copy()
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy tín hiệu: {e}")
+            return []
