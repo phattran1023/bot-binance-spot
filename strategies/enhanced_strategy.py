@@ -417,6 +417,18 @@ class EnhancedStrategy(BaseStrategy):
         # Log chi tiết về số lượng tín hiệu
         logger.debug(f"Tín hiệu mua: {buy_count}/{self.min_confirmation}, Tín hiệu bán: {sell_count}/{self.min_confirmation}")
         
+        # THÊM MỚI: Kiểm tra đa dạng tín hiệu mua - Đảm bảo không chỉ dựa vào "Above Trend MA"
+        if "Above Trend MA" in buy_signals:
+            # Lọc ra các tín hiệu mua không phải "Above Trend MA"
+            other_buy_signals = [signal for signal in buy_signals if signal != "Above Trend MA"]
+            
+            # Nếu chỉ có tín hiệu "Above Trend MA" mà không có tín hiệu mua khác
+            if len(other_buy_signals) == 0:
+                logger.warning("Chỉ phát hiện tín hiệu 'Above Trend MA' mà không có tín hiệu mua khác. Cần thêm xác nhận.")
+                # Giảm số đếm tín hiệu mua xuống 1 để bắt buộc cần thêm tín hiệu khác
+                buy_count = 1
+                logger.info(f"Điều chỉnh số tín hiệu mua: {buy_count} (cần đa dạng tín hiệu)")
+        
         # Xác định tín hiệu mới dựa trên số lượng tín hiệu mua/bán
         new_signal = "HOLD"
         if buy_count > sell_count and buy_count >= self.min_confirmation:
@@ -425,6 +437,11 @@ class EnhancedStrategy(BaseStrategy):
             new_signal = "SELL"
         else:
             logger.info(f"Không đủ tín hiệu xác nhận: Mua={buy_count}, Bán={sell_count}, Yêu cầu={self.min_confirmation}")
+        
+        if buy_signals:
+            logger.info(f"Danh sách tín hiệu mua: {', '.join(buy_signals)}")
+        if sell_signals:
+            logger.info(f"Danh sách tín hiệu bán: {', '.join(sell_signals)}")
         
         # Kiểm tra xác nhận liên tiếp
         if new_signal == previous_signal and new_signal != "HOLD":

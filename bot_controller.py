@@ -242,6 +242,10 @@ class BotController:
         except Exception as e:
             logger.error(f"Lỗi xử lý dữ liệu kline: {e}")
     
+    def _get_mode_indicator(self):
+        """Return the appropriate mode indicator for logging"""
+        return "[DEMO]" if Config.DEMO_MODE else "[LIVE]"
+
     def _analyze_and_trade(self, symbol):
         """Phân tích và tạo tín hiệu giao dịch khi có nến mới"""
         try:
@@ -328,6 +332,26 @@ class BotController:
                 # Thực hiện giao dịch nếu có tín hiệu và đang ở chế độ LIVE
                 if analysis['signal'] in ['BUY', 'SELL'] and not Config.DEMO_MODE:
                     try:
+                        # THÊM MỚI: Kiểm tra số lượng vị thế mở hiện tại
+                        open_positions = self.position_controller.get_open_positions(symbol)
+                        if len(open_positions) >= Config.MAX_OPEN_TRADES and analysis['signal'] == 'BUY':
+                            logger.warning(f"Bỏ qua tín hiệu MUA - Đã đạt giới hạn vị thế mở tối đa ({len(open_positions)}/{Config.MAX_OPEN_TRADES})")
+                            return
+                        
+                        # THÊM MỚI: Kiểm tra tín hiệu liên tiếp để tránh mở vị thế lặp
+                        if analysis['signal'] == 'BUY' and len(self.recent_signals) > 1:
+                            last_signal = None
+                            for signal in reversed(self.recent_signals):
+                                if signal.get('signal') in ['BUY', 'SELL']:
+                                    last_signal = signal
+                                    break
+                            
+                            if last_signal and last_signal.get('signal') == 'BUY':
+                                time_diff = (datetime.now() - datetime.strptime(last_signal.get('timestamp'), '%Y-%m-%d %H:%M:%S')).total_seconds() / 60.0
+                                if time_diff < Config.MIN_TIME_BETWEEN_POSITIONS:
+                                    logger.warning(f"Bỏ qua tín hiệu MUA - Đã phát hiện tín hiệu mua trước đó cách đây {time_diff:.1f} phút (cần chờ tối thiểu {Config.MIN_TIME_BETWEEN_POSITIONS} phút)")
+                                    return
+                        
                         # Tính position_size với tối ưu thời gian
                         base_position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
                         
@@ -379,13 +403,33 @@ class BotController:
                                 order = self.trade_controller.trade_executor.place_market_sell(symbol, position_size)
                                 if order:
                                     self.trade_controller.trade_tracker.add_trade(symbol, 'SELL', position_size, self.market_controller.get_current_price(), order['orderId'])
-                                    logger.important(f"💰 [LIVE] ĐÃ BÁN {position_size} {symbol} tại giá {self.market_controller.get_current_price()}")
+                                    logger.important(f"💰 {self._get_mode_indicator()} ĐÃ BÁN {position_size} {symbol} tại giá {self.market_controller.get_current_price()}")
                     except Exception as e:
                         logger.error(f"Error executing trade: {e}")
                 
                 # Trong chế độ DEMO, chỉ ghi lại giao dịch
                 elif analysis['signal'] in ['BUY', 'SELL'] and Config.DEMO_MODE:
                     try:
+                        # THÊM MỚI: Kiểm tra số lượng vị thế mở hiện tại
+                        open_positions = self.position_controller.get_open_positions(symbol)
+                        if len(open_positions) >= Config.MAX_OPEN_TRADES and analysis['signal'] == 'BUY':
+                            logger.warning(f"[DEMO] Bỏ qua tín hiệu MUA - Đã đạt giới hạn vị thế mở tối đa ({len(open_positions)}/{Config.MAX_OPEN_TRADES})")
+                            return
+                        
+                        # THÊM MỚI: Kiểm tra tín hiệu liên tiếp để tránh mở vị thế lặp
+                        if analysis['signal'] == 'BUY' and len(self.recent_signals) > 1:
+                            last_signal = None
+                            for signal in reversed(self.recent_signals):
+                                if signal.get('signal') in ['BUY', 'SELL']:
+                                    last_signal = signal
+                                    break
+                            
+                            if last_signal and last_signal.get('signal') == 'BUY':
+                                time_diff = (datetime.now() - datetime.strptime(last_signal.get('timestamp'), '%Y-%m-%d %H:%M:%S')).total_seconds() / 60.0
+                                if time_diff < Config.MIN_TIME_BETWEEN_POSITIONS:
+                                    logger.warning(f"[DEMO] Bỏ qua tín hiệu MUA - Đã phát hiện tín hiệu mua trước đó cách đây {time_diff:.1f} phút (cần chờ tối thiểu {Config.MIN_TIME_BETWEEN_POSITIONS} phút)")
+                                    return
+                        
                         # Tính position_size với tối ưu thời gian
                         base_position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
                         
@@ -413,15 +457,16 @@ class BotController:
                             
                             # Ghi lại giao dịch
                             self.trade_controller.trade_tracker.add_trade(symbol, 'BUY', position_size, entry_price)
-                            logger.important(f"🔄 [DEMO] BUY {position_size} {symbol} tại giá {entry_price}")
+                            logger.important(f"🔄 {self._get_mode_indicator()} BUY {position_size} {symbol} tại giá {entry_price}")
                             
                         elif position_size and analysis['signal'] == 'SELL':
                             # Đóng tất cả vị thế mở
                             closed_count = self.position_controller.close_all_positions(symbol, self.market_controller.get_current_price())
                             
-                            if closed_count == 0:  # Nếu không có vị thế nào được đóng, tạo lệnh bán mới
-                                self.trade_controller.trade_tracker.add_trade(symbol, 'SELL', position_size, self.market_controller.get_current_price())
-                                logger.important(f"🔄 [DEMO] SELL {position_size} {symbol} tại giá {self.market_controller.get_current_price()}")
+                            if closed_count == 0:  # Nếu không có vị thế nào được đóng
+                                logger.warning(f"{self._get_mode_indicator()} Nhận tín hiệu SELL nhưng không có vị thế nào để đóng cho {symbol}")
+                            else:
+                                logger.important(f"🔄 {self._get_mode_indicator()} Đã đóng {closed_count} vị thế cho {symbol} tại giá {self.market_controller.get_current_price()}")
                                 
                     except Exception as e:
                         logger.error(f"Error recording demo trade: {e}")
@@ -603,6 +648,11 @@ class BotController:
             
             result = self.trade_controller.execute_buy(quantity)
             
+            # Ghi log với chỉ số chế độ động
+            if isinstance(result, dict) and result.get('success'):
+                mode = self._get_mode_indicator()
+                logger.important(f"🔄 {mode} Mua thủ công {quantity} {result.get('symbol', 'unknown')} tại giá {result.get('price', 0)}")
+            
             if isinstance(result, dict) and 'success' in result and result['success'] == False:
                 logger.warning(f"Buy execution returned error: {result.get('error', 'Unknown error')}")
             
@@ -615,6 +665,11 @@ class BotController:
         """Thực hiện lệnh bán thủ công"""
         try:
             result = self.trade_controller.execute_sell(quantity)
+            
+            # Ghi log với chỉ số chế độ động
+            if isinstance(result, dict) and result.get('success'):
+                mode = self._get_mode_indicator()
+                logger.important(f"🔄 {mode} Bán thủ công {quantity} {result.get('symbol', 'unknown')} tại giá {result.get('price', 0)}")
             
             # Log the result for debugging
             if isinstance(result, dict) and 'success' in result and result['success'] == False:

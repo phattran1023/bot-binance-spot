@@ -1,4 +1,5 @@
 import pandas as pd
+from datetime import datetime, timedelta
 from config.settings import Config
 from trading.position_manager import PositionManager
 from risk.risk_manager import RiskManager
@@ -11,9 +12,29 @@ class PositionController:
         self.position_manager = PositionManager()
         self.risk_manager = RiskManager(client, Config)
         self.market_controller = None
+        self.last_position_time = {}
     
     def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=None):
         """Tạo vị thế mới"""
+        # Kiểm tra số lượng vị thế đang mở cho cặp giao dịch
+        open_positions = self.get_open_positions(symbol)
+        
+        # Kiểm tra số lượng vị thế đối đa cho phép
+        max_positions = getattr(Config, 'MAX_OPEN_TRADES', 3)  # Mặc định 3 nếu không tìm thấy trong Config
+        if len(open_positions) >= max_positions:
+            logger.warning(f"Đã đạt giới hạn vị thế cho {symbol}: {len(open_positions)}/{max_positions}. Bỏ qua tín hiệu mua mới.")
+            return None
+        
+        # Kiểm tra thời gian tối thiểu giữa các vị thế
+        current_time = datetime.now()
+        min_time_between_positions = getattr(Config, 'MIN_TIME_BETWEEN_POSITIONS', 10)  # Mặc định 10 phút
+        
+        if symbol in self.last_position_time:
+            time_since_last = (current_time - self.last_position_time[symbol]).total_seconds() / 60.0
+            if time_since_last < min_time_between_positions:
+                logger.warning(f"Thời gian chờ giữa các vị thế cho {symbol} chưa đủ: {time_since_last:.1f}/{min_time_between_positions} phút. Bỏ qua tín hiệu mua mới.")
+                return None
+        
         # Nếu không cung cấp stop_loss và take_profit, tính dựa trên Config
         if stop_loss is None and Config.USE_STOP_LOSS:
             stop_loss = self.risk_manager.set_stop_loss(symbol, entry_price, Config.STOP_LOSS_PERCENT)
@@ -24,8 +45,9 @@ class PositionController:
         # Nếu không chỉ định trailing_stop, lấy từ Config
         if trailing_stop is None:
             trailing_stop = Config.USE_TRAILING_STOP
-            
-        return self.position_manager.create_position(
+        
+        # Tạo vị thế mới
+        position = self.position_manager.create_position(
             symbol,
             entry_price,
             quantity,
@@ -33,6 +55,15 @@ class PositionController:
             take_profit=take_profit,
             trailing_stop=trailing_stop
         )
+        
+        # Cập nhật thời gian mở vị thế cuối cùng
+        self.last_position_time[symbol] = current_time
+        
+        # Log thông tin rõ ràng về số vị thế và thời gian cần chờ
+        mode_indicator = "[DEMO]" if Config.DEMO_MODE else "[LIVE]"
+        logger.important(f"{mode_indicator} Đã mở vị thế mới cho {symbol}. Vị thế mở: {len(open_positions) + 1}/{max_positions}. Chờ {min_time_between_positions} phút cho vị thế tiếp theo.")
+        
+        return position
     
     def close_position(self, position_id, exit_price):
         """Đóng vị thế"""

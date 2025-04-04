@@ -247,8 +247,9 @@ class StrategySettingsWidget(QWidget):
         self.strategy_params_layout.addRow("Xác nhận tối thiểu:", self.min_confirmation_input)
         
         self.min_volatility_input = QDoubleSpinBox()
-        self.min_volatility_input.setRange(0.1, 3.0)
-        self.min_volatility_input.setSingleStep(0.1)
+        self.min_volatility_input.setRange(0.01, 3.0)  # Giảm giá trị tối thiểu xuống 0.01 để nhập được 0.05
+        self.min_volatility_input.setDecimals(2)  # Đảm bảo hiển thị 2 chữ số thập phân
+        self.min_volatility_input.setSingleStep(0.01)  # Giảm bước nhảy xuống 0.01 để điều chỉnh chính xác hơn
         self.min_volatility_input.setValue(0.5)
         self.strategy_params_layout.addRow("Biến động tối thiểu (%):", self.min_volatility_input)
         
@@ -308,7 +309,7 @@ class StrategySettingsWidget(QWidget):
                 QMessageBox.warning(self, "Lỗi", "MACD Fast phải nhỏ hơn MACD Slow.")
                 return
             
-            # Lưu cài đặt vào cài đặt của bot
+            # Lưu cài đặt vào cài đặt của bot - SỬA ĐỔI: Truyền toàn bộ params object
             result = self.bot_controller.settings_controller.save_strategy_settings(enhanced_params)
             
             if result:
@@ -421,6 +422,24 @@ class RiskSettingsWidget(QWidget):
         
         layout.addRow("", trailing_stop_layout)
         
+        # THÊM MỚI: Giới hạn vị thế
+        layout.addRow(QLabel("Giới hạn vị thế:"))
+        
+        # Số lượng vị thế tối đa
+        self.max_positions_input = QSpinBox()
+        self.max_positions_input.setRange(1, 10)
+        self.max_positions_input.setValue(3)
+        self.max_positions_input.setToolTip("Số lượng vị thế mở tối đa được phép cho mỗi cặp giao dịch")
+        layout.addRow("Số vị thế tối đa:", self.max_positions_input)
+        
+        # Thời gian tối thiểu giữa các vị thế
+        self.min_time_input = QSpinBox()
+        self.min_time_input.setRange(1, 60)
+        self.min_time_input.setValue(10)
+        self.min_time_input.setSuffix(" phút")
+        self.min_time_input.setToolTip("Thời gian tối thiểu phải chờ giữa các lần mở vị thế mới")
+        layout.addRow("Thời gian giữa các vị thế:", self.min_time_input)
+        
         # Nút Lưu
         self.save_btn = QPushButton("Lưu thiết lập")
         self.save_btn.clicked.connect(self.save_settings)
@@ -461,12 +480,23 @@ class RiskSettingsWidget(QWidget):
             self.use_sl_tp_checkbox.setChecked(risk_settings.get('use_sl_tp', True))
             self.trailing_stop_checkbox.setChecked(risk_settings.get('trailing_stop', False))
             
+            from config.settings import Config
+            self.max_positions_input.setValue(getattr(Config, 'MAX_OPEN_TRADES', 3))
+            self.min_time_input.setValue(getattr(Config, 'MIN_TIME_BETWEEN_POSITIONS', 10))
+            
     def save_settings(self):
         risk_percent = self.risk_percent_input.value()
         stop_loss = self.stop_loss_input.value() / 100.0
         take_profit = self.take_profit_input.value() / 100.0
         use_sl_tp = self.use_sl_tp_checkbox.isChecked()
         trailing_stop = self.trailing_stop_checkbox.isChecked()
+        
+        max_positions = self.max_positions_input.value()
+        min_time = self.min_time_input.value()
+        
+        from config.settings import Config
+        Config.MAX_OPEN_TRADES = max_positions
+        Config.MIN_TIME_BETWEEN_POSITIONS = min_time
         
         result = self.bot_controller.save_risk_settings(risk_percent, stop_loss, take_profit, use_sl_tp, trailing_stop)
         

@@ -57,7 +57,8 @@ class Config:
     # Advanced trading settings
     USE_STOP_LOSS = True
     USE_TAKE_PROFIT = True
-    MAX_OPEN_TRADES = 3
+    MAX_OPEN_TRADES = 3  # Giới hạn số vị thế mở cho mỗi cặp
+    MIN_TIME_BETWEEN_POSITIONS = 10  # Phút - khoảng thời gian tối thiểu giữa các vị thế
     MIN_VOLUME_24H = 1000000  # Minimum 24h volume in USD to trade a pair
 
     # Adaptive Parameters
@@ -89,8 +90,8 @@ class Config:
     def load_config(cls):
         """Tải cài đặt từ file cấu hình nếu tồn tại"""
         try:
-            # Tìm kiếm file cấu hình
-            config_file = 'config_backup.json'
+            config_file = 'config/user_settings.json'
+            
             if os.path.exists(config_file):
                 with open(config_file, 'r') as f:
                     config_data = json.load(f)
@@ -98,20 +99,22 @@ class Config:
                 # Cập nhật các cài đặt từ file
                 for key, value in config_data.items():
                     if hasattr(cls, key):
-                        # Bỏ qua cài đặt STRATEGY_NAME từ file và luôn sử dụng "enhanced"
                         if key == 'STRATEGY_NAME':
                             continue
                         setattr(cls, key, value)
-                        print(f"Cập nhật cài đặt: {key} = {value}")
                 
                 # Luôn đảm bảo STRATEGY_NAME là "enhanced"
                 cls.STRATEGY_NAME = 'enhanced'
-                print(f"Đã ghi đè chiến lược thành: enhanced (Enhanced Strategy)")
                 
                 print(f"Đã tải cấu hình từ {config_file}")
                 return True
+            else:
+                print("Không tìm thấy file cấu hình, sử dụng cài đặt mặc định")
+                return False
+                
         except Exception as e:
             print(f"Lỗi khi tải cấu hình: {e}")
         return False
 
+# Tải cấu hình khi import module
 Config.load_config()

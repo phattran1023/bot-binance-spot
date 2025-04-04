@@ -170,6 +170,11 @@ class PositionManager:
             if position.position_id == position_id and position.status == "OPEN":
                 position.close(exit_price, reason)
                 self.save_positions()
+                
+                # Thêm indicator chế độ DEMO/LIVE
+                mode_indicator = "[DEMO]" if Config.DEMO_MODE else "[LIVE]"
+                logger.important(f"{mode_indicator} Đóng vị thế {position_id}: {position.symbol} với P&L {position.pnl:.2f} ({position.pnl_percent:.2f}%)")
+                
                 return position
         return None
     
