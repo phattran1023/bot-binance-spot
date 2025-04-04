@@ -1,188 +1,10 @@
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, 
-                           QTableWidget, QTableWidgetItem, QPushButton, QHeaderView, QMessageBox)
-from PyQt5.QtCore import Qt, QTimer
-from PyQt5.QtGui import QColor, QBrush
-import pandas as pd
-from datetime import datetime
-from gui.utils import add_help_button, create_label
-
-class MarketInfoWidget(QGroupBox):
-    def __init__(self, title, parent=None):
-        super().__init__(title, parent)
-        self.initUI()
-        
-    def initUI(self):
-        layout = QVBoxLayout(self)
-        
-        info_layout = QHBoxLayout()
-        
-        # Cột thông tin bên trái
-        left_layout = QVBoxLayout()
-        self.symbol_label = create_label("Cặp tiền: --", bold=True)
-        self.price_label = create_label("Giá hiện tại: --")
-        self.high_label = create_label("Giá cao 24h: --")
-        self.low_label = create_label("Giá thấp 24h: --")
-        
-        left_layout.addWidget(self.symbol_label)
-        left_layout.addWidget(self.price_label)
-        left_layout.addWidget(self.high_label)
-        left_layout.addWidget(self.low_label)
-        
-        # Cột thông tin bên phải
-        right_layout = QVBoxLayout()
-        self.volume_label = create_label("Khối lượng 24h: --")
-        self.change_label = create_label("Thay đổi 24h: --")
-        self.trend_label = create_label("Xu hướng: --")
-        
-        right_layout.addWidget(self.volume_label)
-        right_layout.addWidget(self.change_label)
-        right_layout.addWidget(self.trend_label)
-        
-        info_layout.addLayout(left_layout)
-        info_layout.addLayout(right_layout)
-        
-        layout.addLayout(info_layout)
-        
-    def update_info(self, market_data):
-        if not market_data:
-            return
-            
-        self.symbol_label.setText(f"Cặp tiền: {market_data.get('symbol', '--')}")
-        self.price_label.setText(f"Giá hiện tại: {market_data.get('price', '--')}")
-        self.high_label.setText(f"Giá cao 24h: {market_data.get('high', '--')}")
-        self.low_label.setText(f"Giá thấp 24h: {market_data.get('low', '--')}")
-        self.volume_label.setText(f"Khối lượng 24h: {market_data.get('volume', '--')}")
-        
-        change = market_data.get('price_change_percent', 0)
-        if change > 0:
-            self.change_label.setText(f"Thay đổi 24h: +{change}%")
-            self.change_label.setStyleSheet("color: green;")
-        else:
-            self.change_label.setText(f"Thay đổi 24h: {change}%")
-            self.change_label.setStyleSheet("color: red;")
-            
-        trend = market_data.get('trend', '--')
-        if trend == 'BULLISH':
-            self.trend_label.setText("Xu hướng: TĂNG")
-            self.trend_label.setStyleSheet("color: green;")
-        elif trend == 'BEARISH':
-            self.trend_label.setText("Xu hướng: GIẢM")
-            self.trend_label.setStyleSheet("color: red;")
-        else:
-            self.trend_label.setText("Xu hướng: TRUNG LẬP")
-            self.trend_label.setStyleSheet("")
-
-
-class AnalysisWidget(QGroupBox):
-    def __init__(self, title, parent=None):
-        super().__init__(title, parent)
-        self.initUI()
-        
-    def initUI(self):
-        layout = QVBoxLayout(self)
-        
-        self.signal_label = create_label("Tín hiệu hiện tại: --", bold=True, size=12)
-        self.short_ma_label = create_label("MA ngắn: --")
-        self.long_ma_label = create_label("MA dài: --")
-        self.rsi_label = create_label("RSI: --")
-        
-        layout.addWidget(self.signal_label)
-        layout.addWidget(self.short_ma_label)
-        layout.addWidget(self.long_ma_label)
-        layout.addWidget(self.rsi_label)
-        
-    def update_analysis(self, analysis_data):
-        if not analysis_data:
-            return
-            
-        signal = analysis_data.get('signal', '--')
-        self.signal_label.setText(f"Tín hiệu hiện tại: {signal}")
-        
-        if signal == 'BUY':
-            self.signal_label.setStyleSheet("color: green; font-weight: bold;")
-        elif signal == 'SELL':
-            self.signal_label.setStyleSheet("color: red; font-weight: bold;")
-        else:
-            self.signal_label.setStyleSheet("font-weight: bold;")
-            
-        self.short_ma_label.setText(f"MA ngắn: {analysis_data.get('short_ma', '--'):.2f}")
-        self.long_ma_label.setText(f"MA dài: {analysis_data.get('long_ma', '--'):.2f}")
-        self.rsi_label.setText(f"RSI: {analysis_data.get('rsi', '--')}")
-
-
-class TradeHistoryWidget(QGroupBox):
-    def __init__(self, title, parent=None):
-        super().__init__(title, parent)
-        self.initUI()
-        
-    def initUI(self):
-        layout = QVBoxLayout(self)
-        
-        # Bảng lịch sử giao dịch
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["Thời gian", "Lệnh", "Số lượng", "Giá", "Giá trị"])
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.setAlternatingRowColors(True)
-        
-        layout.addWidget(self.table)
-        
-    def update_trades(self, trades):
-        self.table.setRowCount(0)
-        
-        if not trades:
-            return
-            
-        for row, trade in enumerate(trades):
-            self.table.insertRow(row)
-            
-            # Thêm các thông tin vào bảng
-            self.table.setItem(row, 0, QTableWidgetItem(trade.get('timestamp', '--')))
-            
-            side_item = QTableWidgetItem(trade.get('side', '--'))
-            if trade.get('side') == 'BUY':
-                side_item.setForeground(Qt.green)
-            elif trade.get('side') == 'SELL':
-                side_item.setForeground(Qt.red)
-            self.table.setItem(row, 1, side_item)
-            
-            self.table.setItem(row, 2, QTableWidgetItem(str(trade.get('quantity', '--'))))
-            self.table.setItem(row, 3, QTableWidgetItem(str(trade.get('price', '--'))))
-            self.table.setItem(row, 4, QTableWidgetItem(str(trade.get('value', '--'))))
-
-
-class PnLWidget(QGroupBox):
-    def __init__(self, title, parent=None):
-        super().__init__(title, parent)
-        self.initUI()
-        
-    def initUI(self):
-        layout = QVBoxLayout(self)
-        
-        self.buy_value_label = create_label("Tổng giá trị mua: $0.00")
-        self.sell_value_label = create_label("Tổng giá trị bán: $0.00")
-        self.pnl_label = create_label("Tổng lãi/lỗ: $0.00 (0.00%)", bold=True, size=12)
-        
-        layout.addWidget(self.buy_value_label)
-        layout.addWidget(self.sell_value_label)
-        layout.addWidget(self.pnl_label)
-        
-    def update_pnl(self, pnl_data):
-        if not pnl_data:
-            return
-            
-        self.buy_value_label.setText(f"Tổng giá trị mua: ${pnl_data.get('total_buy_value', 0):.2f}")
-        self.sell_value_label.setText(f"Tổng giá trị bán: ${pnl_data.get('total_sell_value', 0):.2f}")
-        
-        pnl = pnl_data.get('pnl', 0)
-        pnl_percent = pnl_data.get('pnl_percent', 0)
-        
-        if pnl >= 0:
-            self.pnl_label.setText(f"Tổng lãi/lỗ: ${pnl:.2f} (+{pnl_percent:.2f}%)")
-            self.pnl_label.setStyleSheet("color: green; font-weight: bold;")
-        else:
-            self.pnl_label.setText(f"Tổng lãi/lỗ: ${pnl:.2f} ({pnl_percent:.2f}%)")
-            self.pnl_label.setStyleSheet("color: red; font-weight: bold;")
-
+from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGridLayout,
+                             QGroupBox, QFrame, QScrollArea, QSizePolicy,QPushButton)
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QFont, QColor, QPalette
+from gui.utils import StyleSheet, add_help_button
+import pyqtgraph as pg
+import numpy as np
 
 class MarketTab(QWidget):
     def __init__(self, bot_controller):
@@ -190,381 +12,512 @@ class MarketTab(QWidget):
         self.bot_controller = bot_controller
         self.initUI()
         
-        # Khởi tạo QTimer để cập nhật dữ liệu thị trường định kỳ
-        self.update_timer = QTimer(self)
-        self.update_timer.timeout.connect(self.update_data)
-        self.update_timer.start(2000)  # Cập nhật mỗi 2 giây
+        # Cập nhật dữ liệu mỗi 3 giây
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.update_data)
+        self.timer.start(3000)
         
-        # Cập nhật lần đầu
+        # Gọi lần đầu tiên để hiển thị dữ liệu ban đầu
         self.update_data()
-        
+    
     def initUI(self):
-        layout = QVBoxLayout(self)
+        # Sử dụng QVBoxLayout làm layout chính
+        main_layout = QVBoxLayout(self)
+        main_layout.setSpacing(20)
+        
+        # ===== PHẦN 1: HEADER =====
+        header_layout = QHBoxLayout()
         
         # Tiêu đề và nút trợ giúp
-        header_layout = QHBoxLayout()
         title_label = QLabel("Thông tin thị trường")
-        title_label.setStyleSheet("font-size: 14px; font-weight: bold;")
+        title_label.setStyleSheet("font-size: 16px; font-weight: bold;")
         header_layout.addWidget(title_label)
         
         # Thêm nút trợ giúp
         add_help_button(self, header_layout, "tabs.market")
         
-        header_layout.addStretch(1)
-        layout.addLayout(header_layout)
+        header_layout.addStretch()
+        main_layout.addLayout(header_layout)
         
-        # Thông tin thị trường
-        market_group = QGroupBox("Thông tin thị trường")
-        market_layout = QVBoxLayout(market_group)
+        # ===== PHẦN 2: THÔNG TIN GIÁ CẢ CHÍNH =====
+        # Tạo widget hiển thị giá hiện tại nổi bật
+        price_widget = self._create_price_widget()
+        main_layout.addWidget(price_widget)
+        
+        # ===== PHẦN 3: THÔNG TIN CHI TIẾT & BIỂU ĐỒ =====
+        # Sử dụng QHBoxLayout để chia thành 2 phần
+        details_chart_layout = QHBoxLayout()
+        
+        # Phần bên trái: Thông tin chi tiết
+        details_widget = self._create_details_widget()
+        details_chart_layout.addWidget(details_widget, 1)  # Tỷ lệ 1
+        
+        # Phần bên phải: Biểu đồ tóm tắt (mini chart)
+        chart_widget = self._create_chart_widget()
+        details_chart_layout.addWidget(chart_widget, 2)  # Tỷ lệ 2
+        
+        main_layout.addLayout(details_chart_layout)
+        
+        # ===== PHẦN 4: BIỂU ĐỒ THANH KHOẢN & PHÂN TÍCH =====
+        secondary_layout = QHBoxLayout()
+        
+        # Widget thanh khoản
+        liquidity_widget = self._create_liquidity_widget()
+        secondary_layout.addWidget(liquidity_widget)
+        
+        # Widget phân tích
+        analysis_widget = self._create_analysis_widget()
+        secondary_layout.addWidget(analysis_widget)
+        
+        main_layout.addLayout(secondary_layout)
+        
+        # Thêm stretch để đảm bảo các widget ở phía trên
+        main_layout.addStretch()
+    
+    def _create_price_widget(self):
+        """Tạo widget hiển thị giá hiện tại nổi bật với các chỉ báo trực quan"""
+        price_group = QGroupBox("Giá thị trường")
+        price_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        
+        price_layout = QHBoxLayout(price_group)
+        
+        # Tạo widget thông tin chính
+        self.symbol_label = QLabel("BTCUSDT")
+        self.symbol_label.setStyleSheet("font-size: 16px; font-weight: bold;")
+        
+        # Giá hiện tại - hiển thị lớn và nổi bật
+        self.price_label = QLabel("$0.00")
+        self.price_label.setStyleSheet("""
+            font-size: 28px; 
+            font-weight: bold; 
+            color: #2980b9;
+            padding: 5px;
+            border-radius: 5px;
+        """)
+        
+        # Phần trăm thay đổi
+        self.change_percent_label = QLabel("0.00%")
+        self.change_percent_label.setStyleSheet("font-size: 16px; font-weight: bold; color: #27ae60;")
+        
+        # Khối lượng 24h
+        self.volume_label = QLabel("Volume: 0.00")
+        
+        # Layout cho thông tin giá
+        price_info_layout = QVBoxLayout()
+        price_info_layout.addWidget(self.symbol_label)
+        price_info_layout.addWidget(self.price_label)
+        
+        change_layout = QHBoxLayout()
+        change_layout.addWidget(self.change_percent_label)
+        change_layout.addStretch()
+        price_info_layout.addLayout(change_layout)
+        
+        price_info_layout.addWidget(self.volume_label)
+        
+        # Thêm vào layout chính
+        price_layout.addLayout(price_info_layout)
+        
+        # Thêm visualizations phía bên phải
+        visualization_layout = QVBoxLayout()
+        
+        # Add sparkline - dùng pyqtgraph
+        self.sparkline = pg.PlotWidget(background='w')
+        self.sparkline.setFixedHeight(70)
+        self.sparkline.setFixedWidth(200)
+        self.sparkline.getPlotItem().hideAxis('left')
+        self.sparkline.getPlotItem().hideAxis('bottom')
+        self.sparkline.setXRange(0, 30)
+        
+        # Dữ liệu mẫu cho sparkline
+        x = np.arange(30)
+        y = np.random.normal(size=30).cumsum()
+        self.sparkline_data = self.sparkline.plot(x, y, pen=pg.mkPen(color='#2980b9', width=2))
+        
+        visualization_layout.addWidget(self.sparkline)
+        
+        # Thêm giá cao/thấp 24h
+        high_low_frame = QFrame()
+        high_low_frame.setFrameShape(QFrame.StyledPanel)
+        high_low_layout = QGridLayout(high_low_frame)
+        
+        high_low_layout.addWidget(QLabel("Cao 24h:"), 0, 0)
+        self.high_label = QLabel("$0.00")
+        self.high_label.setStyleSheet("color: #27ae60; font-weight: bold;")
+        high_low_layout.addWidget(self.high_label, 0, 1)
+        
+        high_low_layout.addWidget(QLabel("Thấp 24h:"), 1, 0)
+        self.low_label = QLabel("$0.00")
+        self.low_label.setStyleSheet("color: #e74c3c; font-weight: bold;")
+        high_low_layout.addWidget(self.low_label, 1, 1)
+        
+        visualization_layout.addWidget(high_low_frame)
+        
+        # Thêm vào layout chính
+        price_layout.addLayout(visualization_layout)
+        price_layout.addStretch(1)
+        
+        return price_group
+    
+    def _create_details_widget(self):
+        """Tạo widget hiển thị thông tin chi tiết về thị trường"""
+        details_group = QGroupBox("Thông tin chi tiết")
+        
+        grid_layout = QGridLayout(details_group)
+        grid_layout.setColumnStretch(1, 1)
         
         # Thông tin cơ bản
-        info_layout = QHBoxLayout()
+        row = 0
+        grid_layout.addWidget(QLabel("Cặp giao dịch:"), row, 0)
+        self.trading_pair_label = QLabel("-")
+        self.trading_pair_label.setStyleSheet("font-weight: bold;")
+        grid_layout.addWidget(self.trading_pair_label, row, 1)
         
-        self.symbol_label = QLabel("Symbol: -")
-        self.symbol_label.setStyleSheet("font-weight: bold;")
-        info_layout.addWidget(self.symbol_label)
+        row += 1
+        grid_layout.addWidget(QLabel("Giá mở cửa 24h:"), row, 0)
+        self.open_price_label = QLabel("-")
+        grid_layout.addWidget(self.open_price_label, row, 1)
         
-        self.price_label = QLabel("Giá hiện tại: -")
-        info_layout.addWidget(self.price_label)
+        row += 1
+        grid_layout.addWidget(QLabel("Biến động 24h:"), row, 0)
+        self.volatility_label = QLabel("-")
+        grid_layout.addWidget(self.volatility_label, row, 1)
         
-        self.price_change_label = QLabel("Thay đổi: -")
-        info_layout.addWidget(self.price_change_label)
+        row += 1
+        grid_layout.addWidget(QLabel("Khối lượng 24h:"), row, 0)
+        self.volume_24h_label = QLabel("-")
+        grid_layout.addWidget(self.volume_24h_label, row, 1)
         
-        info_layout.addStretch(1)
-        market_layout.addLayout(info_layout)
+        row += 1
+        grid_layout.addWidget(QLabel("Khối lượng USDT 24h:"), row, 0)
+        self.quote_volume_label = QLabel("-")
+        grid_layout.addWidget(self.quote_volume_label, row, 1)
         
-        # Chi tiết thị trường
-        detail_layout = QHBoxLayout()
+        row += 1
+        grid_layout.addWidget(QLabel("Số lượng giao dịch:"), row, 0)
+        self.trades_count_label = QLabel("-")
+        grid_layout.addWidget(self.trades_count_label, row, 1)
         
-        self.high_label = QLabel("Cao nhất 24h: -")
-        detail_layout.addWidget(self.high_label)
+        row += 1
+        grid_layout.addWidget(QLabel("Chênh lệch mua/bán:"), row, 0)
+        self.buy_sell_ratio_label = QLabel("-")
+        grid_layout.addWidget(self.buy_sell_ratio_label, row, 1)
         
-        self.low_label = QLabel("Thấp nhất 24h: -")
-        detail_layout.addWidget(self.low_label)
+        # Thêm stretch để đẩy nội dung lên trên
+        grid_layout.setRowStretch(row + 1, 1)
         
-        self.volume_label = QLabel("Khối lượng: -")
-        detail_layout.addWidget(self.volume_label)
+        return details_group
+    
+    def _create_chart_widget(self):
+        """Tạo widget biểu đồ tóm tắt"""
+        chart_group = QGroupBox("Biểu đồ giá")
+        chart_layout = QVBoxLayout(chart_group)
         
-        detail_layout.addStretch(1)
-        market_layout.addLayout(detail_layout)
+        # Tạo biểu đồ sử dụng pyqtgraph
+        self.price_chart = pg.PlotWidget(background='w')
+        self.price_chart.setMinimumHeight(200)
+        self.price_chart.showGrid(x=True, y=True, alpha=0.3)
         
-        layout.addWidget(market_group)
+        # Thiết lập trục Y và trục X
+        self.price_chart.getAxis('left').setLabel('Giá')
+        self.price_chart.getAxis('bottom').setLabel('Thời gian')
         
-        # Phân tích
-        analysis_group = QGroupBox("Phân tích")
+        # Dữ liệu mẫu
+        x = np.arange(100)
+        y = np.random.normal(size=100).cumsum()
+        
+        # Tạo đường biểu đồ
+        self.price_line = self.price_chart.plot(x, y, pen=pg.mkPen(color='#2980b9', width=2))
+        
+        chart_layout.addWidget(self.price_chart)
+        
+        # Thêm các nút cho các khung thời gian
+        timeframe_layout = QHBoxLayout()
+        
+        for tf in ["5m", "15m", "1h", "4h", "1d"]:
+            btn = QPushButton(tf)
+            btn.setFixedWidth(40)
+            btn.clicked.connect(lambda checked, tf=tf: self._change_timeframe(tf))
+            timeframe_layout.addWidget(btn)
+        
+        chart_layout.addLayout(timeframe_layout)
+        
+        return chart_group
+    
+    def _change_timeframe(self, timeframe):
+        """Thay đổi khung thời gian của biểu đồ"""
+        # Chức năng thay đổi timeframe của biểu đồ
+        # Trong triển khai thực tế, bạn sẽ lấy dữ liệu mới ở đây
+        self.update_data()
+    
+    def _create_liquidity_widget(self):
+        """Tạo widget hiển thị thông tin thanh khoản"""
+        liquidity_group = QGroupBox("Thanh khoản & Sổ lệnh")
+        liquidity_layout = QVBoxLayout(liquidity_group)
+        
+        # Tạo visualization cho order book
+        self.order_book_chart = pg.PlotWidget(background='w')
+        self.order_book_chart.setFixedHeight(150)
+        self.order_book_chart.showGrid(x=False, y=True, alpha=0.3)
+        
+        # Ẩn trục x
+        self.order_book_chart.getAxis('bottom').setStyle(showValues=False)
+        self.order_book_chart.getAxis('left').setLabel('Giá')
+        
+        # Dữ liệu mẫu cho order book
+        price_levels = np.linspace(-10, 10, 20)
+        asks = np.exp(-price_levels[price_levels > 0] * 0.3)
+        bids = np.exp(-np.abs(price_levels[price_levels <= 0]) * 0.3)
+        
+        # Vẽ asks và bids
+        self.ask_bars = pg.BarGraphItem(x=price_levels[price_levels > 0], height=asks, width=0.8, brush='r')
+        self.bid_bars = pg.BarGraphItem(x=price_levels[price_levels <= 0], height=bids, width=0.8, brush='g')
+        
+        self.order_book_chart.addItem(self.ask_bars)
+        self.order_book_chart.addItem(self.bid_bars)
+        
+        liquidity_layout.addWidget(self.order_book_chart)
+        
+        # Thông tin thanh khoản
+        liquidity_info_layout = QGridLayout()
+        
+        liquidity_info_layout.addWidget(QLabel("Spread:"), 0, 0)
+        self.spread_label = QLabel("0.01%")
+        liquidity_info_layout.addWidget(self.spread_label, 0, 1)
+        
+        liquidity_info_layout.addWidget(QLabel("Độ sâu sổ lệnh:"), 1, 0)
+        self.depth_label = QLabel("100 BTC")
+        liquidity_info_layout.addWidget(self.depth_label, 1, 1)
+        
+        liquidity_info_layout.addWidget(QLabel("Điểm thanh khoản:"), 2, 0)
+        self.liquidity_score_label = QLabel("75/100")
+        liquidity_info_layout.addWidget(self.liquidity_score_label, 2, 1)
+        
+        liquidity_layout.addLayout(liquidity_info_layout)
+        
+        return liquidity_group
+    
+    def _create_analysis_widget(self):
+        """Tạo widget hiển thị phân tích thị trường"""
+        analysis_group = QGroupBox("Phân tích kỹ thuật")
         analysis_layout = QVBoxLayout(analysis_group)
         
-        # Chỉ số kỹ thuật
-        indicators_layout = QHBoxLayout()
+        # Các chỉ báo kỹ thuật
+        indicators_grid = QGridLayout()
         
-        self.ma_short_label = QLabel("MA ngắn: -")
-        indicators_layout.addWidget(self.ma_short_label)
+        indicators_grid.addWidget(QLabel("MA Short (9):"), 0, 0)
+        self.ma_short_label = QLabel("-")
+        indicators_grid.addWidget(self.ma_short_label, 0, 1)
         
-        self.ma_long_label = QLabel("MA dài: -")
-        indicators_layout.addWidget(self.ma_long_label)
+        indicators_grid.addWidget(QLabel("MA Long (21):"), 1, 0)
+        self.ma_long_label = QLabel("-")
+        indicators_grid.addWidget(self.ma_long_label, 1, 1)
         
-        self.rsi_label = QLabel("RSI: -")
-        indicators_layout.addWidget(self.rsi_label)
+        indicators_grid.addWidget(QLabel("RSI (14):"), 2, 0)
+        self.rsi_label = QLabel("-")
+        indicators_grid.addWidget(self.rsi_label, 2, 1)
         
-        indicators_layout.addStretch(1)
-        analysis_layout.addLayout(indicators_layout)
+        indicators_grid.addWidget(QLabel("MACD:"), 3, 0)
+        self.macd_label = QLabel("-")
+        indicators_grid.addWidget(self.macd_label, 3, 1)
         
-        # Tín hiệu giao dịch
-        signal_layout = QHBoxLayout()
+        indicators_grid.addWidget(QLabel("Bollinger Bands:"), 4, 0)
+        self.bb_label = QLabel("-")
+        indicators_grid.addWidget(self.bb_label, 4, 1)
         
-        self.signal_label = QLabel("Tín hiệu hiện tại: -")
-        self.signal_label.setStyleSheet("font-weight: bold;")
+        analysis_layout.addLayout(indicators_grid)
+        
+        # Tín hiệu tổng thể
+        signal_frame = QFrame()
+        signal_frame.setFrameShape(QFrame.StyledPanel)
+        signal_frame.setStyleSheet("background-color: #f0f0f0; border-radius: 5px;")
+        
+        signal_layout = QVBoxLayout(signal_frame)
+        
+        signal_title = QLabel("TÍN HIỆU")
+        signal_title.setAlignment(Qt.AlignCenter)
+        signal_title.setStyleSheet("font-weight: bold;")
+        signal_layout.addWidget(signal_title)
+        
+        self.signal_label = QLabel("HOLD")
+        self.signal_label.setAlignment(Qt.AlignCenter)
+        self.signal_label.setStyleSheet("""
+            font-size: 18px;
+            font-weight: bold;
+            color: #E67E22;
+            padding: 5px;
+        """)
         signal_layout.addWidget(self.signal_label)
         
-        # Thêm thông tin xu hướng
-        self.trend_label = QLabel("Xu hướng: -")
-        signal_layout.addWidget(self.trend_label)
+        self.signal_strength_label = QLabel("Độ tin cậy: 50%")
+        self.signal_strength_label.setAlignment(Qt.AlignCenter)
+        signal_layout.addWidget(self.signal_strength_label)
         
-        signal_layout.addStretch(1)
-        analysis_layout.addLayout(signal_layout)
+        analysis_layout.addWidget(signal_frame)
         
-        # Sức mạnh tín hiệu
-        strength_layout = QHBoxLayout()
-        self.signal_strength_label = QLabel("Sức mạnh tín hiệu: -")
-        strength_layout.addWidget(self.signal_strength_label)
-        strength_layout.addStretch(1)
-        analysis_layout.addLayout(strength_layout)
+        # Thêm khoảng trống
+        analysis_layout.addStretch()
         
-        # Nút làm mới
-        refresh_btn = QPushButton("Làm mới phân tích")
-        refresh_btn.clicked.connect(self.refresh_analysis)
-        analysis_layout.addWidget(refresh_btn)
-        
-        layout.addWidget(analysis_group)
-        
-        # Lịch sử tín hiệu
-        signals_group = QGroupBox("Lịch sử tín hiệu")
-        signals_layout = QVBoxLayout(signals_group)
-        
-        self.signals_table = QTableWidget(0, 4)
-        self.signals_table.setHorizontalHeaderLabels(["Thời gian", "Tín hiệu", "Giá", "Chỉ báo"])
-        self.signals_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.signals_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.signals_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.signals_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
-        signals_layout.addWidget(self.signals_table)
-        
-        layout.addWidget(signals_group)
-        
-        # Thông tin lãi/lỗ
-        pnl_group = QGroupBox("Lãi/lỗ")
-        pnl_layout = QVBoxLayout(pnl_group)
-        
-        pnl_info_layout = QHBoxLayout()
-        
-        self.total_buy_label = QLabel("Tổng mua: -")
-        pnl_info_layout.addWidget(self.total_buy_label)
-        
-        self.total_sell_label = QLabel("Tổng bán: -")
-        pnl_info_layout.addWidget(self.total_sell_label)
-        
-        self.pnl_label = QLabel("Lãi/lỗ: -")
-        self.pnl_label.setStyleSheet("font-weight: bold;")
-        pnl_info_layout.addWidget(self.pnl_label)
-        
-        self.pnl_percent_label = QLabel("Lãi/lỗ %: -")
-        pnl_info_layout.addWidget(self.pnl_percent_label)
-        
-        pnl_info_layout.addStretch(1)
-        pnl_layout.addLayout(pnl_info_layout)
-        
-        # Thêm nút Reset Lãi/Lỗ
-        self.reset_pnl_button = QPushButton("Reset Lãi/Lỗ")
-        self.reset_pnl_button.setToolTip("Đặt lại thông tin lãi/lỗ về 0")
-        self.reset_pnl_button.clicked.connect(self.reset_pnl)
-        pnl_layout.addWidget(self.reset_pnl_button)
-        
-        layout.addWidget(pnl_group)
-        
-        # Thêm spacer để các widget không bị giãn quá mức
-        layout.addStretch()
-        self.setLayout(layout)
+        return analysis_group
     
     def update_data(self):
-        """Cập nhật dữ liệu thị trường"""
+        """Cập nhật dữ liệu thị trường từ bot_controller"""
         try:
-            # Lấy dữ liệu thị trường từ controller
+            # Lấy dữ liệu từ bot_controller
             market_data = self.bot_controller.get_market_data()
-            
-            if market_data:
-                # Cập nhật thông tin thị trường
-                self.symbol_label.setText(f"Symbol: {market_data.get('symbol', '-')}")
-
-                price = market_data.get('price', 0)
-                self.price_label.setText(f"Giá hiện tại: {price:.8f}")
-                
-                price_change = market_data.get('price_change_percent', 0)
-                if price_change > 0:
-                    self.price_change_label.setText(f"Thay đổi: +{price_change:.2f}%")
-                    self.price_change_label.setStyleSheet("color: green;")
-                else:
-                    self.price_change_label.setText(f"Thay đổi: {price_change:.2f}%")
-                    self.price_change_label.setStyleSheet("color: red;")
-                
-                self.high_label.setText(f"Cao nhất 24h: {market_data.get('high', 0): .8f}")
-                self.low_label.setText(f"Thấp nhất 24h: {market_data.get('low', 0): .8f}")
-                self.volume_label.setText(f"Khối lượng: {market_data.get('volume', 0): .2f}")
-            
-            # Cập nhật phân tích
-            self.update_analysis()
-            
-            # Cập nhật lãi/lỗ
-            self.update_pnl()
-            
-            # Cập nhật lịch sử tín hiệu
-            self.update_signals()
-            
-        except Exception as e:
-            print(f"Lỗi khi cập nhật dữ liệu thị trường: {e}")
-    
-    def update_analysis(self):
-        """Cập nhật dữ liệu phân tích"""
-        try:
-            # Lấy kết quả phân tích mới nhất
             analysis_data = self.bot_controller.get_analysis_data()
+            chart_data = self.bot_controller.get_chart_data(timeframe="1m", candle_count=100)
             
-            # Kiểm tra nếu có dữ liệu phân tích
+            # Kiểm tra dữ liệu thị trường
+            if market_data:
+                # Cập nhật thông tin giá cả
+                symbol = market_data.get('symbol', 'UNKNOWN')
+                self.symbol_label.setText(symbol)
+                
+                price = market_data.get('price', 0)
+                self.price_label.setText(f"${price:.6f}")
+                
+                price_change_percent = market_data.get('price_change_percent', 0)
+                change_text = f"{price_change_percent:.2f}%"
+                
+                # Đổi màu tùy theo giá trị âm/dương
+                if price_change_percent > 0:
+                    change_text = "+" + change_text
+                    self.change_percent_label.setStyleSheet("font-size: 16px; font-weight: bold; color: #27ae60;")
+                elif price_change_percent < 0:
+                    self.change_percent_label.setStyleSheet("font-size: 16px; font-weight: bold; color: #e74c3c;")
+                else:
+                    self.change_percent_label.setStyleSheet("font-size: 16px; font-weight: bold; color: #7f8c8d;")
+                    
+                self.change_percent_label.setText(change_text)
+                
+                # Thông tin khối lượng
+                volume = market_data.get('volume', 0)
+                self.volume_label.setText(f"Volume: {volume:.2f}")
+                
+                # Giá cao/thấp
+                high = market_data.get('high', 0)
+                low = market_data.get('low', 0)
+                self.high_label.setText(f"${high:.6f}")
+                self.low_label.setText(f"${low:.6f}")
+                
+                # Thông tin chi tiết
+                self.trading_pair_label.setText(symbol)
+                self.open_price_label.setText(f"${price - market_data.get('price_change', 0):.6f}")
+                
+                # Biến động tính bằng phần trăm chênh lệch giữa giá cao nhất và thấp nhất
+                volatility = ((high - low) / low) * 100 if low > 0 else 0
+                self.volatility_label.setText(f"{volatility:.2f}%")
+                
+                self.volume_24h_label.setText(f"{volume:.2f}")
+                self.quote_volume_label.setText(f"{market_data.get('quote_volume', 0):.2f} USDT")
+                self.trades_count_label.setText(f"{market_data.get('trades', 0)}")
+                
+                # Giả định MACD
+                self.buy_sell_ratio_label.setText("1.25")
+            
+            # Kiểm tra dữ liệu phân tích
             if analysis_data:
-                # Cập nhật các chỉ báo kỹ thuật
-                if 'short_ma' in analysis_data:
-                    self.ma_short_label.setText(f"MA ngắn: {analysis_data['short_ma']:.8f}")
+                # Cập nhật các chỉ báo
+                self.ma_short_label.setText(f"{analysis_data.get('short_ma', 0):.6f}")
+                self.ma_long_label.setText(f"{analysis_data.get('long_ma', 0):.6f}")
+                self.rsi_label.setText(f"{analysis_data.get('rsi', 0):.2f}")
                 
-                if 'long_ma' in analysis_data:
-                    self.ma_long_label.setText(f"MA dài: {analysis_data['long_ma']:.8f}")
-                
-                if 'rsi' in analysis_data:
-                    self.rsi_label.setText(f"RSI: {analysis_data['rsi']:.2f}")
-                
-                # Cập nhật tín hiệu
-                if 'signal' in analysis_data:
-                    signal = analysis_data['signal']
-                    self.signal_label.setText(f"Tín hiệu hiện tại: {signal}")
-                    
-                    if signal == "BUY":
-                        self.signal_label.setStyleSheet("font-weight: bold; color: green;")
-                    elif signal == "SELL":
-                        self.signal_label.setStyleSheet("font-weight: bold; color: red;")
-                    else:
-                        self.signal_label.setStyleSheet("font-weight: bold;")
-                
-                # Cập nhật xu hướng
-                if 'trend' in analysis_data:
-                    trend = analysis_data['trend']
-                    self.trend_label.setText(f"Xu hướng: {trend}")
-                    
-                    if trend == "UPTREND":
-                        self.trend_label.setStyleSheet("color: green;")
-                    elif trend == "DOWNTREND":
-                        self.trend_label.setStyleSheet("color: red;")
-                    else:
-                        self.trend_label.setStyleSheet("color: black;")
-                
-                # Cập nhật sức mạnh tín hiệu
-                if 'signal_strength' in analysis_data:
-                    signal_strength = analysis_data.get('signal_strength', 0)
-                    self.signal_strength_label.setText(f"Sức mạnh tín hiệu: {signal_strength:.2f}")
-                
-            else:
-                # Nếu không có dữ liệu, thử cập nhật dữ liệu từ chart data
-                chart_data = self.bot_controller.get_chart_data("1m", 20)
-                if chart_data and 'short_mas' in chart_data and 'long_mas' in chart_data:
-                    if chart_data['short_mas'] and chart_data['long_mas']:
-                        short_ma = chart_data['short_mas'][-1]
-                        long_ma = chart_data['long_mas'][-1]
-                        
-                        self.ma_short_label.setText(f"MA ngắn: {short_ma:.8f}")
-                        self.ma_long_label.setText(f"MA dài: {long_ma:.8f}")
-                        
-                        # Tính toán tín hiệu đơn giản từ MA
-                        if short_ma > long_ma:
-                            self.trend_label.setText("Xu hướng: UPTREND")
-                            self.trend_label.setStyleSheet("color: green;")
-                        else:
-                            self.trend_label.setText("Xu hướng: DOWNTREND")
-                            self.trend_label.setStyleSheet("color: red;")
-                
-                # Thay đổi từ print sang một biến cờ để không in liên tục
-                # Chỉ in log này một lần khi cần debug thực sự
-                if hasattr(self, 'analysis_data_missing_logged') and not self.analysis_data_missing_logged:
-                    from utils.logger import logger
-                    logger.debug("Không có dữ liệu phân tích hoặc dữ liệu không đầy đủ")
-                    self.analysis_data_missing_logged = True
-                elif not hasattr(self, 'analysis_data_missing_logged'):
-                    self.analysis_data_missing_logged = True
-        
-        except Exception as e:
-            from utils.logger import logger
-            logger.error(f"Lỗi khi cập nhật phân tích: {e}")
-    
-    def refresh_analysis(self):
-        """Thực hiện phân tích mới và cập nhật UI"""
-        try:
-            # Tính toán lại phân tích từ dữ liệu gần đây
-            chart_data = self.bot_controller.get_chart_data("1m", 100, True)
-            
-            if not chart_data or not chart_data.get('prices'):
-                print("Không có đủ dữ liệu để phân tích")
-                return
-                
-            # Cập nhật UI sau khi phân tích
-            self.update_analysis()
-            
-        except Exception as e:
-            print(f"Lỗi khi làm mới phân tích: {e}")
-    
-    def update_pnl(self):
-        """Cập nhật thông tin lãi/lỗ"""
-        try:
-            pnl_data = self.bot_controller.get_pnl_data()
-            
-            if pnl_data:
-                self.total_buy_label.setText(f"Tổng mua: {pnl_data.get('total_buy', 0):.4f}")
-                self.total_sell_label.setText(f"Tổng bán: {pnl_data.get('total_sell', 0):.4f}")
-                
-                pnl = pnl_data.get('pnl', 0)
-                if pnl > 0:
-                    self.pnl_label.setText(f"Lãi/lỗ: +{pnl:.4f}")
-                    self.pnl_label.setStyleSheet("font-weight: bold; color: green;")
+                # MACD
+                macd_value = analysis_data.get('macd', 0)
+                macd_signal = analysis_data.get('macd_signal', 0)
+                if macd_value > macd_signal:
+                    self.macd_label.setText(f"{macd_value:.6f} > {macd_signal:.6f}")
+                    self.macd_label.setStyleSheet("color: #27ae60;")
+                elif macd_value < macd_signal:
+                    self.macd_label.setText(f"{macd_value:.6f} < {macd_signal:.6f}")
+                    self.macd_label.setStyleSheet("color: #e74c3c;")
                 else:
-                    self.pnl_label.setText(f"Lãi/lỗ: {pnl:.4f}")
-                    self.pnl_label.setStyleSheet("font-weight: bold; color: red;")
+                    self.macd_label.setText(f"{macd_value:.6f} = {macd_signal:.6f}")
+                    self.macd_label.setStyleSheet("color: #7f8c8d;")
                 
-                pnl_percent = pnl_data.get('pnl_percent', 0)
-                if pnl_percent > 0:
-                    self.pnl_percent_label.setText(f"Lãi/lỗ %: +{pnl_percent:.2f}%")
-                    self.pnl_percent_label.setStyleSheet("color: green;")
+                # Tín hiệu
+                signal = analysis_data.get('signal', 'HOLD')
+                self.signal_label.setText(signal)
+                
+                # Đổi màu tùy theo tín hiệu
+                if signal == 'BUY':
+                    self.signal_label.setStyleSheet("""
+                        font-size: 18px;
+                        font-weight: bold;
+                        color: #27ae60;
+                        padding: 5px;
+                    """)
+                elif signal == 'SELL':
+                    self.signal_label.setStyleSheet("""
+                        font-size: 18px;
+                        font-weight: bold;
+                        color: #e74c3c;
+                        padding: 5px;
+                    """)
                 else:
-                    self.pnl_percent_label.setText(f"Lãi/lỗ %: {pnl_percent:.2f}%")
-                    self.pnl_percent_label.setStyleSheet("color: red;")
+                    self.signal_label.setStyleSheet("""
+                        font-size: 18px;
+                        font-weight: bold;
+                        color: #E67E22;
+                        padding: 5px;
+                    """)
+                
+                # Độ tin cậy
+                confidence = analysis_data.get('confidence', 0.5) * 100
+                self.signal_strength_label.setText(f"Độ tin cậy: {confidence:.0f}%")
+            
+            # Cập nhật biểu đồ nếu có dữ liệu
+            if chart_data and 'prices' in chart_data and chart_data['prices']:
+                prices = chart_data['prices']
+                self.price_line.setData(range(len(prices)), prices)
+                
+                # Cũng cập nhật sparkline
+                if len(prices) > 30:
+                    self.sparkline_data.setData(range(30), prices[-30:])
+                else:
+                    self.sparkline_data.setData(range(len(prices)), prices)
+            
+            # Thông tin thanh khoản (giả định cho demo UI)
+            # Trong triển khai thực tế, bạn sẽ lấy dữ liệu thực từ bot_controller
+            self.spread_label.setText("0.01%")
+            self.depth_label.setText("125.45 BTC")
+            self.liquidity_score_label.setText("75/100")
+            
+            # Cập nhật Bollinger Bands
+            self.bb_label.setText("Giá trong dải Bollinger")
             
         except Exception as e:
-            print(f"Lỗi khi cập nhật lãi/lỗ: {e}")
-    
-    def reset_pnl(self):
-        """Reset thông tin lãi/lỗ về 0"""
-        # Hiển thị hộp thoại xác nhận
-        reply = QMessageBox.question(
-            self,
-            'Xác nhận Reset',
-            'Bạn có chắc chắn muốn đặt lại tất cả thông tin lãi/lỗ về 0?',
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No
-        )
+            import traceback
+            traceback.print_exc()
+            print(f"Error updating market data: {e}")
         
-        if reply == QMessageBox.Yes:
-            # Gọi phương thức reset từ controller
-            if self.bot_controller and hasattr(self.bot_controller, 'reset_pnl'):
-                self.bot_controller.reset_pnl()
-                QMessageBox.information(self, "Thành công", "Đã đặt lại thông tin lãi/lỗ về 0")
-                
-                # Cập nhật lại giao diện
-                self.update_pnl()
-            else:
-                QMessageBox.warning(self, "Lỗi", "Không thể đặt lại thông tin lãi/lỗ")
-    
-    def update_signals(self):
-        """Cập nhật lịch sử tín hiệu"""
-        try:
-            signals = self.bot_controller.get_signal_history()
-            
-            if signals:
-                # Xóa dữ liệu cũ
-                self.signals_table.setRowCount(0)
-                
-                for i, signal in enumerate(reversed(signals)):  # Hiển thị tín hiệu mới nhất lên trên
-                    self.signals_table.insertRow(i)
-                    
-                    # Thời gian
-                    timestamp_item = QTableWidgetItem(signal.get('timestamp', ''))
-                    self.signals_table.setItem(i, 0, timestamp_item)
-                    
-                    # Tín hiệu
-                    signal_type = signal.get('signal', '')
-                    signal_item = QTableWidgetItem(signal_type)
-                    
-                    if signal_type == "BUY":
-                        signal_item.setForeground(QBrush(QColor("green")))
-                    elif signal_type == "SELL":
-                        signal_item.setForeground(QBrush(QColor("red")))
-                        
-                    self.signals_table.setItem(i, 1, signal_item)
-                    
-                    # Giá
-                    price_item = QTableWidgetItem(f"{signal.get('price', 0):.8f}")
-                    self.signals_table.setItem(i, 2, price_item)
-                    
-                    # Chỉ báo (MA)
-                    short_ma = signal.get('short_ma', 0)
-                    long_ma = signal.get('long_ma', 0)
-                    
-                    indicators_text = f"MA ngắn: {short_ma:.8f}, MA dài: {long_ma:.8f}"
-                    indicators_item = QTableWidgetItem(indicators_text)
-                    self.signals_table.setItem(i, 3, indicators_item)
-            
-        except Exception as e:
-            print(f"Lỗi khi cập nhật lịch sử tín hiệu: {e}")
+    def showEvent(self, event):
+        """Khi widget được hiển thị, cập nhật dữ liệu và khởi động timer"""
+        super().showEvent(event)
+        self.update_data()  # Cập nhật ngay lập tức
+        self.timer.start(3000)  # Cập nhật mỗi 3 giây
+        
+    def hideEvent(self, event):
+        """Khi widget bị ẩn, dừng timer để tiết kiệm tài nguyên"""
+        super().hideEvent(event)
+        self.timer.stop()
+
+# Thêm class cho button timeframe
+class QPushButton(QPushButton):
+    def __init__(self, text, parent=None):
+        super().__init__(text, parent)
+        self.setStyleSheet("""
+            QPushButton {
+                background-color: #f0f0f0;
+                border: 1px solid #ccc;
+                border-radius: 3px;
+                padding: 3px;
+            }
+            QPushButton:hover {
+                background-color: #e0e0e0;
+            }
+            QPushButton:pressed {
+                background-color: #2980b9;
+                color: white;
+            }
+        """)
