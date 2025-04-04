@@ -254,6 +254,12 @@ class BotController:
                 logger.important(f"⚠️ Phát hiện biến động thị trường cao cho {symbol}, tạm dừng giao dịch tự động")
                 return
             
+            # THÊM MỚI: Kiểm tra drawdown tài khoản
+            if self.trade_controller.is_drawdown_limit_exceeded():
+                drawdown_info = self.trade_controller.get_account_drawdown()
+                logger.important(f"⚠️ Đã đạt giới hạn drawdown tài khoản: {drawdown_info['drawdown_pct']:.2f}% > {drawdown_info['max_drawdown']:.2f}%. Tạm dừng giao dịch tự động")
+                return
+            
             # Kiểm tra thời điểm giao dịch trước khi phân tích
             should_trade, reason = self.timing_optimizer.should_trade_now()
             if not should_trade:
@@ -362,6 +368,14 @@ class BotController:
                         if position_size_factor != 1.0:
                             logger.info(f"Điều chỉnh kích thước vị thế: {base_position_size:.4f} -> {position_size:.4f} (hệ số: {position_size_factor:.2f})")
                         
+                        # THÊM MỚI: Kiểm tra thanh khoản trước khi thực hiện giao dịch
+                        if Config.CHECK_LIQUIDITY:
+                            # Kiểm tra thanh khoản với kích thước giao dịch dự kiến
+                            liquidity_ok = self.market_controller.is_liquidity_sufficient(symbol, position_size)
+                            if not liquidity_ok:
+                                logger.warning(f"Bỏ qua giao dịch do thanh khoản không đủ cho {symbol} với kích thước {position_size}")
+                                return
+                        
                         if position_size and analysis['signal'] == 'BUY':
                             order = self.trade_controller.trade_executor.place_market_buy(symbol, position_size)
                             if order:
@@ -444,6 +458,14 @@ class BotController:
                         
                         if position_size_factor != 1.0:
                             logger.info(f"[DEMO] Điều chỉnh kích thước vị thế: {base_position_size:.4f} -> {position_size:.4f} (hệ số: {position_size_factor:.2f})")
+                        
+                        # THÊM MỚI: Kiểm tra thanh khoản ngay cả trong chế độ DEMO
+                        if Config.CHECK_LIQUIDITY:
+                            # Kiểm tra thanh khoản với kích thước giao dịch dự kiến
+                            liquidity_ok = self.market_controller.is_liquidity_sufficient(symbol, position_size)
+                            if not liquidity_ok:
+                                logger.warning(f"[DEMO] Bỏ qua giao dịch do thanh khoản không đủ cho {symbol} với kích thước {position_size}")
+                                return
                         
                         if position_size and analysis['signal'] == 'BUY':
                             entry_price = self.market_controller.get_current_price()

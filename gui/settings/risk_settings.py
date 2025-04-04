@@ -117,6 +117,41 @@ class RiskSettingsWidget(QWidget):
         risk_desc.setStyleSheet("font-size: 11px; color: #666; font-style: italic;")
         risk_layout.addWidget(risk_desc, 2, 0, 1, 3)
         
+        # THÊM MỚI: Cài đặt bảo vệ drawdown tài khoản
+        risk_layout.addWidget(QLabel("Bảo vệ drawdown tài khoản:"), 3, 0)
+        self.enable_drawdown_protection = QCheckBox("Bật bảo vệ drawdown")
+        risk_layout.addWidget(self.enable_drawdown_protection, 3, 1)
+        
+        drawdown_layout = QHBoxLayout()
+        self.max_drawdown_input = self._create_double_spinbox(1.0, 50.0, 1.0, "%")
+        self.max_drawdown_input.setToolTip("Phần trăm drawdown tối đa trước khi dừng giao dịch")
+        drawdown_layout.addWidget(self.max_drawdown_input)
+        
+        drawdown_slider = QSlider(Qt.Horizontal)
+        drawdown_slider.setRange(1, 50)  # 1% to 50%
+        drawdown_slider.setValue(int(self.max_drawdown_input.value()))
+        drawdown_slider.valueChanged.connect(self.max_drawdown_input.setValue)
+        self.max_drawdown_input.valueChanged.connect(lambda val: drawdown_slider.setValue(int(val)))
+        drawdown_layout.addWidget(drawdown_slider, 1)
+        
+        risk_layout.addLayout(drawdown_layout, 4, 1, 1, 2)
+        risk_layout.addWidget(QLabel("Giới hạn drawdown:"), 4, 0)
+        
+        # Nút reset drawdown tracking
+        reset_drawdown_btn = QPushButton("Reset theo dõi drawdown")
+        reset_drawdown_btn.setToolTip("Đặt lại theo dõi drawdown (sau khi nạp thêm tiền)")
+        reset_drawdown_btn.clicked.connect(self.reset_drawdown_tracking)
+        risk_layout.addWidget(reset_drawdown_btn, 5, 1)
+        
+        # Mô tả drawdown
+        drawdown_desc = QLabel(
+            "Drawdown là mức giảm tài khoản so với giá trị cao nhất trước đó. "
+            "Khi đạt ngưỡng này, bot sẽ tạm ngừng giao dịch mới để bảo vệ tài khoản."
+        )
+        drawdown_desc.setWordWrap(True)
+        drawdown_desc.setStyleSheet("font-size: 11px; color: #666; font-style: italic;")
+        risk_layout.addWidget(drawdown_desc, 6, 0, 1, 3)
+        
         return risk_group
     
     def _create_position_protection_group(self):
@@ -155,6 +190,38 @@ class RiskSettingsWidget(QWidget):
         # Các tùy chọn bảo vệ
         protection_options = self._create_protection_options()
         protection_layout.addLayout(protection_options, 3, 0, 1, 3)
+        
+        # Thêm cấu hình kiểm tra thanh khoản sau section trailing stop
+        liquidity_check_layout = QHBoxLayout()
+        self.liquidity_check_checkbox = QCheckBox("Kiểm tra thanh khoản trước khi giao dịch")
+        liquidity_check_layout.addWidget(self.liquidity_check_checkbox)
+        
+        liquidity_help_btn = self._create_help_button("Thông tin về kiểm tra thanh khoản")
+        liquidity_help_btn.clicked.connect(self.show_liquidity_help)
+        liquidity_check_layout.addWidget(liquidity_help_btn)
+        liquidity_check_layout.addStretch()
+        
+        protection_options.addLayout(liquidity_check_layout)
+        
+        # Thêm slider cho điểm thanh khoản tối thiểu
+        liquidity_layout = QHBoxLayout()
+        self.min_liquidity_label = QLabel("Điểm thanh khoản tối thiểu:")
+        liquidity_layout.addWidget(self.min_liquidity_label)
+        
+        self.min_liquidity_input = QSpinBox()
+        self.min_liquidity_input.setRange(10, 80)
+        self.min_liquidity_input.setValue(40)
+        self.min_liquidity_input.setSingleStep(5)
+        self.min_liquidity_input.setToolTip("Điểm thanh khoản tối thiểu (0-100) để giao dịch")
+        liquidity_layout.addWidget(self.min_liquidity_input)
+        
+        protection_options.addLayout(liquidity_layout)
+        
+        # Mô tả về thanh khoản
+        liquidity_desc = QLabel("Kiểm tra thanh khoản giúp ngăn ngừa trượt giá lớn khi giao dịch trên các cặp tiền có khối lượng giao dịch thấp.")
+        liquidity_desc.setWordWrap(True)
+        liquidity_desc.setStyleSheet("font-size: 11px; color: #666; font-style: italic;")
+        protection_options.addWidget(liquidity_desc)
         
         return protection_group
     
@@ -340,9 +407,44 @@ class RiskSettingsWidget(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Lỗi hiển thị trợ giúp", 
                              f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
+    
+    def show_liquidity_help(self):
+        """Hiển thị trợ giúp về kiểm tra thanh khoản"""
+        try:
+            # Tạo dialog thông tin
+            msg = QMessageBox(self)
+            msg.setWindowTitle("Thông tin về kiểm tra thanh khoản")
+            msg.setTextFormat(Qt.RichText)
+            msg.setText("""
+            <h3>Kiểm tra thanh khoản trước khi giao dịch</h3>
+            <p>Chức năng này sẽ đánh giá mức độ thanh khoản của thị trường trước khi thực hiện giao dịch để tránh trượt giá lớn.</p>
+            
+            <p><b>Thanh khoản</b> là khả năng một tài sản có thể được mua hoặc bán nhanh chóng mà không ảnh hưởng đáng kể đến giá thị trường.</p>
+            
+            <p>Bot sẽ đánh giá thanh khoản dựa trên:</p>
+            <ul>
+                <li>Khối lượng giao dịch 24h</li>
+                <li>Độ sâu của sổ lệnh</li>
+                <li>Spread giữa giá mua tốt nhất và giá bán tốt nhất</li>
+            </ul>
+            
+            <p>Điểm thanh khoản từ 0-100:</p>
+            <ul>
+                <li><b>70-100</b>: Thanh khoản cao - An toàn để giao dịch</li>
+                <li><b>40-69</b>: Thanh khoản trung bình - Cẩn trọng với lệnh lớn</li>
+                <li><b>0-39</b>: Thanh khoản thấp - Không nên giao dịch</li>
+            </ul>
+            """)
+            msg.setStandardButtons(QMessageBox.Ok)
+            msg.exec_()
+        except Exception as e:
+            QMessageBox.warning(self, "Lỗi hiển thị trợ giúp", 
+                              f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
         
     def load_settings(self):
         """Tải các thiết lập rủi ro từ bot_controller"""
+        from config.settings import Config
+        
         risk_settings = self.bot_controller.get_risk_settings()
         if risk_settings:
             self.risk_percent_input.setValue(risk_settings.get('risk_percent', 1.0))
@@ -351,9 +453,15 @@ class RiskSettingsWidget(QWidget):
             self.use_sl_tp_checkbox.setChecked(risk_settings.get('use_sl_tp', True))
             self.trailing_stop_checkbox.setChecked(risk_settings.get('trailing_stop', False))
             
-            from config.settings import Config
+            self.liquidity_check_checkbox.setChecked(getattr(Config, 'CHECK_LIQUIDITY', True))
+            self.min_liquidity_input.setValue(getattr(Config, 'MIN_LIQUIDITY_SCORE', 40))
+            
             self.max_positions_input.setValue(getattr(Config, 'MAX_OPEN_TRADES', 3))
             self.min_time_input.setValue(getattr(Config, 'MIN_TIME_BETWEEN_POSITIONS', 10))
+            
+            # Tải cài đặt drawdown
+            self.enable_drawdown_protection.setChecked(getattr(Config, 'ENABLE_DRAWDOWN_PROTECTION', True))
+            self.max_drawdown_input.setValue(getattr(Config, 'MAX_ACCOUNT_DRAWDOWN', 10.0))
             
     def save_settings(self):
         """Lưu các thiết lập rủi ro"""
@@ -370,9 +478,34 @@ class RiskSettingsWidget(QWidget):
         Config.MAX_OPEN_TRADES = max_positions
         Config.MIN_TIME_BETWEEN_POSITIONS = min_time
         
+        Config.CHECK_LIQUIDITY = self.liquidity_check_checkbox.isChecked()
+        Config.MIN_LIQUIDITY_SCORE = self.min_liquidity_input.value()
+        
+        # Lưu cài đặt drawdown
+        Config.ENABLE_DRAWDOWN_PROTECTION = self.enable_drawdown_protection.isChecked()
+        Config.MAX_ACCOUNT_DRAWDOWN = self.max_drawdown_input.value()
+        
         result = self.bot_controller.save_risk_settings(risk_percent, stop_loss, take_profit, use_sl_tp, trailing_stop)
         
         if result:
             QMessageBox.information(self, "Thành công", "Thiết lập quản lý rủi ro đã được lưu.")
         else:
             QMessageBox.warning(self, "Lỗi", "Không thể lưu thiết lập quản lý rủi ro.")
+    
+    def reset_drawdown_tracking(self):
+        """Reset theo dõi drawdown"""
+        confirm = QMessageBox.question(
+            self, 
+            "Xác nhận reset drawdown",
+            "Bạn có chắc chắn muốn đặt lại việc theo dõi drawdown không?\n\n"
+            "Điều này nên được thực hiện sau khi bạn đã nạp thêm tiền vào tài khoản.",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No
+        )
+        
+        if confirm == QMessageBox.Yes:
+            result = self.bot_controller.trade_controller.reset_drawdown_tracking()
+            if result:
+                QMessageBox.information(self, "Thành công", "Đã đặt lại theo dõi drawdown.")
+            else:
+                QMessageBox.warning(self, "Lỗi", "Không thể đặt lại theo dõi drawdown.")

@@ -1,5 +1,6 @@
 from binance.client import Client
 from utils.logger import logger
+from utils.api_retry import api_retry
 import pandas as pd
 from collections import OrderedDict
 
@@ -23,6 +24,7 @@ class MarketData:
             logger.error(f"Error getting price: {e}")
             return None
     
+    @api_retry(retries=3)
     def get_historical_klines(self, symbol, interval, lookback):
         """Get historical klines/candlesticks"""
         try:
@@ -99,8 +101,16 @@ class MarketData:
             logger.error(f"Error converting klines to dataframe: {e}")
             return None
             
-    def get_24h_stats(self, symbol):
-        """Get 24 hour price statistics"""
+    @api_retry(retries=2)
+    def get_ticker(self, symbol):
+        try:
+            return self.client.get_ticker(symbol=symbol)
+        except Exception as e:
+            logger.error(f"Error getting ticker: {e}")
+            return None
+
+    @api_retry(retries=3)
+    def get_24h_ticker(self, symbol):
         try:
             stats = self.client.get_ticker(symbol=symbol)
             return {

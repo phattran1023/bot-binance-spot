@@ -188,13 +188,13 @@ class EnhancedStrategy(BaseStrategy):
             df['volume_trend'] = df['volume'] / df['volume_sma']
             
             # Lấy dữ liệu hiện tại (dòng cuối cùng)
-            current = df.iloc[-1]
+            current = df.iloc[-1].copy()  # Thêm .copy() để tránh SettingWithCopyWarning
             previous = df.iloc[-2]
             
             # Tính biến động thị trường dựa trên khung thời gian được cấu hình
             volatility = self.calculate_volatility(df, self.volatility_timeframe)
             
-            # Kiểm tra biến động
+            # Kiểm tra biến động đã được tính ở trên
             if volatility < self.min_volatility:
                 logger.info(f"Biến động thị trường quá thấp: {volatility:.2f}% < {self.min_volatility:.2f}%, giữ tín hiệu HOLD")
                 return {
@@ -265,6 +265,9 @@ class EnhancedStrategy(BaseStrategy):
                     
                 # Log thông tin chi tiết với định dạng đẹp hơn
                 logger.info(f"Chi tiết tín hiệu:\n    - " + "\n    - ".join(signal_details))
+            
+            # Cập nhật biến volatility vào current (đã là bản sao)
+            current['volatility'] = volatility  
             
             # Quyết định tín hiệu dựa trên số lượng tín hiệu mua/bán và điều kiện xác nhận
             self._make_trading_decision(buy_signals, sell_signals, df, current)
@@ -405,11 +408,8 @@ class EnhancedStrategy(BaseStrategy):
         
         # Chỉ xử lý khi biến động thị trường đủ lớn
         if current['volatility'] < self.min_volatility:
-            logger.info(f"Biến động thị trường quá thấp: {current['volatility']:.2f}% < {self.min_volatility:.2f}%, giữ tín hiệu HOLD")
-            self.signal = "HOLD"
-            self.previous_signals.append("HOLD")
-            return
-            
+            logger.warning(f"Biến động thị trường vẫn còn thấp: {current['volatility']:.2f}% < {self.min_volatility:.2f}%")
+        
         # Đếm số lượng tín hiệu mua và bán
         buy_count = len(buy_signals)
         sell_count = len(sell_signals)

@@ -86,6 +86,22 @@ class Config:
         'default': 0.001  # Phí mặc định nếu không xác định được loại giao dịch
     }
 
+    # Liquidity settings
+    MIN_LIQUIDITY_SCORE = 40  # Điểm thanh khoản tối thiểu (0-100) để cho phép giao dịch
+    CHECK_LIQUIDITY = True  # Bật/tắt kiểm tra thanh khoản trước khi giao dịch
+    LIQUIDITY_CHECK_INTERVAL = 4  # Số giờ giữa các lần kiểm tra thanh khoản
+
+    # Bảo vệ tài khoản tổng thể
+    MAX_ACCOUNT_DRAWDOWN = 10.0  # Dừng giao dịch khi tài khoản giảm 10%
+    ENABLE_DRAWDOWN_PROTECTION = True  # Bật/tắt tính năng bảo vệ drawdown
+    DRAWDOWN_CALCULATION_DAYS = 30  # Số ngày để tính drawdown (so với giá trị cao nhất trong khoảng thời gian này)
+    DRAWDOWN_RESET_ON_DEPOSIT = True  # Reset tính toán drawdown khi có tiền gửi vào tài khoản
+    
+    # Cài đặt thử lại API
+    API_MAX_RETRIES = 3  # Số lần thử lại tối đa
+    API_BASE_DELAY = 1.0  # Thời gian delay cơ bản (giây)
+    API_MAX_DELAY = 15.0  # Thời gian delay tối đa (giây)
+
     @classmethod
     def load_config(cls):
         """Tải cài đặt từ file cấu hình nếu tồn tại"""
@@ -102,6 +118,22 @@ class Config:
                         if key == 'STRATEGY_NAME':
                             continue
                         setattr(cls, key, value)
+                
+                # Thêm cài đặt thanh khoản vào config data nếu tồn tại trong file
+                for key in ['MIN_LIQUIDITY_SCORE', 'CHECK_LIQUIDITY', 'LIQUIDITY_CHECK_INTERVAL']:
+                    if key in config_data:
+                        setattr(cls, key, config_data[key])
+                
+                # Thêm cài đặt mới vào config data nếu tồn tại trong file
+                new_settings = [
+                    'MAX_ACCOUNT_DRAWDOWN', 'ENABLE_DRAWDOWN_PROTECTION', 
+                    'DRAWDOWN_CALCULATION_DAYS', 'DRAWDOWN_RESET_ON_DEPOSIT',
+                    'API_MAX_RETRIES', 'API_BASE_DELAY', 'API_MAX_DELAY'
+                ]
+                
+                for key in new_settings:
+                    if key in config_data:
+                        setattr(cls, key, config_data[key])
                 
                 # Luôn đảm bảo STRATEGY_NAME là "enhanced"
                 cls.STRATEGY_NAME = 'enhanced'

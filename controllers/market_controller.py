@@ -3,6 +3,7 @@ from config.settings import Config
 from data.market_data import MarketData
 from utils.logger import logger
 from threading import Lock
+from utils.api_retry import api_retry
 
 class MarketController:
     def __init__(self, client):
@@ -14,6 +15,7 @@ class MarketController:
         # Thêm dữ liệu cho tín hiệu mua bán
         self.signal_points = {'buys': [], 'sells': [], 'timestamps': []}
     
+    @api_retry(retries=2)
     def update_market_data(self):
         """Cập nhật dữ liệu thị trường 24h"""
         try:
@@ -306,4 +308,172 @@ class MarketController:
             return False
         except Exception as e:
             logger.error(f"Error detecting volatility: {e}")
+            return False
+
+    @api_retry(retries=3)
+    def check_liquidity(self, symbol, timeframe='1h', periods=24):
+        """
+        Kiểm tra thanh khoản của thị trường dựa trên volume và order book
+        
+        Parameters:
+        -----------
+        symbol : str
+            Cặp giao dịch cần kiểm tra
+        timeframe : str, default='1h'
+            Khung thời gian để kiểm tra
+        periods : int, default=24
+            Số khoảng thời gian để phân tích
+            
+        Returns:
+        --------
+        dict
+            Kết quả đánh giá thanh khoản với các thông số và mức độ khuyến nghị
+        """
+        try:
+            # Lấy dữ liệu giao dịch trong 24h qua
+            klines = self.market_data_obj.get_historical_klines(
+                symbol, timeframe, f"{periods} candles ago UTC"
+            )
+            
+            if not klines or len(klines) < periods // 2:
+                logger.warning(f"Không đủ dữ liệu để đánh giá thanh khoản cho {symbol}")
+                return {
+                    'status': 'insufficient_data',
+                    'liquidity_score': 0,
+                    'avg_volume': 0,
+                    'spread': 0,
+                    'recommendation': 'avoid'
+                }
+            
+            # Tính volume trung bình
+            total_volume = 0
+            total_quote_volume = 0
+            
+            for kline in klines:
+                total_volume += float(kline[5])  # Volume
+                total_quote_volume += float(kline[7])  # Quote volume
+            
+            avg_volume = total_volume / len(klines)
+            avg_quote_volume = total_quote_volume / len(klines)
+            
+            # Lấy thông tin order book để tính spread và độ sâu
+            try:
+                order_book = self.client.get_order_book(symbol=symbol, limit=20)
+                
+                # Tính spread
+                best_ask = float(order_book['asks'][0][0])
+                best_bid = float(order_book['bids'][0][0])
+                spread = (best_ask - best_bid) / best_ask * 100  # Spread dưới dạng %
+                
+                # Tính độ sâu của order book (tổng volume tại 5 mức giá đầu tiên)
+                ask_depth = sum([float(ask[1]) for ask in order_book['asks'][:5]])
+                bid_depth = sum([float(bid[1]) for bid in order_book['bids'][:5]])
+                book_depth = min(ask_depth, bid_depth)  # Lấy giá trị nhỏ hơn để đảm bảo an toàn
+                
+            except Exception as e:
+                logger.warning(f"Không thể lấy dữ liệu order book cho {symbol}: {e}")
+                spread = 0.5  # Giả định spread mặc định 0.5%
+                book_depth = avg_volume * 0.1  # Giả định độ sâu bằng 10% volume trung bình
+            
+            # Tính điểm thanh khoản (0-100)
+            # Các yếu tố cân nhắc: volume, spread, độ sâu sổ lệnh, biến động giá
+            
+            # 1. Điểm cho volume - cặp có volume cao hơn được điểm cao hơn
+            volume_score = min(50, avg_quote_volume / 100000)  # Tối đa 50 điểm, $100k = 50 điểm
+            
+            # 2. Điểm cho spread - spread càng thấp càng tốt
+            spread_score = max(0, 25 - (spread * 50))  # Tối đa 25 điểm
+            
+            # 3. Điểm cho độ sâu sổ lệnh - càng sâu càng tốt
+            depth_ratio = book_depth / avg_volume
+            depth_score = min(25, depth_ratio * 50)  # Tối đa 25 điểm
+            
+            liquidity_score = volume_score + spread_score + depth_score
+            
+            # Xác định khuyến nghị dựa trên điểm thanh khoản
+            if liquidity_score >= 70:
+                recommendation = 'high'  # Thanh khoản cao
+            elif liquidity_score >= 40:
+                recommendation = 'medium'  # Thanh khoản trung bình
+            else:
+                recommendation = 'low'  # Thanh khoản thấp
+            
+            # Tính kích thước giao dịch tối đa an toàn (để tránh trượt giá > 1%)
+            # Ước tính đơn giản: 10% độ sâu order book
+            safe_trade_size = book_depth * 0.1
+            
+            result = {
+                'status': 'success',
+                'liquidity_score': liquidity_score,
+                'avg_volume': avg_volume,
+                'avg_quote_volume': avg_quote_volume,
+                'spread': spread,
+                'book_depth': book_depth,
+                'volume_score': volume_score,
+                'spread_score': spread_score,
+                'depth_score': depth_score,
+                'recommendation': recommendation,
+                'safe_trade_size': safe_trade_size
+            }
+            
+            logger.info(f"Đánh giá thanh khoản cho {symbol}: Điểm {liquidity_score:.1f}/100, Khuyến nghị: {recommendation}")
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi kiểm tra thanh khoản cho {symbol}: {e}")
+            return {
+                'status': 'error',
+                'error': str(e),
+                'liquidity_score': 0,
+                'recommendation': 'avoid'
+            }
+    
+    def is_liquidity_sufficient(self, symbol, trade_size, min_score=None):
+        """
+        Kiểm tra xem thanh khoản có đủ để thực hiện giao dịch an toàn không
+        
+        Parameters:
+        -----------
+        symbol : str
+            Cặp giao dịch cần kiểm tra
+        trade_size : float
+            Kích thước giao dịch dự kiến
+        min_score : float or None
+            Điểm thanh khoản tối thiểu cần đạt, nếu None sẽ dùng giá trị cấu hình
+            
+        Returns:
+        --------
+        bool
+            True nếu thanh khoản đủ để giao dịch an toàn, False nếu không
+        """
+        try:
+            from config.settings import Config
+            
+            # Sử dụng ngưỡng từ cài đặt nếu không được chỉ định
+            if min_score is None:
+                min_score = Config.MIN_LIQUIDITY_SCORE
+                
+            # Kiểm tra thanh khoản
+            liquidity = self.check_liquidity(symbol)
+            
+            if liquidity['status'] != 'success':
+                logger.warning(f"Không thể đánh giá thanh khoản cho {symbol}")
+                return False
+                
+            # Kiểm tra điểm thanh khoản
+            if liquidity['liquidity_score'] < min_score:
+                logger.warning(f"Thanh khoản không đủ cho {symbol}: {liquidity['liquidity_score']:.1f} < {min_score}")
+                return False
+                
+            # Kiểm tra kích thước giao dịch an toàn
+            if 'safe_trade_size' in liquidity and trade_size > liquidity['safe_trade_size']:
+                logger.warning(f"Kích thước giao dịch quá lớn cho thanh khoản hiện tại: {trade_size} > {liquidity['safe_trade_size']:.4f}")
+                return False
+                
+            logger.info(f"Thanh khoản đủ để giao dịch {symbol} với kích thước {trade_size}")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi kiểm tra mức độ thanh khoản: {e}")
             return False

@@ -3,6 +3,8 @@ from trading.executor import TradeExecutor
 from trading.trade_tracker import TradeTracker
 from utils.logger import logger
 from datetime import datetime, timedelta
+from utils.api_retry import api_retry
+
 class TradeController:
     def __init__(self, client, market_controller=None):
         self.client = client
@@ -10,6 +12,131 @@ class TradeController:
         self.trade_tracker = TradeTracker(Config)
         self.market_controller = market_controller  # Lưu tham chiếu đến market_controller
         self.open_orders = []
+        
+        # Thêm thuộc tính cho theo dõi drawdown
+        self.balance_history = []  # Lịch sử số dư tài khoản
+        self.max_balance = 0  # Số dư tài khoản cao nhất trong thời gian theo dõi
+        self.current_balance = 0  # Số dư tài khoản hiện tại
+        self.last_balance_update = None  # Thời điểm cập nhật số dư gần nhất
+        self.drawdown_pct = 0  # Phần trăm drawdown hiện tại
+        
+        # Khởi tạo giá trị ban đầu
+        self._update_account_balance()
+    
+    @api_retry(retries=3)
+    def _update_account_balance(self):
+        """Cập nhật số dư tài khoản và tính toán drawdown"""
+        try:
+            # Kiểm tra xem đã update trong vòng 5 phút chưa
+            now = datetime.now()
+            if (self.last_balance_update is not None and 
+                (now - self.last_balance_update) < timedelta(minutes=5)):
+                return self.current_balance, self.drawdown_pct
+            
+            if self.client is None or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY:
+                # Nếu không có API, sử dụng giá trị giả lập
+                self.current_balance = 1000.0
+                self.drawdown_pct = 0.0
+                return self.current_balance, self.drawdown_pct
+                
+            # Lấy thông tin tài khoản
+            if not Config.DEMO_MODE:
+                account_info = self.client.get_account()
+                
+                # Tính toán tổng giá trị tài khoản (quy đổi ra USDT)
+                total_balance = 0.0
+                
+                # Ưu tiên lấy USDT
+                for balance in account_info['balances']:
+                    if balance['asset'] == 'USDT':
+                        total_balance += float(balance['free']) + float(balance['locked'])
+                
+                # Thêm các tài sản khác (có số dư > 0)
+                for balance in account_info['balances']:
+                    if balance['asset'] != 'USDT' and (float(balance['free']) > 0 or float(balance['locked']) > 0):
+                        asset_amount = float(balance['free']) + float(balance['locked'])
+                        
+                        # Tính giá trị quy đổi sang USDT
+                        try:
+                            symbol = f"{balance['asset']}USDT"
+                            price = float(self.client.get_symbol_ticker(symbol=symbol)['price'])
+                            asset_value = asset_amount * price
+                            total_balance += asset_value
+                        except:
+                            # Nếu không tìm thấy cặp với USDT, thử với BTC
+                            try:
+                                symbol = f"{balance['asset']}BTC"
+                                price = float(self.client.get_symbol_ticker(symbol=symbol)['price'])
+                                btc_price = float(self.client.get_symbol_ticker(symbol='BTCUSDT')['price'])
+                                asset_value = asset_amount * price * btc_price
+                                total_balance += asset_value
+                            except:
+                                # Bỏ qua nếu không thể quy đổi
+                                pass
+            else:
+                # Trong chế độ DEMO, sử dụng giá trị mô phỏng
+                total_balance = self.trade_tracker.simulate_account_balance()
+            
+            # Cập nhật balance history
+            self.balance_history.append({
+                'timestamp': now,
+                'balance': total_balance
+            })
+            
+            # Giới hạn lịch sử số dư trong khoảng thời gian cấu hình
+            cutoff_date = now - timedelta(days=Config.DRAWDOWN_CALCULATION_DAYS)
+            self.balance_history = [entry for entry in self.balance_history if entry['timestamp'] >= cutoff_date]
+            
+            # Tìm giá trị cao nhất trong lịch sử
+            max_balance_entry = max(self.balance_history, key=lambda x: x['balance']) if self.balance_history else {'balance': total_balance}
+            self.max_balance = max_balance_entry['balance']
+            
+            # Tính drawdown
+            if self.max_balance > 0:
+                self.drawdown_pct = ((self.max_balance - total_balance) / self.max_balance) * 100
+            else:
+                self.drawdown_pct = 0
+                
+            # Cập nhật giá trị hiện tại
+            self.current_balance = total_balance
+            self.last_balance_update = now
+            
+            return total_balance, self.drawdown_pct
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi cập nhật số dư tài khoản: {e}")
+            return self.current_balance, self.drawdown_pct
+    
+    def get_account_drawdown(self):
+        """Trả về drawdown hiện tại của tài khoản"""
+        self._update_account_balance()
+        return {
+            'current_balance': self.current_balance,
+            'max_balance': self.max_balance,
+            'drawdown_pct': self.drawdown_pct,
+            'drawdown_protection_enabled': Config.ENABLE_DRAWDOWN_PROTECTION,
+            'max_drawdown': Config.MAX_ACCOUNT_DRAWDOWN
+        }
+    
+    def is_drawdown_limit_exceeded(self):
+        """Kiểm tra xem drawdown có vượt quá giới hạn cấu hình không"""
+        # Tính lại drawdown hiện tại
+        self._update_account_balance()
+        
+        # Kiểm tra với cấu hình
+        if not Config.ENABLE_DRAWDOWN_PROTECTION:
+            return False
+            
+        return self.drawdown_pct >= Config.MAX_ACCOUNT_DRAWDOWN
+    
+    def reset_drawdown_tracking(self):
+        """Reset theo dõi drawdown (khi nạp thêm tiền)"""
+        self.balance_history = []
+        self._update_account_balance()
+        self.max_balance = self.current_balance  # Đặt lại giá trị max thành giá trị hiện tại
+        self.drawdown_pct = 0
+        logger.important(f"Đã reset theo dõi drawdown. Giá trị cơ sở mới: {self.current_balance:.2f} USDT")
+        return True
     
     def update_open_orders(self):
         """Cập nhật danh sách lệnh đang mở"""
@@ -35,6 +162,7 @@ class TradeController:
             logger.error("Không thể lấy giá hiện tại: market_controller chưa được khởi tạo")
             return None
     
+    @api_retry
     def execute_buy(self, quantity):
         """Thực hiện lệnh mua với số lượng chỉ định"""
         try:
@@ -96,6 +224,7 @@ class TradeController:
             logger.error(f"Lỗi thực hiện lệnh mua: {e}")
             return {'success': False, 'error': f'Lỗi: {str(e)}'}
     
+    @api_retry
     def execute_sell(self, quantity=None, symbol=None, price=None):
         """Thực hiện lệnh bán"""
         try:
