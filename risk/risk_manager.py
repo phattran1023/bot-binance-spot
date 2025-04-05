@@ -46,7 +46,26 @@ class RiskManager:
         """Calculate stop loss price"""
         try:
             stop_loss_price = entry_price * (1 - stop_loss_percent)
-            return round(stop_loss_price, 2)
+            
+            # Xác định số chữ số thập phân phù hợp dựa trên symbol và giá
+            decimal_places = 8
+            if entry_price >= 1000:  # BTC và các coin đắt tiền
+                decimal_places = 2
+            elif entry_price >= 100:  # ETH và các coin trung bình
+                decimal_places = 3
+            elif entry_price >= 1:  # Các coin giá thấp hơn
+                decimal_places = 4
+            elif entry_price >= 0.1:  # Các coin giá rất thấp như DOGE
+                decimal_places = 5
+            elif entry_price >= 0.01:
+                decimal_places = 6
+            elif entry_price >= 0.001:
+                decimal_places = 7
+            
+            # Thêm log để debug
+            logger.debug(f"Stop loss price for {symbol}: {stop_loss_price} (rounded to {decimal_places} decimal places)")
+            
+            return round(stop_loss_price, decimal_places)
         except Exception as e:
             logger.error(f"Error calculating stop loss: {e}")
             return None
@@ -55,7 +74,26 @@ class RiskManager:
         """Calculate take profit price"""
         try:
             take_profit_price = entry_price * (1 + take_profit_percent)
-            return round(take_profit_price, 2)
+            
+            # Xác định số chữ số thập phân phù hợp dựa trên symbol và giá
+            decimal_places = 8
+            if entry_price >= 1000:  # BTC và các coin đắt tiền
+                decimal_places = 2
+            elif entry_price >= 100:  # ETH và các coin trung bình
+                decimal_places = 3
+            elif entry_price >= 1:  # Các coin giá thấp hơn
+                decimal_places = 4
+            elif entry_price >= 0.1:  # Các coin giá rất thấp như DOGE
+                decimal_places = 5
+            elif entry_price >= 0.01:
+                decimal_places = 6
+            elif entry_price >= 0.001:
+                decimal_places = 7
+            
+            # Thêm log để debug
+            logger.debug(f"Take profit price for {symbol}: {take_profit_price} (rounded to {decimal_places} decimal places)")
+            
+            return round(take_profit_price, decimal_places)
         except Exception as e:
             logger.error(f"Error calculating take profit: {e}")
             return None

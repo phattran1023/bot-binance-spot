@@ -38,7 +38,7 @@ class Config:
     ENHANCED_MACD_SIGNAL = 9
     ENHANCED_BB_PERIOD = 20
     ENHANCED_BB_STD = 2.0
-    ENHANCED_MIN_CONFIRMATION = 1  # Minimum confirmation candles for entry
+    ENHANCED_MIN_CONFIRMATION = 2  # Minimum confirmation candles for entry
     ENHANCED_MIN_VOLATILITY = 0.05  # Reduced from 0.15% to 0.05% to match current market volatility
     
     # Volatility calculation timeframe (số nến để tính biến động - dựa trên timeframe phút)
@@ -58,7 +58,7 @@ class Config:
     USE_STOP_LOSS = True
     USE_TAKE_PROFIT = True
     MAX_OPEN_TRADES = 3  # Giới hạn số vị thế mở cho mỗi cặp
-    MIN_TIME_BETWEEN_POSITIONS = 10  # Phút - khoảng thời gian tối thiểu giữa các vị thế
+    MIN_TIME_BETWEEN_POSITIONS = 3  # Phút - khoảng thời gian tối thiểu giữa các vị thế
     MIN_VOLUME_24H = 1000000  # Minimum 24h volume in USD to trade a pair
 
     # Adaptive Parameters
@@ -89,7 +89,7 @@ class Config:
     # Liquidity settings
     MIN_LIQUIDITY_SCORE = 40  # Điểm thanh khoản tối thiểu (0-100) để cho phép giao dịch
     CHECK_LIQUIDITY = True  # Bật/tắt kiểm tra thanh khoản trước khi giao dịch
-    LIQUIDITY_CHECK_INTERVAL = 4  # Số giờ giữa các lần kiểm tra thanh khoản
+    LIQUIDITY_CHECK_INTERVAL = 2  # Số giờ giữa các lần kiểm tra thanh khoản
 
     # Bảo vệ tài khoản tổng thể
     MAX_ACCOUNT_DRAWDOWN = 10.0  # Dừng giao dịch khi tài khoản giảm 10%

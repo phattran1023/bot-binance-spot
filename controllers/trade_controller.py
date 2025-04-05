@@ -75,7 +75,8 @@ class TradeController:
                                 pass
             else:
                 # Trong chế độ DEMO, sử dụng giá trị mô phỏng
-                total_balance = self.trade_tracker.simulate_account_balance()
+                balance_info = self.trade_tracker.simulate_account_balance()
+                total_balance = balance_info['current_balance']
             
             # Cập nhật balance history
             self.balance_history.append({
@@ -174,8 +175,8 @@ class TradeController:
             price = self.get_current_price()
             
             if price is None or price == 0:
-                logger.error("Không thể lấy giá hiện tại")
-                return {'success': False, 'error': 'Không thể lấy giá hiện tại'}
+                logger.error("Không thể lấy giá hiện tại để thực hiện giao dịch")
+                return {'success': False, 'error': 'Không thể lấy giá hiện tại để thực hiện giao dịch'}
             
             # Thực hiện đặt lệnh
             if Config.DEMO_MODE:
@@ -186,7 +187,8 @@ class TradeController:
                     'side': 'BUY',
                     'quantity': quantity,
                     'price': price,
-                    'time': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                    'time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                    'success': True
                 }
                 
                 # Thêm giao dịch vào lịch sử
@@ -237,20 +239,27 @@ class TradeController:
                 quantity = symbol
                 symbol = Config.TRADING_SYMBOL
             
+            # Nếu price không được cung cấp, lấy giá hiện tại
+            if price is None:
+                price = self.get_current_price()
+                if price is None or price == 0:
+                    logger.error("Không thể lấy giá hiện tại để thực hiện giao dịch bán")
+                    return {'success': False, 'error': 'Không thể lấy giá hiện tại để thực hiện giao dịch bán'}
+            
             if Config.DEMO_MODE:
                 # Giả lập bán trong chế độ demo
                 trade = self.trade_tracker.add_trade(symbol, 'SELL', quantity, price)
                 logger.info(f"[DEMO] Thực hiện BÁN {quantity} {symbol} tại giá {price}")
-                return {'price': price, 'quantity': quantity, 'trade_id': trade['id']}
+                return {'price': price, 'quantity': quantity, 'trade_id': trade['id'], 'success': True}
             else:
                 # Thực hiện giao dịch thật
                 order = self.trade_executor.place_market_sell(symbol, quantity)
                 if order:
-                    price = float(order['fills'][0]['price'])
-                    trade = self.trade_tracker.add_trade(symbol, 'SELL', quantity, price, order['orderId'])
-                    logger.info(f"[LIVE] Thực hiện BÁN {quantity} {symbol} tại giá {price}")
-                    return {'price': price, 'quantity': quantity, 'order_id': order['orderId']}
-                return None
+                    executed_price = float(order['fills'][0]['price']) if 'fills' in order and len(order['fills']) > 0 else price
+                    trade = self.trade_tracker.add_trade(symbol, 'SELL', quantity, executed_price, order['orderId'])
+                    logger.info(f"[LIVE] Thực hiện BÁN {quantity} {symbol} tại giá {executed_price}")
+                    return {'price': executed_price, 'quantity': quantity, 'order_id': order['orderId'], 'success': True}
+                return {'success': False, 'error': 'Không thể thực hiện lệnh bán'}
         except Exception as e:
             error_msg = str(e)
             logger.error(f"Lỗi thực hiện lệnh bán: {error_msg}")

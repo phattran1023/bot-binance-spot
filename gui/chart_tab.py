@@ -18,9 +18,9 @@ class TimeAxisItem(pg.AxisItem):
     
     def update_time_formats(self):
         """Cập nhật định dạng thời gian dựa trên khoảng zoom"""
-        self.format_detailed = '%H:%M:%S'  # khi zoom vào
-        self.format_normal = '%H:%M'       # mức zoom mặc định
-        self.format_date = '%d/%m %H:%M'   # khi có ngày
+        self.format_detailed = '%H:%M:%S'
+        self.format_normal = '%H:%M'
+        self.format_date = '%d/%m %H:%M'
 
     def tickStrings(self, values, scale, spacing):
         """Trả về chuỗi thời gian cho các mốc trên trục X"""
@@ -45,11 +45,9 @@ class TimeAxisItem(pg.AxisItem):
                             dt = datetime.strptime(timestamp_str, "%Y-%m-%d %H:%M:%S")
                             s = dt.strftime(self.format_date)
                         else:
-                            # Chỉ giờ:phút
                             dt = datetime.strptime(timestamp_str, "%H:%M:%S" if ":" in timestamp_str else "%H:%M")
                             s = dt.strftime(fmt)
                     except:
-                        # Nếu không parse được, hiển thị timestamp gốc
                         s = timestamp_str
                 else:
                     s = ""

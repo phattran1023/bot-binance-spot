@@ -116,3 +116,35 @@ class TradeTracker:
         self.save_trades()
         
         logger.info("Đã reset tất cả thống kê giao dịch")
+        
+    def simulate_account_balance(self, initial_balance=None):
+        """Mô phỏng số dư tài khoản dựa trên các giao dịch đã thực hiện"""
+        if initial_balance is None:
+            initial_balance = getattr(self.config, 'INITIAL_BALANCE', 1000)
+            
+        # Sắp xếp giao dịch theo thời gian
+        sorted_trades = sorted(self.trades, key=lambda x: x['timestamp'])
+        
+        balance_history = []
+        current_balance = initial_balance
+        
+        for trade in sorted_trades:
+            if trade['side'] == 'BUY':
+                # Khi mua, tiền bị trừ đi
+                current_balance -= trade['value']
+            elif trade['side'] == 'SELL':
+                # Khi bán, tiền được cộng vào
+                current_balance += trade['value']
+            
+            balance_history.append({
+                'timestamp': trade['timestamp'],
+                'balance': current_balance
+            })
+        
+        return {
+            'initial_balance': initial_balance,
+            'current_balance': current_balance,
+            'profit_loss': current_balance - initial_balance,
+            'profit_loss_percent': ((current_balance - initial_balance) / initial_balance) * 100,
+            'balance_history': balance_history
+        }

@@ -418,7 +418,7 @@ class EnhancedStrategy(BaseStrategy):
         logger.debug(f"Tín hiệu mua: {buy_count}/{self.min_confirmation}, Tín hiệu bán: {sell_count}/{self.min_confirmation}")
         
         # THÊM MỚI: Kiểm tra đa dạng tín hiệu mua - Đảm bảo không chỉ dựa vào "Above Trend MA"
-        if "Above Trend MA" in buy_signals:
+        if "Above Trend MA" in buy_signals and buy_count > 1:
             # Lọc ra các tín hiệu mua không phải "Above Trend MA"
             other_buy_signals = [signal for signal in buy_signals if signal != "Above Trend MA"]
             
@@ -431,9 +431,9 @@ class EnhancedStrategy(BaseStrategy):
         
         # Xác định tín hiệu mới dựa trên số lượng tín hiệu mua/bán
         new_signal = "HOLD"
-        if buy_count > sell_count and buy_count >= self.min_confirmation:
+        if buy_count > sell_count and buy_count >= 1: # Chỉ cần 1 tín hiệu mua để bắt đầu đếm
             new_signal = "BUY"
-        elif sell_count > buy_count and sell_count >= self.min_confirmation:
+        elif sell_count > buy_count and sell_count >= 1: # Chỉ cần 1 tín hiệu bán để bắt đầu đếm
             new_signal = "SELL"
         else:
             logger.info(f"Không đủ tín hiệu xác nhận: Mua={buy_count}, Bán={sell_count}, Yêu cầu={self.min_confirmation}")
@@ -443,15 +443,21 @@ class EnhancedStrategy(BaseStrategy):
         if sell_signals:
             logger.info(f"Danh sách tín hiệu bán: {', '.join(sell_signals)}")
         
+        # Ghi log thông tin về những tín hiệu trước đó để dễ debug
+        logger.debug(f"Tín hiệu trước đó: {previous_signal}, Tín hiệu mới: {new_signal}, Số lần xác nhận hiện tại: {self.confirmation_count}")
+        
         # Kiểm tra xác nhận liên tiếp
         if new_signal == previous_signal and new_signal != "HOLD":
             self.confirmation_count += 1
-            logger.debug(f"Tăng xác nhận liên tiếp lên {self.confirmation_count}/{self.min_confirmation} cho {new_signal}")
+            logger.info(f"Tăng xác nhận liên tiếp lên {self.confirmation_count}/{self.min_confirmation} cho {new_signal}")
         elif new_signal != "HOLD":
             self.confirmation_count = 1
-            logger.debug(f"Đặt lại đếm xác nhận về 1 cho tín hiệu mới: {new_signal}")
+            logger.info(f"Đặt lại đếm xác nhận về 1 cho tín hiệu mới: {new_signal}")
         else:
-            self.confirmation_count = 0
+            # Chỉ reset counter khi thực sự không có tín hiệu
+            if buy_count == 0 and sell_count == 0:
+                self.confirmation_count = 0
+                logger.info("Reset đếm xác nhận về 0 do không có tín hiệu mua/bán")
             
         # Lưu tín hiệu mới vào lịch sử
         self.previous_signals.append(new_signal)

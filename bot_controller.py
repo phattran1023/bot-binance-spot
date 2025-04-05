@@ -325,7 +325,19 @@ class BotController:
                     
                     # Ghi log thông tin MA nếu có
                     if 'short_ma' in analysis and 'long_ma' in analysis:
-                        logger.important(f"📈 MA ngắn: {analysis['short_ma']:.2f}, MA dài: {analysis['long_ma']:.2f}")
+                        # Xác định số chữ số thập phân phù hợp dựa trên giá trị
+                        short_ma = analysis['short_ma']
+                        decimal_places = 5  # Mặc định 5 chữ số thập phân cho DOGE
+                        
+                        if short_ma >= 1000:  # BTC và các coin đắt tiền
+                            decimal_places = 2
+                        elif short_ma >= 100:  # ETH và các coin trung bình
+                            decimal_places = 3
+                        elif short_ma >= 1:  # Các coin giá thấp hơn
+                            decimal_places = 4
+                            
+                        format_str = f"{{:.{decimal_places}f}}"
+                        logger.important(f"📈 MA ngắn: {format_str.format(analysis['short_ma'])}, MA dài: {format_str.format(analysis['long_ma'])}")
                     elif 'rsi' in analysis:
                         logger.important(f"📈 RSI: {analysis['rsi']:.2f}")
                     
@@ -344,18 +356,15 @@ class BotController:
                             logger.warning(f"Bỏ qua tín hiệu MUA - Đã đạt giới hạn vị thế mở tối đa ({len(open_positions)}/{Config.MAX_OPEN_TRADES})")
                             return
                         
-                        # THÊM MỚI: Kiểm tra tín hiệu liên tiếp để tránh mở vị thế lặp
-                        if analysis['signal'] == 'BUY' and len(self.recent_signals) > 1:
-                            last_signal = None
-                            for signal in reversed(self.recent_signals):
-                                if signal.get('signal') in ['BUY', 'SELL']:
-                                    last_signal = signal
-                                    break
-                            
-                            if last_signal and last_signal.get('signal') == 'BUY':
-                                time_diff = (datetime.now() - datetime.strptime(last_signal.get('timestamp'), '%Y-%m-%d %H:%M:%S')).total_seconds() / 60.0
+                        # CHỈNH SỬA: Kiểm tra thời gian từ vị thế cuối cùng thay vì tín hiệu cuối
+                        if analysis['signal'] == 'BUY':
+                            current_time = datetime.now()
+                            # Kiểm tra trong position_controller xem có vị thế nào được mở gần đây không
+                            if symbol in self.position_controller.last_position_time:
+                                last_position_time = self.position_controller.last_position_time[symbol]
+                                time_diff = (current_time - last_position_time).total_seconds() / 60.0
                                 if time_diff < Config.MIN_TIME_BETWEEN_POSITIONS:
-                                    logger.warning(f"Bỏ qua tín hiệu MUA - Đã phát hiện tín hiệu mua trước đó cách đây {time_diff:.1f} phút (cần chờ tối thiểu {Config.MIN_TIME_BETWEEN_POSITIONS} phút)")
+                                    logger.warning(f"Bỏ qua tín hiệu MUA - Đã mở vị thế trước đó cách đây {time_diff:.1f} phút (cần chờ tối thiểu {Config.MIN_TIME_BETWEEN_POSITIONS} phút)")
                                     return
                         
                         # Tính position_size với tối ưu thời gian
@@ -430,18 +439,15 @@ class BotController:
                             logger.warning(f"[DEMO] Bỏ qua tín hiệu MUA - Đã đạt giới hạn vị thế mở tối đa ({len(open_positions)}/{Config.MAX_OPEN_TRADES})")
                             return
                         
-                        # THÊM MỚI: Kiểm tra tín hiệu liên tiếp để tránh mở vị thế lặp
-                        if analysis['signal'] == 'BUY' and len(self.recent_signals) > 1:
-                            last_signal = None
-                            for signal in reversed(self.recent_signals):
-                                if signal.get('signal') in ['BUY', 'SELL']:
-                                    last_signal = signal
-                                    break
-                            
-                            if last_signal and last_signal.get('signal') == 'BUY':
-                                time_diff = (datetime.now() - datetime.strptime(last_signal.get('timestamp'), '%Y-%m-%d %H:%M:%S')).total_seconds() / 60.0
+                        # CHỈNH SỬA: Kiểm tra thời gian từ vị thế cuối cùng thay vì tín hiệu cuối
+                        if analysis['signal'] == 'BUY':
+                            current_time = datetime.now()
+                            # Kiểm tra trong position_controller xem có vị thế nào được mở gần đây không
+                            if symbol in self.position_controller.last_position_time:
+                                last_position_time = self.position_controller.last_position_time[symbol]
+                                time_diff = (current_time - last_position_time).total_seconds() / 60.0
                                 if time_diff < Config.MIN_TIME_BETWEEN_POSITIONS:
-                                    logger.warning(f"[DEMO] Bỏ qua tín hiệu MUA - Đã phát hiện tín hiệu mua trước đó cách đây {time_diff:.1f} phút (cần chờ tối thiểu {Config.MIN_TIME_BETWEEN_POSITIONS} phút)")
+                                    logger.warning(f"[DEMO] Bỏ qua tín hiệu MUA - Đã mở vị thế trước đó cách đây {time_diff:.1f} phút (cần chờ tối thiểu {Config.MIN_TIME_BETWEEN_POSITIONS} phút)")
                                     return
                         
                         # Tính position_size với tối ưu thời gian
@@ -705,9 +711,28 @@ class BotController:
     def get_current_price(self):
         """Lấy giá hiện tại của symbol đang giao dịch"""
         market_data = self.market_controller.get_market_data()
-        if (market_data and 'price' in market_data):
+        if (market_data and 'price' in market_data and market_data['price'] > 0):
             return float(market_data['price'])
-        return 0.0
+            
+        # Nếu không lấy được từ market_data, thử lấy từ market_controller.current_price
+        price = self.market_controller.get_current_price()
+        if price and price > 0:
+            return float(price)
+            
+        # Nếu vẫn không được, thử lấy từ API trực tiếp
+        try:
+            symbol = self.settings_controller.get_trading_params().get('symbol', 'BTCUSDT')
+            ticker = self.client.get_symbol_ticker(symbol=symbol)
+            if ticker and 'price' in ticker:
+                price = float(ticker['price'])
+                if price > 0:
+                    return price
+        except Exception as e:
+            logger.warning(f"Không thể lấy giá từ API: {e}")
+            
+        # Nếu tất cả đều thất bại, log cảnh báo và return None
+        logger.warning("Không thể lấy giá hiện tại cho DOGEUSDT, không thể thực hiện giao dịch")
+        return None
         
     # --- Thêm các phương thức liên quan đến vị thế ---
         
