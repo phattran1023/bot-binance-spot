@@ -120,8 +120,34 @@ class BacktestDialog(QDialog):
         form_layout.addRow(strategy_layout)
         
         # Symbol
-        self.symbol_edit = QLineEdit("BTCUSDT")
-        form_layout.addRow("Symbol:", self.symbol_edit)
+        symbol_layout = QHBoxLayout()
+        symbol_label = QLabel("Symbol:")
+        
+        # Thay thế QLineEdit bằng QComboBox cho symbols
+        self.symbol_combo = QComboBox()
+        self.symbol_combo.setEditable(True)  # Cho phép người dùng tự nhập nếu muốn
+        self.symbol_combo.addItem("BTCUSDT")  # Mặc định BTCUSDT
+        self.symbol_combo.addItem("ETHUSDT")
+        self.symbol_combo.addItem("BNBUSDT")
+        self.symbol_combo.addItem("DOGEUSDT")
+        self.symbol_combo.addItem("ADAUSDT")
+        self.symbol_combo.addItem("XRPUSDT")
+        self.symbol_combo.addItem("SOLUSDT")
+        self.symbol_combo.addItem("DOTUSDT")
+        self.symbol_combo.addItem("AVAXUSDT")
+        self.symbol_combo.addItem("MATICUSDT")
+        
+        # Nút để tải/làm mới danh sách symbols từ Binance
+        refresh_btn = QPushButton("Làm mới")
+        refresh_btn.setToolTip("Tải danh sách symbols từ Binance")
+        refresh_btn.clicked.connect(self.load_available_symbols)
+        refresh_btn.setFixedWidth(70)
+        
+        symbol_layout.addWidget(symbol_label)
+        symbol_layout.addWidget(self.symbol_combo)
+        symbol_layout.addWidget(refresh_btn)
+        
+        form_layout.addRow("", symbol_layout)
         
         # Timeframe
         self.timeframe_combo = QComboBox()
@@ -358,7 +384,7 @@ class BacktestDialog(QDialog):
         # Luôn trả về tham số cho Enhanced Strategy
         return {
             'strategy_name': 'enhanced',
-            'symbol': self.symbol_edit.text(),
+            'symbol': self.symbol_combo.currentText(),
             'timeframe': self.timeframe_combo.currentText(),
             'start_date': self.start_date.date().toString('yyyy-MM-dd'),
             'end_date': self.end_date.date().toString('yyyy-MM-dd'),
@@ -438,7 +464,7 @@ class BacktestDialog(QDialog):
         
         try:
             # Thêm thông tin cơ bản vào kết quả để phục vụ phân tích
-            results['symbol'] = self.symbol_edit.text()
+            results['symbol'] = self.symbol_combo.currentText()
             results['timeframe'] = self.timeframe_combo.currentText()
             
             # Lưu kết quả backtest vào object
@@ -474,7 +500,7 @@ class BacktestDialog(QDialog):
                 self.plot_canvas.plot_equity_curve(results['equity_curve'])
             
             # Thông báo hoàn thành
-            message = f"Backtest hoàn tất cho {self.symbol_edit.text()} từ {self.start_date.date().toString('dd/MM/yyyy')} đến {self.end_date.date().toString('dd/MM/yyyy')}"
+            message = f"Backtest hoàn tất cho {self.symbol_combo.currentText()} từ {self.start_date.date().toString('dd/MM/yyyy')} đến {self.end_date.date().toString('dd/MM/yyyy')}"
             if total_trades == 0:
                 message += "\n\nKhông có giao dịch nào được thực hiện trong khoảng thời gian này."
             
@@ -518,7 +544,7 @@ class BacktestDialog(QDialog):
             
             # Tạo tên file với timestamp
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            symbol = self.symbol_edit.text()
+            symbol = self.symbol_combo.currentText()
             
             filename = f"data/backtest_results/backtest_{symbol}_{timestamp}.json"
             
@@ -681,3 +707,118 @@ class BacktestDialog(QDialog):
         except Exception as e:
             logger.error(f"Lỗi khi mở hộp thoại phân tích nâng cao: {e}")
             QMessageBox.critical(self, "Lỗi", f"Không thể mở phân tích nâng cao: {str(e)}")
+
+    def load_available_symbols(self):
+        """Tải danh sách các symbols có sẵn từ Binance và cập nhật combo box"""
+        try:
+            # Hiển thị thông báo đang tải
+            self.symbol_combo.clear()
+            self.symbol_combo.addItem("Đang tải symbols...")
+            self.symbol_combo.setEnabled(False)
+            
+            # Sử dụng client từ bot_controller để lấy thông tin exchange
+            client = self.bot_controller.client
+            
+            # Tạo một thread riêng để không làm đóng băng giao diện
+            class SymbolLoaderThread(QThread):
+                symbols_loaded = pyqtSignal(list)
+                error = pyqtSignal(str)
+                
+                def __init__(self, client):
+                    super().__init__()
+                    self.client = client
+                    
+                def run(self):
+                    try:
+                        # Lấy thông tin exchange từ Binance
+                        exchange_info = self.client.get_exchange_info()
+                        
+                        # Lọc các symbols giao dịch với USDT
+                        usdt_symbols = []
+                        
+                        # Lọc các cặp tiền tệ đang giao dịch với USDT
+                        for symbol_info in exchange_info['symbols']:
+                            if symbol_info['status'] == 'TRADING' and symbol_info['quoteAsset'] == 'USDT':
+                                # Kiểm tra thêm khối lượng giao dịch để lọc ra các cặp có thanh khoản tốt
+                                symbol = symbol_info['symbol']
+                                try:
+                                    # Lấy dữ liệu ticker 24h
+                                    ticker = self.client.get_ticker(symbol=symbol)
+                                    volume_24h = float(ticker['volume']) * float(ticker['lastPrice'])
+                                    
+                                    # Chỉ lấy các cặp có khối lượng giao dịch > 500,000 USDT
+                                    if volume_24h > 500000:  # 500,000 USDT
+                                        usdt_symbols.append({
+                                            'symbol': symbol,
+                                            'volume': volume_24h
+                                        })
+                                except:
+                                    continue
+                                    
+                        # Sắp xếp theo khối lượng giao dịch
+                        usdt_symbols.sort(key=lambda x: x['volume'], reverse=True)
+                        
+                        # Lấy danh sách các symbols đã sắp xếp
+                        sorted_symbols = [item['symbol'] for item in usdt_symbols]
+                        
+                        # Thêm các cặp phổ biến lên đầu danh sách
+                        popular_symbols = ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT', 'SOLUSDT']
+                        for symbol in reversed(popular_symbols):
+                            if symbol in sorted_symbols:
+                                sorted_symbols.remove(symbol)
+                                sorted_symbols.insert(0, symbol)
+                                
+                        # Trả về kết quả
+                        self.symbols_loaded.emit(sorted_symbols)
+                    except Exception as e:
+                        self.error.emit(str(e))
+            
+            # Tạo và chạy thread
+            self.symbol_loader = SymbolLoaderThread(client)
+            
+            # Xử lý kết quả
+            def on_symbols_loaded(symbols):
+                # Xóa mục "Đang tải symbols..."
+                self.symbol_combo.clear()
+                # Thêm các symbols vào combo box
+                self.symbol_combo.addItems(symbols)
+                # Kích hoạt lại combo box
+                self.symbol_combo.setEnabled(True)
+                
+            def on_loader_error(error_msg):
+                # Xóa mục "Đang tải symbols..."
+                self.symbol_combo.clear()
+                # Thêm lại các symbols mặc định
+                self.symbol_combo.addItem("BTCUSDT")
+                self.symbol_combo.addItem("ETHUSDT")
+                self.symbol_combo.addItem("BNBUSDT")
+                self.symbol_combo.addItem("DOGEUSDT")
+                self.symbol_combo.addItem("ADAUSDT")
+                self.symbol_combo.addItem("XRPUSDT")
+                self.symbol_combo.addItem("SOLUSDT")
+                # Kích hoạt lại combo box
+                self.symbol_combo.setEnabled(True)
+                # Hiển thị thông báo lỗi
+                QMessageBox.warning(self, "Lỗi tải symbols", f"Không thể tải danh sách symbols: {error_msg}")
+                
+            # Kết nối signals và slots
+            self.symbol_loader.symbols_loaded.connect(on_symbols_loaded)
+            self.symbol_loader.error.connect(on_loader_error)
+            
+            # Bắt đầu thread
+            self.symbol_loader.start()
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi tải symbols: {e}")
+            QMessageBox.critical(self, "Lỗi", f"Lỗi khi tải danh sách symbols: {str(e)}")
+            
+            # Đặt lại trạng thái combo box
+            self.symbol_combo.clear()
+            self.symbol_combo.addItem("BTCUSDT")  # Mặc định BTCUSDT
+            self.symbol_combo.addItem("ETHUSDT")
+            self.symbol_combo.addItem("BNBUSDT")
+            self.symbol_combo.addItem("DOGEUSDT")
+            self.symbol_combo.addItem("ADAUSDT")
+            self.symbol_combo.addItem("XRPUSDT")
+            self.symbol_combo.addItem("SOLUSDT")
+            self.symbol_combo.setEnabled(True)
