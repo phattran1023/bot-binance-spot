@@ -419,16 +419,39 @@ class BotController:
                                 logger.important(f"Giá vào lệnh: {entry_price}, Stop Loss: {position.stop_loss}, Take Profit: {position.take_profit}, Phí: {fee_amount}")
                         
                         elif position_size and analysis['signal'] == 'SELL':
-                            # Đóng tất cả vị thế mở
-                            closed_count = self.position_controller.close_all_positions(symbol, self.market_controller.get_current_price())
+                            # NÂNG CẤP: Đóng vị thế thông minh dựa trên độ mạnh tín hiệu
+                            sell_strength = 0
+                            sell_confidence = 0
                             
-                            if closed_count == 0:  # Nếu không có vị thế nào được đóng, tạo lệnh bán mới
-                                order = self.trade_controller.trade_executor.place_market_sell(symbol, position_size)
-                                if order:
-                                    self.trade_controller.trade_tracker.add_trade(symbol, 'SELL', position_size, self.market_controller.get_current_price(), order['orderId'])
-                                    logger.important(f"💰 {self._get_mode_indicator()} ĐÃ BÁN {position_size} {symbol} tại giá {self.market_controller.get_current_price()}")
+                            # Nếu có chế độ Enhanced Strategy, lấy độ mạnh tín hiệu từ đó
+                            if hasattr(self.strategy, 'sell_signal_strength'):
+                                sell_strength = getattr(self.strategy, 'sell_signal_strength', 0)
+                                sell_confidence = getattr(self.strategy, 'sell_signal_confidence', 0)
+                            else:
+                                # Nếu không có thông tin từ strategy, tính dựa trên số lượng tín hiệu bán
+                                sell_signals = analysis.get('sell_signals', 0)
+                                if sell_signals >= 3:
+                                    sell_strength = 8.0  # Tín hiệu bán mạnh
+                                    sell_confidence = 0.8
+                                elif sell_signals >= 2:
+                                    sell_strength = 6.0  # Tín hiệu bán trung bình
+                                    sell_confidence = 0.6
+                                else:
+                                    sell_strength = 4.0  # Tín hiệu bán yếu
+                                    sell_confidence = 0.4
+                                    
+                            # Sử dụng phương thức smart_close_positions để đóng vị thế thông minh
+                            closed_count = self.position_controller.smart_close_positions(
+                                symbol, 
+                                self.market_controller.get_current_price(),
+                                sell_strength=sell_strength,
+                                sell_confidence=sell_confidence
+                            )
+                            
+                            if closed_count > 0:
+                                logger.important(f"💰 {self._get_mode_indicator()} Đã đóng {closed_count} vị thế cho {symbol} tại giá {self.market_controller.get_current_price()}")
                     except Exception as e:
-                        logger.error(f"Error executing trade: {e}")
+                        logger.error(f"Lỗi khi đóng vị thế thông minh: {e}")
                 
                 # Trong chế độ DEMO, chỉ ghi lại giao dịch
                 elif analysis['signal'] in ['BUY', 'SELL'] and Config.DEMO_MODE:

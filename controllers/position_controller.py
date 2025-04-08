@@ -223,3 +223,63 @@ class PositionController:
         
         logger.info("Đã cập nhật cài đặt quản lý rủi ro")
         return True
+
+    def smart_close_positions(self, symbol, current_price, sell_strength=0, sell_confidence=0):
+        """
+        Đóng vị thế một cách thông minh dựa trên độ mạnh của tín hiệu bán
+        
+        Args:
+            symbol: Symbol của vị thế
+            current_price: Giá hiện tại
+            sell_strength: Độ mạnh của tín hiệu bán (thang điểm 0-10)
+            sell_confidence: Độ tin cậy của tín hiệu (0-1)
+            
+        Returns:
+            int: Số vị thế đã đóng
+        """
+        # Lấy các vị thế đang mở
+        open_positions = self.get_open_positions(symbol)
+        if not open_positions:
+            logger.info(f"Không có vị thế nào đang mở cho {symbol} để đóng")
+            return 0
+            
+        # Số lượng vị thế đóng mặc định
+        positions_to_close = len(open_positions)
+        
+        # Quyết định tỷ lệ đóng vị thế dựa trên độ mạnh của tín hiệu bán
+        if sell_strength < 5.0:  # Tín hiệu bán yếu
+            # Nếu tín hiệu bán yếu, chỉ đóng vị thế lỗ nhất
+            logger.warning(f"Tín hiệu BÁN yếu (độ mạnh: {sell_strength:.2f}/10), chỉ đóng vị thế lỗ nhất")
+            positions_to_close = 1
+            
+            # Sắp xếp vị thế theo P&L tăng dần (lỗ nhất -> ít lỗ nhất)
+            open_positions.sort(key=lambda p: p.pnl_percent)
+            
+        elif 5.0 <= sell_strength < 7.0:  # Tín hiệu bán trung bình
+            # Nếu tín hiệu bán trung bình, đóng 50% vị thế
+            close_ratio = 0.5
+            positions_to_close = max(1, int(len(open_positions) * close_ratio))
+            logger.warning(f"Tín hiệu BÁN trung bình (độ mạnh: {sell_strength:.2f}/10), đóng {positions_to_close}/{len(open_positions)} vị thế")
+            
+            # Sắp xếp vị thế theo P&L tăng dần (lỗ nhất -> ít lỗ nhất)
+            open_positions.sort(key=lambda p: p.pnl_percent)
+            
+        else:  # Tín hiệu bán mạnh (>= 7.0)
+            # Nếu tín hiệu bán mạnh, đóng tất cả vị thế
+            logger.warning(f"Tín hiệu BÁN mạnh (độ mạnh: {sell_strength:.2f}/10), đóng tất cả {len(open_positions)} vị thế")
+            
+        # Đóng số lượng vị thế được quyết định
+        closed_count = 0
+        positions_closed = []
+        
+        # Đóng các vị thế đã chọn
+        for position in open_positions[:positions_to_close]:
+            result = self.position_manager.close_position(position.position_id, current_price)
+            if result:
+                closed_count += 1
+                positions_closed.append(f"{position.position_id[:6]} ({position.pnl_percent:.2f}%)")
+                
+        if closed_count > 0:
+            logger.important(f"Đóng {closed_count}/{positions_to_close} vị thế đã chọn: {', '.join(positions_closed)}")
+        
+        return closed_count

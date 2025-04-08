@@ -21,7 +21,7 @@ class SignalHistoryWidget(QGroupBox):
         self.table.setHorizontalHeaderLabels(["Thời gian", "Symbol", "Tín hiệu", "Giá", "MA ngắn/dài"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setAlternatingRowColors(True)
-        self.table.setSortingEnabled(False)  # Bỏ cho phép sắp xếp các cột
+        self.table.setSortingEnabled(False)
         
         layout.addWidget(self.table)
         
@@ -258,6 +258,9 @@ class SignalsTab(QWidget):
         self.timer.timeout.connect(self.update_data)
         self.timer.start(1000)  # Cập nhật mỗi giây
         
+        # Khởi tạo cập nhật dữ liệu ban đầu
+        self.update_data()
+        
     def initUI(self):
         layout = QVBoxLayout(self)
         
@@ -277,7 +280,7 @@ class SignalsTab(QWidget):
         self.signal_limit_combo = QComboBox()
         self.signal_limit_combo.addItems(["20", "50", "100", "200", "500", "Tất cả"])
         self.signal_limit_combo.setCurrentIndex(0)  # Mặc định là 20
-        self.signal_limit_combo.currentIndexChanged.connect(self.update_signals_table)
+        self.signal_limit_combo.currentIndexChanged.connect(self.update_data)
         header_layout.addWidget(self.signal_limit_combo)
         
         header_layout.addStretch()
@@ -328,7 +331,7 @@ class SignalsTab(QWidget):
         if reply == QMessageBox.Yes:
             if self.bot_controller.reset_signals():
                 QMessageBox.information(self, "Thành công", "Đã xóa lịch sử tín hiệu.")
-                self.update_signals_table()
+                self.update_data()
             else:
                 QMessageBox.warning(self, "Lỗi", "Không thể xóa lịch sử tín hiệu.")
 
@@ -372,7 +375,6 @@ class SignalsTab(QWidget):
                     analyzer = SignalAnalyzer()
                     if analyzer.load_from_file(filepath):
                         report_path = analyzer.generate_report()
-                        plots = analyzer.plot_signals()
                         
                         reply = QMessageBox.information(
                             self,
@@ -399,23 +401,21 @@ class SignalsTab(QWidget):
             )
 
     def update_data(self):
-        signals = self.bot_controller.get_signal_history()
-        self.signal_history.update_signals(signals)
-        
-        market_data = self.bot_controller.get_market_data()
-        self.manual_trading.update_info(market_data)
-
-    def update_signals_table(self):
-        """Cập nhật bảng tín hiệu giao dịch"""
+        """Cập nhật dữ liệu cho tab tín hiệu"""
         try:
+            # Lấy giới hạn hiển thị từ combo box
             limit_text = self.signal_limit_combo.currentText()
             if limit_text == "Tất cả":
                 limit = None
             else:
                 limit = int(limit_text)
-            
+                
+            # Lấy và cập nhật bảng tín hiệu chỉ một lần
             signals = self.bot_controller.get_signal_history(limit=limit)
-            
             self.signal_history.update_signals(signals)
+            
+            # Cập nhật thông tin giao dịch thủ công
+            market_data = self.bot_controller.get_market_data()
+            self.manual_trading.update_info(market_data)
         except Exception as e:
-            logger.error(f"Lỗi khi cập nhật bảng tín hiệu: {e}")
+            logger.error(f"Lỗi khi cập nhật dữ liệu: {e}")

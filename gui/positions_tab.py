@@ -115,14 +115,30 @@ class PositionsWidget(QGroupBox):
                 pnl_item.setForeground(QBrush(QColor("red")))
             self.table.setItem(row, 5, pnl_item)
             
-            # Trạng thái
             status_text = f"OPEN"
-            if position.trailing_stop:
-                status_text += f" (TS: {position.trailing_stop_price:.2f})"
+            
+            # Xác định số chữ số thập phân phù hợp dựa trên giá trị và symbol
+            # Mặc định là 8 chữ số thập phân
+            decimals = 8
+            
+            # Nếu giá trị cao (như BTC), giảm số chữ số thập phân
+            if position.entry_price >= 1000:  # BTC và các coin giá cao
+                decimals = 2
+            elif position.entry_price >= 100:  # ETH và các coin giá trung bình
+                decimals = 3
+            elif position.entry_price >= 1:  # Các coin giá thấp
+                decimals = 4
+            # Với các coin giá rất thấp như DOGE, SHIB, sử dụng 6-8 chữ số thập phân
+            
+            # Format string cho giá trị với số chữ số thập phân phù hợp
+            price_format = f"{{:.{decimals}f}}"
+            
+            if position.trailing_stop and position.trailing_stop_price:
+                status_text += f" (TS: {price_format.format(position.trailing_stop_price)})"
             if position.stop_loss:
-                status_text += f" (SL: {position.stop_loss:.2f})"
+                status_text += f" (SL: {price_format.format(position.stop_loss)})"
             if position.take_profit:
-                status_text += f" (TP: {position.take_profit:.2f})"
+                status_text += f" (TP: {price_format.format(position.take_profit)})"
                 
             self.table.setItem(row, 6, QTableWidgetItem(status_text))
     

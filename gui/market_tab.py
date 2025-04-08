@@ -44,21 +44,12 @@ class MarketTab(QWidget):
         price_widget = self._create_price_widget()
         main_layout.addWidget(price_widget)
         
-        # ===== PHẦN 3: THÔNG TIN CHI TIẾT & BIỂU ĐỒ =====
-        # Sử dụng QHBoxLayout để chia thành 2 phần
-        details_chart_layout = QHBoxLayout()
-        
+        # ===== PHẦN 3: THÔNG TIN CHI TIẾT =====
         # Phần bên trái: Thông tin chi tiết
         details_widget = self._create_details_widget()
-        details_chart_layout.addWidget(details_widget, 1)  # Tỷ lệ 1
+        main_layout.addWidget(details_widget)
         
-        # Phần bên phải: Biểu đồ tóm tắt (mini chart)
-        chart_widget = self._create_chart_widget()
-        details_chart_layout.addWidget(chart_widget, 2)  # Tỷ lệ 2
-        
-        main_layout.addLayout(details_chart_layout)
-        
-        # ===== PHẦN 4: BIỂU ĐỒ THANH KHOẢN & PHÂN TÍCH =====
+        # ===== PHẦN 4: THÔNG TIN THANH KHOẢN & PHÂN TÍCH =====
         secondary_layout = QHBoxLayout()
         
         # Widget thanh khoản
@@ -117,23 +108,8 @@ class MarketTab(QWidget):
         # Thêm vào layout chính
         price_layout.addLayout(price_info_layout)
         
-        # Thêm visualizations phía bên phải
-        visualization_layout = QVBoxLayout()
-        
-        # Add sparkline - dùng pyqtgraph
-        self.sparkline = pg.PlotWidget(background='w')
-        self.sparkline.setFixedHeight(70)
-        self.sparkline.setFixedWidth(200)
-        self.sparkline.getPlotItem().hideAxis('left')
-        self.sparkline.getPlotItem().hideAxis('bottom')
-        self.sparkline.setXRange(0, 30)
-        
-        # Dữ liệu mẫu cho sparkline
-        x = np.arange(30)
-        y = np.random.normal(size=30).cumsum()
-        self.sparkline_data = self.sparkline.plot(x, y, pen=pg.mkPen(color='#2980b9', width=2))
-        
-        visualization_layout.addWidget(self.sparkline)
+        # Thêm thông tin giá cao/thấp
+        info_layout = QVBoxLayout()
         
         # Thêm giá cao/thấp 24h
         high_low_frame = QFrame()
@@ -150,10 +126,10 @@ class MarketTab(QWidget):
         self.low_label.setStyleSheet("color: #e74c3c; font-weight: bold;")
         high_low_layout.addWidget(self.low_label, 1, 1)
         
-        visualization_layout.addWidget(high_low_frame)
+        info_layout.addWidget(high_low_frame)
         
         # Thêm vào layout chính
-        price_layout.addLayout(visualization_layout)
+        price_layout.addLayout(info_layout)
         price_layout.addStretch(1)
         
         return price_group
@@ -206,48 +182,6 @@ class MarketTab(QWidget):
         grid_layout.setRowStretch(row + 1, 1)
         
         return details_group
-    
-    def _create_chart_widget(self):
-        """Tạo widget biểu đồ tóm tắt"""
-        chart_group = QGroupBox("Biểu đồ giá")
-        chart_layout = QVBoxLayout(chart_group)
-        
-        # Tạo biểu đồ sử dụng pyqtgraph
-        self.price_chart = pg.PlotWidget(background='w')
-        self.price_chart.setMinimumHeight(200)
-        self.price_chart.showGrid(x=True, y=True, alpha=0.3)
-        
-        # Thiết lập trục Y và trục X
-        self.price_chart.getAxis('left').setLabel('Giá')
-        self.price_chart.getAxis('bottom').setLabel('Thời gian')
-        
-        # Dữ liệu mẫu
-        x = np.arange(100)
-        y = np.random.normal(size=100).cumsum()
-        
-        # Tạo đường biểu đồ
-        self.price_line = self.price_chart.plot(x, y, pen=pg.mkPen(color='#2980b9', width=2))
-        
-        chart_layout.addWidget(self.price_chart)
-        
-        # Thêm các nút cho các khung thời gian
-        timeframe_layout = QHBoxLayout()
-        
-        for tf in ["5m", "15m", "1h", "4h", "1d"]:
-            btn = QPushButton(tf)
-            btn.setFixedWidth(40)
-            btn.clicked.connect(lambda checked, tf=tf: self._change_timeframe(tf))
-            timeframe_layout.addWidget(btn)
-        
-        chart_layout.addLayout(timeframe_layout)
-        
-        return chart_group
-    
-    def _change_timeframe(self, timeframe):
-        """Thay đổi khung thời gian của biểu đồ"""
-        # Chức năng thay đổi timeframe của biểu đồ
-        # Trong triển khai thực tế, bạn sẽ lấy dữ liệu mới ở đây
-        self.update_data()
     
     def _create_liquidity_widget(self):
         """Tạo widget hiển thị thông tin thanh khoản"""
@@ -365,7 +299,7 @@ class MarketTab(QWidget):
             # Lấy dữ liệu từ bot_controller
             market_data = self.bot_controller.get_market_data()
             analysis_data = self.bot_controller.get_analysis_data()
-            chart_data = self.bot_controller.get_chart_data(timeframe="1m", candle_count=100)
+            # Không cần lấy chart_data nữa vì đã xóa biểu đồ
             
             # Kiểm tra dữ liệu thị trường
             if market_data:
@@ -465,17 +399,6 @@ class MarketTab(QWidget):
                 # Độ tin cậy
                 confidence = analysis_data.get('confidence', 0.5) * 100
                 self.signal_strength_label.setText(f"Độ tin cậy: {confidence:.0f}%")
-            
-            # Cập nhật biểu đồ nếu có dữ liệu
-            if chart_data and 'prices' in chart_data and chart_data['prices']:
-                prices = chart_data['prices']
-                self.price_line.setData(range(len(prices)), prices)
-                
-                # Cũng cập nhật sparkline
-                if len(prices) > 30:
-                    self.sparkline_data.setData(range(30), prices[-30:])
-                else:
-                    self.sparkline_data.setData(range(len(prices)), prices)
             
             # Thông tin thanh khoản (giả định cho demo UI)
             # Trong triển khai thực tế, bạn sẽ lấy dữ liệu thực từ bot_controller
