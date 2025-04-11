@@ -58,14 +58,14 @@ class Config:
     USE_STOP_LOSS = True
     USE_TAKE_PROFIT = True
     MAX_OPEN_TRADES = 3  # Giới hạn số vị thế mở cho mỗi cặp
-    MIN_TIME_BETWEEN_POSITIONS = 3  # Phút - khoảng thời gian tối thiểu giữa các vị thế
+    MIN_TIME_BETWEEN_POSITIONS = 2  # Phút - khoảng thời gian tối thiểu giữa các vị thế
     MIN_VOLUME_24H = 1000000  # Minimum 24h volume in USD to trade a pair
 
     # Adaptive Parameters
     ADAPTIVE_PARAMETERS_ENABLED = False
-    ADAPTIVE_UPDATE_INTERVAL = 30  # minutes
+    ADAPTIVE_UPDATE_INTERVAL = 30  # phút
     ADAPTIVE_CONFIDENCE_THRESHOLD = 0.6  # 0-1
-    ADAPTIVE_REGIMES_COUNT = 3  # Number of market regimes to detect
+    ADAPTIVE_REGIMES_COUNT = 3  # Số lượng chế độ thị trường để phát hiện
     
     NEWS_API_KEY=os.getenv('NEWS_API_KEY')
 

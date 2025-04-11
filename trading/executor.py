@@ -1,12 +1,35 @@
 from binance.enums import *
 from utils.logger import logger
+from config.settings import Config
 
 class TradeExecutor:
     def __init__(self, client):
         self.client = client
+        self.min_notional = {}  # Cache cho min_notional của các symbol
     
     def place_market_buy(self, symbol, quantity):
         try:
+            # Kiểm tra giá trị lệnh tối thiểu (MIN_NOTIONAL)
+            current_price = self._get_current_price(symbol)
+            if current_price is None:
+                logger.error(f"Không thể lấy giá hiện tại cho {symbol}, không thể đặt lệnh mua")
+                return None
+                
+            order_value = float(quantity) * current_price
+            min_notional = self._get_min_notional(symbol)
+            
+            if order_value < min_notional:
+                # Nếu giá trị lệnh nhỏ hơn min_notional, điều chỉnh số lượng
+                adjusted_quantity = min_notional / current_price * 1.05  # Thêm 5% để đảm bảo
+                
+                # Làm tròn số lượng theo quy tắc của symbol
+                precision = self._get_quantity_precision(symbol)
+                adjusted_quantity = round(adjusted_quantity, precision)
+                
+                logger.warning(f"Giá trị lệnh ({order_value:.2f} USDT) nhỏ hơn giá trị tối thiểu ({min_notional:.2f} USDT). Điều chỉnh số lượng từ {quantity} thành {adjusted_quantity}")
+                quantity = adjusted_quantity
+            
+            # Đặt lệnh với số lượng đã điều chỉnh
             order = self.client.create_order(
                 symbol=symbol,
                 side=SIDE_BUY,
@@ -32,6 +55,59 @@ class TradeExecutor:
         except Exception as e:
             logger.error(f"Error placing market sell: {e}")
             return None
+
+    def _get_current_price(self, symbol):
+        """Lấy giá hiện tại của symbol"""
+        try:
+            ticker = self.client.get_symbol_ticker(symbol=symbol)
+            return float(ticker['price'])
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy giá hiện tại cho {symbol}: {e}")
+            return None
+            
+    def _get_min_notional(self, symbol):
+        """Lấy giá trị lệnh tối thiểu (MIN_NOTIONAL) cho symbol"""
+        # Nếu đã có trong cache, sử dụng giá trị đó
+        if symbol in self.min_notional:
+            return self.min_notional[symbol]
+            
+        # Nếu chưa có, lấy thông tin từ API
+        try:
+            symbol_info = self.client.get_symbol_info(symbol)
+            for filter_item in symbol_info['filters']:
+                if filter_item['filterType'] == 'MIN_NOTIONAL':
+                    min_notional_value = float(filter_item['minNotional'])
+                    self.min_notional[symbol] = min_notional_value
+                    return min_notional_value
+            
+            # Nếu không tìm thấy, sử dụng giá trị mặc định
+            self.min_notional[symbol] = 5.0
+            return 5.0
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy min_notional cho {symbol}: {e}")
+            return 5.0  # Giá trị mặc định
+            
+    def _get_quantity_precision(self, symbol):
+        """Lấy độ chính xác của số lượng cho symbol"""
+        try:
+            info = self.client.get_symbol_info(symbol)
+            if info is None:
+                return 5
+                
+            # Find the LOT_SIZE filter
+            for filter_item in info['filters']:
+                if filter_item['filterType'] == 'LOT_SIZE':
+                    step_size = float(filter_item['stepSize'])
+                    precision = 0
+                    while step_size < 1:
+                        step_size *= 10
+                        precision += 1
+                    return precision
+            
+            return 5  # Giá trị mặc định
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy độ chính xác số lượng cho {symbol}: {e}")
+            return 5
 
     def place_limit_sell(self, symbol, quantity, price):
         """Place a limit sell order"""

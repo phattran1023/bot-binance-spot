@@ -204,8 +204,39 @@ class PositionManager:
                     positions_to_close.append(position)
         
         # Đóng các vị thế cần đóng
+        from controllers.trade_controller import TradeController
+        from binance.client import Client
+        
+        # Tạo trade controller nếu cần (để thực hiện lệnh bán)
+        trade_controller = None
+        if positions_to_close and not Config.DEMO_MODE:
+            try:
+                client = Client(Config.API_KEY, Config.API_SECRET) if Config.API_KEY and Config.API_SECRET else None
+                if client:
+                    # Đảm bảo rằng chúng ta không chạy trong môi trường demo
+                    from controllers.market_controller import MarketController
+                    market_controller = MarketController(client)
+                    trade_controller = TradeController(client, market_controller)
+            except Exception as e:
+                logger.error(f"Không thể khởi tạo trade controller để đặt lệnh bán: {e}")
+        
         for position in positions_to_close:
+            # Đóng vị thế trong hệ thống
             position.close(current_price, position.exit_reason)
+            
+            # Nếu không phải chế độ DEMO thì thực hiện đặt lệnh bán thật trên Binance
+            if not Config.DEMO_MODE and trade_controller:
+                try:
+                    logger.important(f"Đang đặt lệnh bán thực tế trên Binance cho vị thế {position.position_id}, số lượng: {position.quantity}")
+                    sell_result = trade_controller.execute_sell(position.quantity, position.symbol, current_price)
+                    
+                    if sell_result and sell_result.get('success'):
+                        logger.important(f"Lệnh bán đã được đặt thành công trên Binance: Order ID {sell_result.get('order_id', 'không xác định')}")
+                    else:
+                        error_msg = sell_result.get('error', 'Lỗi không xác định') if sell_result else 'Không nhận được kết quả từ lệnh bán'
+                        logger.error(f"Lỗi khi đặt lệnh bán trên Binance: {error_msg}")
+                except Exception as e:
+                    logger.error(f"Ngoại lệ khi thực hiện lệnh bán vị thế {position.position_id}: {e}")
         
         if positions_to_close:
             self.save_positions()

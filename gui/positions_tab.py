@@ -1,7 +1,7 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTableWidget, 
                             QTableWidgetItem, QPushButton, QGroupBox, QHeaderView,
                             QDialog, QFormLayout, QDoubleSpinBox, QDialogButtonBox,
-                            QTabWidget, QCheckBox, QMessageBox)
+                            QTabWidget, QCheckBox, QMessageBox, QInputDialog)
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor, QBrush
 from gui.utils import create_label, StyleSheet, add_help_button
@@ -88,12 +88,34 @@ class PositionsWidget(QGroupBox):
         self.modify_btn.clicked.connect(self.modify_selected_position)
         button_layout.addWidget(self.modify_btn)
         
+        # Thêm nút đóng vị thế có lời
+        self.close_profitable_btn = QPushButton("Đóng vị thế có lời")
+        self.close_profitable_btn.clicked.connect(self.close_profitable_positions)
+        self.close_profitable_btn.setStyleSheet("background-color: #4CAF50; color: white;")
+        button_layout.addWidget(self.close_profitable_btn)
+        
         layout.addLayout(button_layout)
+        
+        # Thêm nút đóng khẩn cấp tất cả vị thế riêng biệt
+        emergency_layout = QHBoxLayout()
+        
+        self.emergency_btn = QPushButton("⚠️ ĐÓNG TẤT CẢ KHẨN CẤP ⚠️")
+        self.emergency_btn.setStyleSheet("background-color: #f44336; color: white; font-weight: bold; padding: 5px;")
+        self.emergency_btn.clicked.connect(self.emergency_close_all)
+        emergency_layout.addWidget(self.emergency_btn)
+        
+        layout.addLayout(emergency_layout)
         
     def update_positions(self):
         """Cập nhật thông tin vị thế"""
         open_positions = self.bot_controller.get_open_positions()
         
+        # Lưu vị thế đang được chọn (nếu có)
+        selected_position_id = None
+        selected_row = self.table.currentRow()
+        if selected_row >= 0:
+            selected_position_id = self.table.item(selected_row, 0).text()
+            
         # Xóa dữ liệu cũ
         self.table.setRowCount(0)
         
@@ -141,6 +163,14 @@ class PositionsWidget(QGroupBox):
                 status_text += f" (TP: {price_format.format(position.take_profit)})"
                 
             self.table.setItem(row, 6, QTableWidgetItem(status_text))
+        
+        # Khôi phục lại vị thế được chọn
+        if selected_position_id:
+            # Tìm lại hàng có position_id tương ứng
+            for row in range(self.table.rowCount()):
+                if self.table.item(row, 0).text() == selected_position_id:
+                    self.table.selectRow(row)
+                    break
     
     def close_selected_position(self):
         """Đóng vị thế đã chọn"""
@@ -153,6 +183,82 @@ class PositionsWidget(QGroupBox):
                 self.bot_controller.position_manager.close_position(position_id, current_price)
                 self.update_positions()
     
+    def close_profitable_positions(self):
+        """Đóng các vị thế có lời"""
+        # Hiển thị dialog để chọn phần trăm lợi nhuận tối thiểu
+        min_profit, ok = QInputDialog.getDouble(
+            self, "Đóng vị thế có lời", 
+            "Lợi nhuận % tối thiểu:", 
+            value=0.5, min=0.1, max=100, decimals=1
+        )
+        
+        if not ok:
+            return
+            
+        # Xác nhận hành động
+        msg_box = QMessageBox()
+        msg_box.setIcon(QMessageBox.Question)
+        msg_box.setText(f"Bạn có chắc muốn đóng tất cả vị thế có lời từ {min_profit}% trở lên?")
+        msg_box.setWindowTitle("Xác nhận")
+        msg_box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        msg_box.setDefaultButton(QMessageBox.No)
+        
+        if msg_box.exec() == QMessageBox.Yes:
+            # Gọi đến phương thức trong position_controller
+            result = self.bot_controller.position_controller.close_profitable_positions(min_profit_percent=min_profit)
+            
+            # Hiển thị kết quả
+            if result > 0:
+                QMessageBox.information(self, "Thành công", f"Đã đóng {result} vị thế có lời từ {min_profit}%.")
+            else:
+                QMessageBox.information(self, "Thông báo", f"Không có vị thế nào có lời từ {min_profit}%.")
+                
+            # Cập nhật bảng vị thế
+            self.update_positions()
+    
+    def emergency_close_all(self):
+        """Đóng tất cả vị thế khẩn cấp"""
+        # Xác nhận hành động bằng MessageBox đặc biệt
+        msg_box = QMessageBox()
+        msg_box.setIcon(QMessageBox.Warning)
+        msg_box.setText("⚠️ CẢNH BÁO KHẨN CẤP ⚠️")
+        msg_box.setInformativeText("Hành động này sẽ đóng TẤT CẢ VỊ THẾ ngay lập tức!\nBạn có chắc chắn muốn tiếp tục?")
+        msg_box.setWindowTitle("Xác nhận đóng tất cả vị thế")
+        msg_box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        msg_box.setDefaultButton(QMessageBox.No)
+        msg_box.setStyleSheet("QLabel{color: red; font-weight: bold;}")
+        
+        # Nếu người dùng xác nhận
+        if msg_box.exec() == QMessageBox.Yes:
+            # Thực hiện đóng tất cả vị thế
+            result = self.bot_controller.position_controller.emergency_close_all_positions()
+            
+            # Xử lý kết quả
+            if result['success']:
+                QMessageBox.information(
+                    self, 
+                    "Đóng vị thế thành công", 
+                    f"Đã đóng {result['closed_count']}/{result['total_positions']} vị thế."
+                )
+            else:
+                # Hiển thị thông báo chi tiết nếu có lỗi
+                failed_message = ""
+                if result['failed_count'] > 0:
+                    failed_message = f"\n\nKhông thể đóng {result['failed_count']} vị thế:"
+                    for pos in result['positions_failed'][:5]:  # Chỉ hiển thị tối đa 5 lỗi
+                        failed_message += f"\n- {pos}"
+                    if len(result['positions_failed']) > 5:
+                        failed_message += f"\n... và {len(result['positions_failed']) - 5} vị thế khác"
+                
+                QMessageBox.warning(
+                    self, 
+                    "Đóng vị thế không hoàn tất", 
+                    f"Đã đóng {result['closed_count']}/{result['total_positions']} vị thế.{failed_message}"
+                )
+            
+            # Cập nhật bảng vị thế
+            self.update_positions()
+            
     def modify_selected_position(self):
         """Hiển thị dialog để điều chỉnh SL/TP"""
         selected_row = self.table.currentRow()

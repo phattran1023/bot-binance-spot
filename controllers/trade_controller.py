@@ -289,6 +289,41 @@ class TradeController:
         """Alias cho reset_trades để giữ tính nhất quán API"""
         return self.reset_trades()
 
+    def get_usdt_balance(self):
+        """Lấy số dư USDT từ tài khoản Binance
+        
+        Returns:
+        --------
+        float
+            Số dư USDT có sẵn
+        """
+        try:
+            # Nếu là chế độ demo, trả về giá trị mô phỏng
+            if Config.DEMO_MODE:
+                balance_info = self.trade_tracker.simulate_account_balance()
+                return balance_info['current_balance']
+                
+            # Nếu không có API hoặc không hợp lệ, trả về 0
+            if self.client is None or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY:
+                logger.warning("Không thể lấy số dư USDT: API key không hợp lệ")
+                return 0.0
+                
+            # Lấy thông tin tài khoản từ Binance
+            account_info = self.client.get_account()
+            
+            # Tìm USDT trong danh sách tài sản
+            usdt_balance = 0.0
+            for balance in account_info['balances']:
+                if balance['asset'] == 'USDT':
+                    usdt_balance = float(balance['free'])
+                    break
+                    
+            return usdt_balance
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy số dư USDT: {e}")
+            return 0.0
+            
     def get_signals(self):
         """
         Lấy danh sách tín hiệu giao dịch

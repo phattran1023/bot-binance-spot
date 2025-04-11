@@ -5,10 +5,8 @@ from datetime import datetime
 import colorama
 from colorama import Fore, Style
 
-# Khởi tạo colorama để hỗ trợ màu sắc trong Windows
 colorama.init()
 
-# Định nghĩa thêm mức độ LOG_IMPORTANT (giữa WARNING và ERROR)
 LOG_IMPORTANT = 35
 logging.addLevelName(LOG_IMPORTANT, "IMPORTANT")
 
@@ -19,7 +17,7 @@ class ColoredFormatter(logging.Formatter):
         'DEBUG': Fore.CYAN,
         'INFO': Fore.WHITE,
         'WARNING': Fore.YELLOW,
-        'IMPORTANT': Fore.LIGHTMAGENTA_EX,
+        'IMPORTANT': Fore.LIGHTGREEN_EX,
         'ERROR': Fore.RED,
         'CRITICAL': Fore.RED + Style.BRIGHT
     }

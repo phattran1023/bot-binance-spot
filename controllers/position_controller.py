@@ -14,7 +14,7 @@ class PositionController:
         self.market_controller = None
         self.last_position_time = {}
     
-    def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=None):
+    def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=None, fee=0):
         """Tạo vị thế mới"""
         # Kiểm tra số lượng vị thế đang mở cho cặp giao dịch
         open_positions = self.get_open_positions(symbol)
@@ -53,7 +53,8 @@ class PositionController:
             quantity,
             stop_loss=stop_loss,
             take_profit=take_profit,
-            trailing_stop=trailing_stop
+            trailing_stop=trailing_stop,
+            fee=fee
         )
         
         # Cập nhật thời gian mở vị thế cuối cùng
@@ -144,10 +145,9 @@ class PositionController:
             if self.client is None or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY:
                 # Nếu không có kết nối API, sử dụng số dư mặc định
                 logger.warning("Không có kết nối API, sử dụng số dư mặc định")
-                return 1000.0  # Giá trị mặc định
+                return 1000.0
 
             if Config.DEMO_MODE:
-                # In demo mode, use a fixed balance
                 return 1000.0
             
             # Lấy thông tin tài khoản
@@ -156,7 +156,7 @@ class PositionController:
             # Lấy số dư USDT khả dụng
             quote_currency = Config.TRADING_SYMBOL.replace(Config.TRADING_SYMBOL.rstrip('USDT'), '')
             if quote_currency == '':
-                quote_currency = 'USDT'  # Mặc định là USDT
+                quote_currency = 'USDT'
                 
             for balance in account_info['balances']:
                 if balance['asset'] == quote_currency:
@@ -177,12 +177,10 @@ class PositionController:
             if self.client is None:
                 return 5
                 
-            # Get exchange info for the symbol
             info = self.client.get_symbol_info(symbol)
             if info is None:
                 return 5
                 
-            # Find the LOT_SIZE filter
             for filter_item in info['filters']:
                 if filter_item['filterType'] == 'LOT_SIZE':
                     step_size = float(filter_item['stepSize'])
@@ -224,6 +222,111 @@ class PositionController:
         logger.info("Đã cập nhật cài đặt quản lý rủi ro")
         return True
 
+    def close_profitable_positions(self, symbol=None, min_profit_percent=0.5):
+        """
+        Đóng các vị thế có lời đạt mức lợi nhuận tối thiểu
+        
+        Args:
+            symbol: Symbol cụ thể hoặc None để áp dụng cho tất cả vị thế
+            min_profit_percent: Phần trăm lợi nhuận tối thiểu để đóng vị thế (mặc định 0.5%)
+            
+        Returns:
+            int: Số vị thế đã đóng
+        """
+        # Lấy tất cả vị thế đang mở
+        open_positions = self.get_open_positions(symbol)
+        if not open_positions:
+            logger.info("Không có vị thế nào đang mở để kiểm tra lợi nhuận")
+            return 0
+            
+        # Lọc các vị thế có lời theo ngưỡng
+        profitable_positions = [p for p in open_positions if p.pnl_percent >= min_profit_percent]
+        
+        if not profitable_positions:
+            logger.info(f"Không có vị thế nào đạt ngưỡng lợi nhuận {min_profit_percent}%")
+            return 0
+            
+        closed_count = 0
+        positions_closed = []
+        
+        # Đóng các vị thế có lời
+        for position in profitable_positions:
+            # Lấy giá hiện tại cho symbol của vị thế
+            current_price = self.market_controller.get_current_price(position.symbol) if self.market_controller else position.current_price
+            
+            # Đóng vị thế
+            result = self.position_manager.close_position(position.position_id, current_price)
+            if result:
+                closed_count += 1
+                positions_closed.append(f"{position.position_id[:6]} ({position.pnl_percent:.2f}%)")
+        
+        # Log kết quả
+        if closed_count > 0:
+            if symbol:
+                logger.important(f"Đã đóng {closed_count} vị thế có lời cho {symbol}: {', '.join(positions_closed)}")
+            else:
+                logger.important(f"Đã đóng {closed_count} vị thế có lời: {', '.join(positions_closed)}")
+        
+        return closed_count
+
+    def emergency_close_all_positions(self):
+        """
+        Đóng tất cả vị thế mở trong trường hợp khẩn cấp
+        
+        Returns:
+            dict: Kết quả với thông tin về số vị thế đã đóng và chi tiết
+        """
+        # Lấy tất cả vị thế đang mở
+        open_positions = self.get_open_positions()
+        if not open_positions:
+            logger.info("Không có vị thế nào đang mở để đóng khẩn cấp")
+            return {'success': True, 'closed_count': 0, 'message': "Không có vị thế nào đang mở"}
+        
+        closed_count = 0
+        failed_count = 0
+        positions_closed = []
+        positions_failed = []
+        
+        # Log thông báo khẩn cấp
+        logger.critical("⚠️ ĐÓNG KHẨN CẤP: Đóng tất cả vị thế!")
+        
+        # Đóng tất cả vị thế
+        for position in open_positions:
+            try:
+                # Lấy giá hiện tại cho symbol của vị thế
+                current_price = self.market_controller.get_current_price(position.symbol) if self.market_controller else position.current_price
+                
+                # Đóng vị thế
+                result = self.position_manager.close_position(position.position_id, current_price)
+                if result:
+                    closed_count += 1
+                    positions_closed.append(f"{position.symbol}: {position.position_id[:6]} ({position.pnl_percent:.2f}%)")
+                else:
+                    failed_count += 1
+                    positions_failed.append(f"{position.symbol}: {position.position_id[:6]}")
+            except Exception as e:
+                logger.error(f"Lỗi khi đóng khẩn cấp vị thế {position.position_id}: {e}")
+                failed_count += 1
+                positions_failed.append(f"{position.symbol}: {position.position_id[:6]} (lỗi)")
+        
+        # Tạo thông báo kết quả
+        if closed_count > 0:
+            logger.critical(f"✅ Đã đóng khẩn cấp {closed_count}/{len(open_positions)} vị thế")
+            
+        if failed_count > 0:
+            logger.critical(f"❌ Không thể đóng {failed_count}/{len(open_positions)} vị thế")
+        
+        # Trả về kết quả chi tiết
+        return {
+            'success': failed_count == 0,
+            'total_positions': len(open_positions),
+            'closed_count': closed_count,
+            'failed_count': failed_count,
+            'positions_closed': positions_closed,
+            'positions_failed': positions_failed,
+            'message': f"Đã đóng {closed_count}/{len(open_positions)} vị thế. {failed_count} thất bại."
+        }
+        
     def smart_close_positions(self, symbol, current_price, sell_strength=0, sell_confidence=0):
         """
         Đóng vị thế một cách thông minh dựa trên độ mạnh của tín hiệu bán

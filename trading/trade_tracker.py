@@ -11,7 +11,7 @@ class TradeTracker:
         self.trades_file = "data/trades.json"
         self.load_trades()
     
-    def add_trade(self, symbol, side, quantity, price, order_id=None):
+    def add_trade(self, symbol, side, quantity, price, order_id=None, fee=0):
         """Thêm một giao dịch mới"""
         trade = {
             'id': str(uuid.uuid4())[:8],
@@ -21,7 +21,8 @@ class TradeTracker:
             'quantity': quantity,
             'price': price,
             'value': quantity * price,
-            'order_id': order_id
+            'order_id': order_id,
+            'fee': fee
         }
         
         self.trades.append(trade)

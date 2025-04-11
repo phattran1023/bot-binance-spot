@@ -12,6 +12,17 @@ class TradingParamsWidget(QWidget):
     def initUI(self):
         layout = QFormLayout(self)
         
+        # Thêm hiển thị số dư USDT
+        self.balance_label = QLabel("0.00 USDT")
+        self.balance_label.setStyleSheet("font-weight: bold; color: #4CAF50;")
+        layout.addRow("Số dư USDT:", self.balance_label)
+        
+        # Thêm nút làm mới số dư
+        self.refresh_balance_btn = QPushButton("Làm mới")
+        self.refresh_balance_btn.setToolTip("Làm mới số dư USDT")
+        self.refresh_balance_btn.clicked.connect(self.update_balance_display)
+        layout.addRow("", self.refresh_balance_btn)
+        
         # Cặp tiền - điều chỉnh thành HBoxLayout để thêm nút bên cạnh
         symbol_layout = QHBoxLayout()
         self.symbol_combo = QComboBox()
@@ -40,6 +51,43 @@ class TradingParamsWidget(QWidget):
         # Thêm label trạng thái
         self.status_label = QLabel("")
         layout.addRow("", self.status_label)
+        
+    def update_balance_display(self):
+        """Cập nhật hiển thị số dư USDT"""
+        try:
+            # Lấy số dư USDT từ bot controller
+            usdt_balance = self.bot_controller.get_usdt_balance()
+            
+            # Kiểm tra xem bot có đang ở chế độ DEMO không
+            mode_info = self.bot_controller.get_mode()
+            # Nếu mode_info là dictionary, lấy giá trị is_demo
+            if isinstance(mode_info, dict):
+                is_demo = mode_info.get('is_demo', True)
+            else:
+                # Nếu mode_info là boolean, sử dụng trực tiếp
+                is_demo = mode_info
+            
+            if is_demo:
+                # Nếu ở chế độ DEMO, hiển thị thông báo
+                self.balance_label.setText("Chế độ DEMO")
+                self.balance_label.setStyleSheet("font-weight: bold; color: orange;")
+            else:
+                # Định dạng số dư với 2 số thập phân
+                balance_text = f"{usdt_balance:.2f} USDT"
+                self.balance_label.setText(balance_text)
+                self.balance_label.setStyleSheet("font-weight: bold; color: #4CAF50;")
+                
+            return True
+        except Exception as e:
+            logger.error(f"Lỗi khi cập nhật hiển thị số dư USDT: {e}")
+            self.balance_label.setText("Lỗi kết nối")
+            self.balance_label.setStyleSheet("font-weight: bold; color: red;")
+            return False
+            
+    def showEvent(self, event):
+        """Được gọi khi widget hiển thị, cập nhật số dư USDT"""
+        super().showEvent(event)
+        self.update_balance_display()
         
     def load_settings(self):
         trading_params = self.bot_controller.get_trading_params()

@@ -396,23 +396,22 @@ class BotController:
                                     if 'commission' in fill:
                                         fee_amount += float(fill['commission'])
                                 
-                                # Tính kích thước thực tế sau khi trừ phí
-                                effective_size = position_size
+                                # Tính kích thước thực tế từ fills (thay vì chỉ trừ phí)
+                                actual_quantity = 0
                                 for fill in order.get('fills', []):
-                                    if fill.get('commissionAsset') == symbol.replace('USDT', ''):
-                                        effective_size -= float(fill['commission'])
+                                    actual_quantity += float(fill.get('qty', 0))
                                 
                                 # Tạo vị thế mới với trailing stop và lưu thông tin phí
                                 position = self.position_controller.create_position(
                                     symbol,
                                     entry_price,
-                                    effective_size,
+                                    actual_quantity,  # Sử dụng số lượng thực tế từ lệnh
                                     fee=fee_amount
                                 )
                                 
                                 # Ghi lại giao dịch với thông tin phí
                                 self.trade_controller.trade_tracker.add_trade(
-                                    symbol, 'BUY', effective_size, entry_price, 
+                                    symbol, 'BUY', actual_quantity, entry_price, 
                                     order['orderId'], fee=fee_amount
                                 )
                                 
@@ -741,7 +740,7 @@ class BotController:
         price = self.market_controller.get_current_price()
         if price and price > 0:
             return float(price)
-            
+            8
         # Nếu vẫn không được, thử lấy từ API trực tiếp
         try:
             symbol = self.settings_controller.get_trading_params().get('symbol', 'BTCUSDT')
@@ -1123,6 +1122,373 @@ class BotController:
             logger.error(f"Lỗi khi lấy danh sách cặp giao dịch: {e}")
             return []
 
+    def calculate_position_size_with_timing(self, symbol, risk_percent):
+        """Tính toán kích thước vị thế với điều chỉnh thời điểm"""
+        try:
+            # Tính toán kích thước vị thế cơ sở
+            base_size = self.position_controller.calculate_position_size(symbol, risk_percent)
+            
+            # Đảm bảo base_size luôn là một số hợp lệ
+            if base_size is None or base_size <= 0:
+                base_size = 0.001  # Giá trị mặc định an toàn
+                logger.warning(f"Sử dụng kích thước vị thế mặc định: {base_size}")
+            
+            # Lấy hệ số điều chỉnh từ timing optimizer
+            factor = self.timing_optimizer.get_position_size_factor()
+            if factor is None:
+                factor = 1.0  # Giá trị mặc định nếu timing optimizer trả về None
+                logger.warning("Timing optimizer trả về hệ số None, sử dụng hệ số mặc định 1.0")
+            
+            # Điều chỉnh kích thước vị thế
+            adjusted_size = base_size * factor
+            
+            # Đảm bảo kết quả là số dương
+            if adjusted_size <= 0:
+                adjusted_size = 0.001
+                logger.warning(f"Kích thước vị thế sau điều chỉnh không hợp lệ, sử dụng giá trị mặc định: {adjusted_size}")
+            
+            return {
+                'base_size': base_size,
+                'adjusted_size': adjusted_size,
+                'factor': factor
+            }
+        except Exception as e:
+            logger.error(f"Lỗi khi tính toán kích thước vị thế: {e}")
+            return {
+                'base_size': 0.001,  # Mặc định
+                'adjusted_size': 0.001,
+                'factor': 1.0
+            }
+    
+    def save_signals_to_json(self, filename=None):
+        """Lưu lịch sử tín hiệu vào file JSON để phân tích sau này"""
+        try:
+            import json
+            from datetime import datetime
+            import os
+            
+            # Tạo thư mục data nếu chưa tồn tại
+            data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'signals')
+            os.makedirs(data_dir, exist_ok=True)
+            
+            # Tạo tên file mặc định nếu không có
+            if not filename:
+                current_time = datetime.now().strftime('%Y%m%d_%H%M%S')
+                symbol = self.settings_controller.get_trading_params().get('symbol', 'UNKNOWN')
+                filename = f"signals_{symbol}_{current_time}.json"
+            
+            # Lấy danh sách tín hiệu
+            signals = list(self.recent_signals)
+            
+            # Thêm metadata
+            data_to_save = {
+                'metadata': {
+                    'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                    'symbol': self.settings_controller.get_trading_params().get('symbol', 'UNKNOWN'),
+                    'strategy': Config.STRATEGY_NAME,
+                    'count': len(signals)
+                },
+                'signals': signals
+            }
+            
+            # Lưu vào file
+            filepath = os.path.join(data_dir, filename)
+            with open(filepath, 'w', encoding='utf-8') as f:
+                json.dump(data_to_save, f, indent=4, default=str)
+            
+            logger.info(f"Đã lưu {len(signals)} tín hiệu vào {filepath}")
+            return {
+                'success': True,
+                'filepath': filepath,
+                'count': len(signals)
+            }
+        except Exception as e:
+            logger.error(f"Lỗi khi lưu tín hiệu: {e}")
+            return {
+                'success': False,
+                'error': str(e)
+            }
+
+    def load_signals_from_json(self, filepath):
+        """Tải lịch sử tín hiệu từ file JSON"""
+        try:
+            import json
+            
+            with open(filepath, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            logger.info(f"Đã tải {len(data.get('signals', []))} tín hiệu từ {filepath}")
+            return data
+        except Exception as e:
+            logger.error(f"Lỗi khi tải tín hiệu: {e}")
+            return None
+
+    def get_usdt_balance(self):
+        """Lấy số dư USDT từ tài khoản Binance
+        
+        Returns:
+        --------
+        float
+            Số dư USDT có sẵn
+        """
+        return self.trade_controller.get_usdt_balance()
+    
+    def get_user_spot_balances(self):
+        """Lấy tất cả số dư spot từ tài khoản Binance"""
+        try:
+            if not self.client or not self.client.API_KEY:
+                logger.warning("Không thể lấy số dư spot: Chưa kết nối API")
+                return []
+                
+            # Lấy thông tin tài khoản từ API
+            account_info = self.client.get_account()
+            
+            # Lọc các coin có số dư > 0
+            balances = [
+                {
+                    'asset': balance['asset'],
+                    'free': float(balance['free']),
+                    'locked': float(balance['locked']),
+                    'total': float(balance['free']) + float(balance['locked'])
+                }
+                for balance in account_info['balances']
+                if float(balance['free']) > 0 or float(balance['locked']) > 0
+            ]
+            
+            # Sắp xếp theo tổng số dư giảm dần
+            balances.sort(key=lambda x: x['total'], reverse=True)
+            
+            # Lấy giá trị USD cho từng coin
+            for balance in balances:
+                try:
+                    if balance['asset'] == 'USDT':
+                        balance['usd_value'] = balance['total']
+                    else:
+                        # Lấy giá với USDT
+                        try:
+                            symbol = f"{balance['asset']}USDT"
+                            ticker = self.client.get_symbol_ticker(symbol=symbol)
+                            price = float(ticker['price'])
+                            balance['usd_value'] = balance['total'] * price
+                        except:
+                            # Thử với BUSD nếu không có cặp USDT
+                            try:
+                                symbol = f"{balance['asset']}BUSD"
+                                ticker = self.client.get_symbol_ticker(symbol=symbol)
+                                price = float(ticker['price'])
+                                balance['usd_value'] = balance['total'] * price
+                            except:
+                                balance['usd_value'] = 0
+                except Exception as e:
+                    logger.debug(f"Không thể lấy giá cho {balance['asset']}: {e}")
+                    balance['usd_value'] = 0
+            
+            return balances
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy số dư spot: {e}")
+            return []
+
+    def get_available_trading_pairs(self):
+        """Lấy danh sách các cặp giao dịch có thể chạy demo từ số dư spot"""
+        try:
+            # Lấy số dư spot
+            balances = self.get_user_spot_balances()
+            
+            # Lấy thông tin exchange info từ Binance để biết các cặp giao dịch khả dụng
+            exchange_info = self.client.get_exchange_info()
+            
+            # Lấy ticker prices
+            all_tickers = self.client.get_all_tickers()
+            price_dict = {ticker['symbol']: float(ticker['price']) for ticker in all_tickers}
+            
+            # Tạo danh sách các cặp có thể giao dịch
+            available_pairs = []
+            
+            # Lọc các asset có số dư > 0
+            assets_with_balance = [balance['asset'] for balance in balances if balance['total'] > 0]
+            
+            # Tìm các cặp giao dịch khả dụng
+            for symbol_info in exchange_info['symbols']:
+                symbol = symbol_info['symbol']
+                base_asset = symbol_info['baseAsset']
+                quote_asset = symbol_info['quoteAsset']
+                
+                # Chỉ quan tâm các cặp với USDT hoặc BUSD
+                if quote_asset in ['USDT', 'BUSD'] and base_asset in assets_with_balance:
+                    # Kiểm tra xem cặp này có thể giao dịch không
+                    if symbol_info['status'] == 'TRADING':
+                        # Lấy giá hiện tại
+                        price = price_dict.get(symbol, 0)
+                        
+                        # Tìm số dư cho asset này
+                        for balance in balances:
+                            if balance['asset'] == base_asset:
+                                # Lấy 24h volume từ ticker
+                                try:
+                                    ticker_24h = self.client.get_ticker(symbol=symbol)
+                                    volume_24h = float(ticker_24h['volume']) * price
+                                except:
+                                    volume_24h = 0
+                                
+                                # Nếu khối lượng giao dịch 24h đủ lớn
+                                if volume_24h >= Config.MIN_VOLUME_24H:
+                                    available_pairs.append({
+                                        'symbol': symbol,
+                                        'asset': base_asset,
+                                        'quote': quote_asset,
+                                        'balance': balance['total'],
+                                        'usd_value': balance['usd_value'],
+                                        'price': price,
+                                        'volume_24h': volume_24h
+                                    })
+                                break
+            
+            # Sắp xếp theo giá trị USD giảm dần
+            available_pairs.sort(key=lambda x: x['usd_value'], reverse=True)
+            
+            return available_pairs
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy danh sách cặp giao dịch: {e}")
+            return []
+
+    def calculate_position_size_with_timing(self, symbol, risk_percent):
+        """Tính toán kích thước vị thế với điều chỉnh thời điểm"""
+        try:
+            # Tính toán kích thước vị thế cơ sở
+            base_size = self.position_controller.calculate_position_size(symbol, risk_percent)
+            
+            # Đảm bảo base_size luôn là một số hợp lệ
+            if base_size is None or base_size <= 0:
+                base_size = 0.001  # Giá trị mặc định an toàn
+                logger.warning(f"Sử dụng kích thước vị thế mặc định: {base_size}")
+            
+            # Lấy hệ số điều chỉnh từ timing optimizer
+            factor = self.timing_optimizer.get_position_size_factor()
+            if factor is None:
+                factor = 1.0  # Giá trị mặc định nếu timing optimizer trả về None
+                logger.warning("Timing optimizer trả về hệ số None, sử dụng hệ số mặc định 1.0")
+            
+            # Điều chỉnh kích thước vị thế
+            adjusted_size = base_size * factor
+            
+            # Đảm bảo kết quả là số dương
+            if adjusted_size <= 0:
+                adjusted_size = 0.001
+                logger.warning(f"Kích thước vị thế sau điều chỉnh không hợp lệ, sử dụng giá trị mặc định: {adjusted_size}")
+            
+            return {
+                'base_size': base_size,
+                'adjusted_size': adjusted_size,
+                'factor': factor
+            }
+        except Exception as e:
+            logger.error(f"Lỗi khi tính toán kích thước vị thế: {e}")
+            return {
+                'base_size': 0.001,  # Mặc định
+                'adjusted_size': 0.001,
+                'factor': 1.0
+            }
+    
+    def save_signals_to_json(self, filename=None):
+        """Lưu lịch sử tín hiệu vào file JSON để phân tích sau này"""
+        try:
+            import json
+            from datetime import datetime
+            import os
+            
+            # Tạo thư mục data nếu chưa tồn tại
+            data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'signals')
+            os.makedirs(data_dir, exist_ok=True)
+            
+            # Tạo tên file mặc định nếu không có
+            if not filename:
+                current_time = datetime.now().strftime('%Y%m%d_%H%M%S')
+                symbol = self.settings_controller.get_trading_params().get('symbol', 'UNKNOWN')
+                filename = f"signals_{symbol}_{current_time}.json"
+            
+            # Lấy danh sách tín hiệu
+            signals = list(self.recent_signals)
+            
+            # Thêm metadata
+            data_to_save = {
+                'metadata': {
+                    'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                    'symbol': self.settings_controller.get_trading_params().get('symbol', 'UNKNOWN'),
+                    'strategy': Config.STRATEGY_NAME,
+                    'count': len(signals)
+                },
+                'signals': signals
+            }
+            
+            # Lưu vào file
+            filepath = os.path.join(data_dir, filename)
+            with open(filepath, 'w', encoding='utf-8') as f:
+                json.dump(data_to_save, f, indent=4, default=str)
+            
+            logger.info(f"Đã lưu {len(signals)} tín hiệu vào {filepath}")
+            return {
+                'success': True,
+                'filepath': filepath,
+                'count': len(signals)
+            }
+        except Exception as e:
+            logger.error(f"Lỗi khi lưu tín hiệu: {e}")
+            return {
+                'success': False,
+                'error': str(e)
+            }
+
+    def load_signals_from_json(self, filepath):
+        """Tải lịch sử tín hiệu từ file JSON"""
+        try:
+            import json
+            
+            with open(filepath, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            
+            logger.info(f"Đã tải {len(data.get('signals', []))} tín hiệu từ {filepath}")
+            return data
+        except Exception as e:
+            logger.error(f"Lỗi khi tải tín hiệu: {e}")
+            return None
+
+    def get_usdt_balance(self):
+        """Lấy số dư USDT từ tài khoản Binance
+        
+        Returns:
+        --------
+        float
+            Số dư USDT có sẵn
+        """
+        return self.trade_controller.get_usdt_balance()
+    
+    # Thêm phương thức đóng vị thế có lời
+    def close_profitable_positions(self, min_profit_percent=0.5, symbol=None):
+        """Đóng các vị thế có lời đạt ngưỡng cụ thể
+        
+        Args:
+            min_profit_percent (float): Phần trăm lợi nhuận tối thiểu để đóng vị thế
+            symbol (str, optional): Symbol cụ thể, mặc định là None (áp dụng cho tất cả)
+            
+        Returns:
+            int: Số vị thế đã đóng
+        """
+        return self.position_controller.close_profitable_positions(symbol, min_profit_percent)
+    
+    def emergency_close_all_positions(self):
+        """Đóng tất cả vị thế khẩn cấp
+        
+        Returns:
+            dict: Kết quả với thông tin về số vị thế đã đóng và chi tiết
+        """
+        result = self.position_controller.emergency_close_all_positions()
+        
+        # Log thông báo kết quả
+        if result['closed_count'] > 0:
+            logger.critical(f"🚨 Đã đóng khẩn cấp {result['closed_count']}/{result['total_positions']} vị thế!")
+        
+        return result
+    
     def calculate_position_size_with_timing(self, symbol, risk_percent):
         """Tính toán kích thước vị thế với điều chỉnh thời điểm"""
         try:
