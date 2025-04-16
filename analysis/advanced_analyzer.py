@@ -1,14 +1,7 @@
-import os
 import pandas as pd
-import numpy as np
-from datetime import datetime
 from utils.logger import logger
 from analysis.market_analyzer import MarketConditionAnalyzer
 from analysis.timing_analyzer import TradingTimingAnalyzer
-from analysis.loss_analyzer import LossAnalyzer
-from analysis.parameter_optimizer import ParameterOptimizer
-from analysis.performance_predictor import PerformancePredictor
-from analysis.report_generator import ReportGenerator
 from analysis.risk_analyzer import RiskAnalyzer
 from analysis.market_regime_analyzer import MarketRegimeAnalyzer
 
@@ -19,10 +12,6 @@ class AdvancedAnalyzer:
         """Khởi tạo các công cụ phân tích"""
         self.market_analyzer = MarketConditionAnalyzer()
         self.timing_analyzer = TradingTimingAnalyzer()
-        self.loss_analyzer = LossAnalyzer()
-        self.parameter_optimizer = ParameterOptimizer()
-        self.performance_predictor = PerformancePredictor() if 'PerformancePredictor' in globals() else None
-        self.report_generator = ReportGenerator()
         self.risk_analyzer = RiskAnalyzer()
         self.regime_analyzer = MarketRegimeAnalyzer()
     
