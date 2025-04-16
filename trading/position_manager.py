@@ -149,9 +149,10 @@ class Position:
 
 
 class PositionManager:
-    def __init__(self):
+    def __init__(self, trade_executor=None):
         self.positions = []
         self.positions_file = "data/positions.json"
+        self.trade_executor = trade_executor  # Thêm TradeExecutor để thực hiện lệnh bán thực tế
         self.load_positions()
     
     def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=False, fee=0):
@@ -168,6 +169,23 @@ class PositionManager:
         """Đóng vị thế theo ID"""
         for position in self.positions:
             if position.position_id == position_id and position.status == "OPEN":
+                # Kiểm tra nếu đang ở chế độ LIVE và có trade_executor
+                if not Config.DEMO_MODE and self.trade_executor:
+                    # Thực hiện lệnh bán trên Binance trước khi đóng vị thế trong hệ thống
+                    logger.info(f"[LIVE] Đang thực hiện lệnh bán trên Binance cho vị thế {position_id}: {position.symbol}, số lượng {position.quantity}")
+                    sell_order = self.trade_executor.place_market_sell(position.symbol, position.quantity)
+                    
+                    if not sell_order:
+                        logger.error(f"[LIVE] Không thể thực hiện lệnh bán trên Binance cho vị thế {position_id}. Vị thế vẫn mở.")
+                        return None
+                    
+                    # Lấy giá thực tế từ kết quả lệnh bán nếu có
+                    if 'fills' in sell_order and len(sell_order['fills']) > 0:
+                        actual_price = float(sell_order['fills'][0]['price'])
+                        exit_price = actual_price
+                        logger.info(f"[LIVE] Đã bán thực tế với giá {actual_price} trên Binance")
+                
+                # Đóng vị thế trong hệ thống
                 position.close(exit_price, reason)
                 self.save_positions()
                 
@@ -183,6 +201,23 @@ class PositionManager:
         closed_count = 0
         for position in self.positions:
             if position.symbol == symbol and position.status == "OPEN":
+                # Kiểm tra nếu đang ở chế độ LIVE và có trade_executor
+                if not Config.DEMO_MODE and self.trade_executor:
+                    # Thực hiện lệnh bán trên Binance trước khi đóng vị thế trong hệ thống
+                    logger.info(f"[LIVE] Đang thực hiện lệnh bán trên Binance cho vị thế {position.position_id}: {symbol}, số lượng {position.quantity}")
+                    sell_order = self.trade_executor.place_market_sell(symbol, position.quantity)
+                    
+                    if not sell_order:
+                        logger.error(f"[LIVE] Không thể thực hiện lệnh bán trên Binance cho vị thế {position.position_id}")
+                        continue
+                    
+                    # Lấy giá thực tế từ kết quả lệnh bán nếu có
+                    if 'fills' in sell_order and len(sell_order['fills']) > 0:
+                        actual_price = float(sell_order['fills'][0]['price'])
+                        exit_price = actual_price
+                        logger.info(f"[LIVE] Đã bán thực tế với giá {actual_price} trên Binance")
+                
+                # Đóng vị thế trong hệ thống
                 position.close(exit_price, reason)
                 closed_count += 1
         
@@ -203,45 +238,33 @@ class PositionManager:
                 if should_close:
                     positions_to_close.append(position)
         
+        closed_count = 0
         # Đóng các vị thế cần đóng
-        from controllers.trade_controller import TradeController
-        from binance.client import Client
-        
-        # Tạo trade controller nếu cần (để thực hiện lệnh bán)
-        trade_controller = None
-        if positions_to_close and not Config.DEMO_MODE:
-            try:
-                client = Client(Config.API_KEY, Config.API_SECRET) if Config.API_KEY and Config.API_SECRET else None
-                if client:
-                    # Đảm bảo rằng chúng ta không chạy trong môi trường demo
-                    from controllers.market_controller import MarketController
-                    market_controller = MarketController(client)
-                    trade_controller = TradeController(client, market_controller)
-            except Exception as e:
-                logger.error(f"Không thể khởi tạo trade controller để đặt lệnh bán: {e}")
-        
         for position in positions_to_close:
+            # Kiểm tra nếu đang ở chế độ LIVE và có trade_executor
+            if not Config.DEMO_MODE and self.trade_executor:
+                # Thực hiện lệnh bán trên Binance trước khi đóng vị thế trong hệ thống
+                logger.info(f"[LIVE] Đang thực hiện lệnh bán tự động ({position.exit_reason}) trên Binance cho vị thế {position.position_id}: {position.symbol}, số lượng {position.quantity}")
+                sell_order = self.trade_executor.place_market_sell(position.symbol, position.quantity)
+                
+                if not sell_order:
+                    logger.error(f"[LIVE] Không thể thực hiện lệnh bán tự động trên Binance cho vị thế {position.position_id}")
+                    continue
+                
+                # Lấy giá thực tế từ kết quả lệnh bán nếu có
+                if 'fills' in sell_order and len(sell_order['fills']) > 0:
+                    actual_price = float(sell_order['fills'][0]['price'])
+                    current_price = actual_price
+                    logger.info(f"[LIVE] Đã bán tự động với giá {actual_price} trên Binance")
+            
             # Đóng vị thế trong hệ thống
             position.close(current_price, position.exit_reason)
-            
-            # Nếu không phải chế độ DEMO thì thực hiện đặt lệnh bán thật trên Binance
-            if not Config.DEMO_MODE and trade_controller:
-                try:
-                    logger.important(f"Đang đặt lệnh bán thực tế trên Binance cho vị thế {position.position_id}, số lượng: {position.quantity}")
-                    sell_result = trade_controller.execute_sell(position.quantity, position.symbol, current_price)
-                    
-                    if sell_result and sell_result.get('success'):
-                        logger.important(f"Lệnh bán đã được đặt thành công trên Binance: Order ID {sell_result.get('order_id', 'không xác định')}")
-                    else:
-                        error_msg = sell_result.get('error', 'Lỗi không xác định') if sell_result else 'Không nhận được kết quả từ lệnh bán'
-                        logger.error(f"Lỗi khi đặt lệnh bán trên Binance: {error_msg}")
-                except Exception as e:
-                    logger.error(f"Ngoại lệ khi thực hiện lệnh bán vị thế {position.position_id}: {e}")
+            closed_count += 1
         
-        if positions_to_close:
+        if closed_count > 0:
             self.save_positions()
             
-        return len(positions_to_close)
+        return closed_count
     
     def get_open_positions(self, symbol=None):
         """Lấy danh sách các vị thế đang mở"""

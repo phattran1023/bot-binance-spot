@@ -52,7 +52,7 @@ class Config:
     TRAILING_STOP_OFFSET = 0.01  # 1%
     
     # Mode settings
-    DEMO_MODE = True
+    DEMO_MODE = False
     
     # Advanced trading settings
     USE_STOP_LOSS = True

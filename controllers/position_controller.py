@@ -9,11 +9,20 @@ from trading.fee_calculator import FeeCalculator
 class PositionController:
     def __init__(self, client):
         self.client = client
-        self.position_manager = PositionManager()
+        self.trade_executor = None  # Sẽ được set từ BotController sau khi khởi tạo
+        self.position_manager = PositionManager()  # Khởi tạo không có TradeExecutor trước
         self.risk_manager = RiskManager(client, Config)
         self.market_controller = None
         self.last_position_time = {}
     
+    def set_trade_executor(self, trade_executor):
+        """Thiết lập TradeExecutor và cập nhật vào PositionManager để thực hiện lệnh bán thực tế"""
+        self.trade_executor = trade_executor
+        # Tạo instance PositionManager mới với TradeExecutor
+        positions_backup = self.position_manager.positions if hasattr(self.position_manager, 'positions') else []
+        self.position_manager = PositionManager(trade_executor)
+        self.position_manager.positions = positions_backup
+
     def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=None, fee=0):
         """Tạo vị thế mới"""
         # Kiểm tra số lượng vị thế đang mở cho cặp giao dịch

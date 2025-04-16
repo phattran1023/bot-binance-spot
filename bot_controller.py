@@ -82,6 +82,9 @@ class BotController:
             self.position_controller = PositionController(self.client)
             self.settings_controller = SettingsController()
             
+            # Thiết lập trade_executor cho position_controller
+            self.position_controller.set_trade_executor(self.trade_controller.trade_executor)
+            
             # Thiết lập tham chiếu market_controller cho position_controller
             self.position_controller.market_controller = self.market_controller
             

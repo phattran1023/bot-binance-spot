@@ -131,15 +131,20 @@ class PositionsWidget(QGroupBox):
             
             # P&L với màu sắc
             pnl_item = QTableWidgetItem(f"${position.pnl:.2f} ({position.pnl_percent:.2f}%)")
+            
+            # Đơn giản: dương thì xanh, âm thì đỏ (dựa trên giá trị PnL thực tế đã trừ phí)
             if position.pnl > 0:
                 pnl_item.setForeground(QBrush(QColor("green")))
             elif position.pnl < 0:
                 pnl_item.setForeground(QBrush(QColor("red")))
+            else:
+                # Chính xác = 0, hiển thị màu đen
+                pnl_item.setForeground(QBrush(QColor("black")))
+                
             self.table.setItem(row, 5, pnl_item)
             
             status_text = f"OPEN"
             
-            # Xác định số chữ số thập phân phù hợp dựa trên giá trị và symbol
             # Mặc định là 8 chữ số thập phân
             decimals = 8
             
