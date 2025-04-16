@@ -12,18 +12,26 @@ from gui.utils import create_label, StyleSheet
 from gui.positions_tab import PositionsTab
 from gui.dialogs.help_dialog import MainHelpDialog
 from utils.logger import logger
-# Thêm import cho SentimentTab
 from gui.sentiment_tab import SentimentTab
-
 from datetime import datetime
-
-# Thêm import AdaptiveTab
 from gui.adaptive_tab import AdaptiveTab
+import os
 
 class MainWindow(QMainWindow):
     def __init__(self, bot_controller):
         super().__init__()
         self.bot_controller = bot_controller
+        
+        # Set window icon
+        icon_path = os.path.join('gui', 'resources', 'logo.ico')
+        if os.path.exists(icon_path):
+            self.setWindowIcon(QIcon(icon_path))
+            # Đặt icon cho taskbar
+            import ctypes
+            myappid = 'phatn00b.botspottrading.1.0'  # Định danh ứng dụng Windows
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
+        else:
+            logger.warning(f"Không thể tải icon từ {icon_path}")
         
         # Khởi tạo settings lưu các tùy chọn UI
         self.settings = QSettings("BotTrading", "App")
@@ -42,7 +50,7 @@ class MainWindow(QMainWindow):
         # Thiết lập cửa sổ chính
         self.setWindowTitle('Bot Trading - Binance')
         self.setGeometry(100, 100, 1200, 800)
-        self.setWindowIcon(QIcon('gui/resources/logo.png'))
+        self.setWindowIcon(QIcon('gui/resources/logo.ico'))
         
         # Tạo thanh trạng thái
         self.status_bar = QStatusBar()

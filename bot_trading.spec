@@ -5,7 +5,9 @@ block_cipher = None
 # Danh sách các tệp và thư mục cần đóng gói
 added_files = [
     ('config', 'config'),
-    ('gui/resources', 'gui/resources'),
+    ('gui/resources/logo.ico', 'gui/resources'),
+    ('gui/resources/splash.png', 'gui/resources'),
+    ('gui/resources/help_icon.png', 'gui/resources'),
     ('gui/help', 'gui/help'),
     ('locales', 'locales'),
     ('data', 'data'),

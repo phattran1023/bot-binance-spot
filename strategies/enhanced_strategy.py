@@ -408,9 +408,18 @@ class EnhancedStrategy(BaseStrategy):
         # Lưu tín hiệu trước đó
         previous_signal = self.signal
         
-        # Thêm log chi tiết hơn về biến động
-        logger.debug(f"Volatility: {current['volatility']:.2f}%, Min required: {self.min_volatility:.2f}%")
+        # Kiểm tra tín hiệu giả trước khi phân tích chi tiết
+        is_false_buy, buy_false_reason = self._is_false_signal(buy_signals, df, current)
+        is_false_sell, sell_false_reason = self._is_false_signal(sell_signals, df, current)
         
+        if is_false_buy and buy_signals:
+            logger.warning(f"Phát hiện tín hiệu MUA giả: {buy_false_reason}")
+            buy_signals = []  # Xóa tất cả tín hiệu mua nếu là tín hiệu giả
+            
+        if is_false_sell and sell_signals:
+            logger.warning(f"Phát hiện tín hiệu BÁN giả: {sell_false_reason}")
+            sell_signals = []  # Xóa tất cả tín hiệu bán nếu là tín hiệu giả
+            
         # Loại bỏ các tín hiệu không ổn định
         filtered_buy_signals = [s for s in buy_signals if s != "Volume Spike"]
         filtered_sell_signals = [s for s in sell_signals if s != "Volume Spike"]
@@ -418,34 +427,12 @@ class EnhancedStrategy(BaseStrategy):
         # Đếm số lượng tín hiệu mua và bán sau khi lọc
         buy_count = len(filtered_buy_signals) 
         sell_count = len(filtered_sell_signals)
+
+        # Yêu cầu tối thiểu cho cả tín hiệu mua và bán
+        min_buy_count = 2   # Yêu cầu ít nhất 2 tín hiệu mua
+        min_sell_count = 2  # Yêu cầu ít nhất 2 tín hiệu bán
         
-        # Log chi tiết về số lượng tín hiệu trước và sau khi lọc
-        if len(buy_signals) != buy_count or len(sell_signals) != sell_count:
-            logger.info(f"Đã lọc tín hiệu: Mua {len(buy_signals)}->{buy_count}, Bán {len(sell_signals)}->{sell_count}")
-        
-        # THÊM MỚI: Kiểm tra đa dạng tín hiệu mua - Đảm bảo không chỉ dựa vào "Above Trend MA"
-        if "Above Trend MA" in filtered_buy_signals and buy_count > 1:
-            # Lọc ra các tín hiệu mua không phải "Above Trend MA"
-            other_buy_signals = [signal for signal in filtered_buy_signals if signal != "Above Trend MA"]
-            
-            # Nếu chỉ có tín hiệu "Above Trend MA" mà không có tín hiệu mua khác
-            if len(other_buy_signals) == 0:
-                logger.warning("Chỉ phát hiện tín hiệu 'Above Trend MA' mà không có tín hiệu mua khác. Cần thêm xác nhận.")
-                # Giảm số đếm tín hiệu mua xuống 1 để bắt buộc cần thêm tín hiệu khác
-                buy_count = 1
-        
-        # THÊM MỚI: Kiểm tra đa dạng tín hiệu bán - Đảm bảo không chỉ dựa vào "Below Trend MA"
-        if "Below Trend MA" in filtered_sell_signals and sell_count > 1:
-            # Lọc ra các tín hiệu bán không phải "Below Trend MA"
-            other_sell_signals = [signal for signal in filtered_sell_signals if signal != "Below Trend MA"]
-            
-            # Nếu chỉ có tín hiệu "Below Trend MA" mà không có tín hiệu bán khác
-            if len(other_sell_signals) == 0:
-                logger.warning("Chỉ phát hiện tín hiệu 'Below Trend MA' mà không có tín hiệu bán khác. Cần thêm xác nhận.")
-                # Giảm số đếm tín hiệu bán xuống 1 để bắt buộc cần thêm tín hiệu khác
-                sell_count = 1
-        
-        # THÊM MỚI: Tính điểm độ mạnh cho tín hiệu mua/bán
+        # Tính toán độ mạnh tín hiệu
         buy_strength, buy_confidence = self._calculate_signal_strength(filtered_buy_signals, current)
         sell_strength, sell_confidence = self._calculate_signal_strength(filtered_sell_signals, current)
         
@@ -455,27 +442,31 @@ class EnhancedStrategy(BaseStrategy):
         if filtered_sell_signals:
             logger.info(f"Độ mạnh tín hiệu BÁN: {sell_strength:.2f}/10, độ tin cậy: {sell_confidence:.2f}")
         
-        # Xác định tín hiệu mới dựa trên độ mạnh và số lượng tín hiệu
+        # Xác định tín hiệu mới với yêu cầu cao hơn
         new_signal = "HOLD"
         
-        # NÂNG CẤP: Yêu cầu tối thiểu 2 tín hiệu bán độc lập mới phát tín hiệu SELL
-        min_sell_count = 2  # Số tín hiệu bán tối thiểu
-        
-        if buy_count > sell_count and buy_count >= 1:
-            new_signal = "BUY"
-        elif sell_count > buy_count and sell_count >= min_sell_count:
+        # Quy tắc ra quyết định mới:
+        if buy_count >= min_buy_count and buy_count > sell_count:
+            # Phải có ít nhất 2 tín hiệu mua và độ tin cậy đủ cao
+            if buy_confidence >= 0.6:  # Yêu cầu độ tin cậy tối thiểu 60%
+                new_signal = "BUY"
+                logger.info(f"Xác nhận tín hiệu MUA với {buy_count} tín hiệu và độ tin cậy {buy_confidence:.2f}")
+            else:
+                logger.warning(f"Bỏ qua tín hiệu MUA do độ tin cậy thấp: {buy_confidence:.2f}")
+                
+        elif sell_count >= min_sell_count and sell_count > buy_count:
+            # Phải có ít nhất 2 tín hiệu bán và độ tin cậy đủ cao
+            if sell_confidence >= 0.6:
+                new_signal = "SELL"
+                logger.info(f"Xác nhận tín hiệu BÁN với {sell_count} tín hiệu và độ tin cậy {sell_confidence:.2f}")
+            else:
+                logger.warning(f"Bỏ qua tín hiệu BÁN do độ tin cậy thấp: {sell_confidence:.2f}")
+                
+        # Trường hợp đặc biệt - tín hiệu rất mạnh
+        elif sell_count >= 1 and sell_strength >= 8.0 and sell_confidence >= 0.8:
             new_signal = "SELL"
-        # THÊM MỚI: Trường hợp đặc biệt - sell_strength rất cao với ít nhất 1 tín hiệu bán
-        elif sell_count >= 1 and sell_strength >= 7.5:  # Độ mạnh cao bất thường
-            new_signal = "SELL"
-            logger.warning(f"Phát hiện tín hiệu BÁN mạnh ({sell_strength:.2f}/10) dù chỉ có {sell_count} tín hiệu")
-        
-        # Log danh sách tín hiệu
-        if buy_signals:
-            logger.info(f"Danh sách tín hiệu mua: {', '.join(buy_signals)}")
-        if sell_signals:
-            logger.info(f"Danh sách tín hiệu bán: {', '.join(sell_signals)}")
-        
+            logger.warning(f"Phát hiện tín hiệu BÁN mạnh đặc biệt ({sell_strength:.2f}/10) với độ tin cậy cao ({sell_confidence:.2f})")
+            
         # So sánh tín hiệu hiện tại với tín hiệu trước đó
         signal_consistent = False
         
@@ -495,7 +486,6 @@ class EnhancedStrategy(BaseStrategy):
             if signal_consistent:
                 logger.debug(f"Tín hiệu nhất quán: {consistency_score:.2f} ({list(common_signals)})")
         
-        # Ghi log chi tiết để debug
         logger.debug(f"Tín hiệu trước: {self.last_signal_type}, Tín hiệu mới: {new_signal}, Nhất quán: {signal_consistent}")
         
         # Cập nhật biến đếm xác nhận dựa trên tính nhất quán của tín hiệu
@@ -607,7 +597,7 @@ class EnhancedStrategy(BaseStrategy):
             total_strength += weight
             total_weight += 1
         
-        # THÊM MỚI: Phân tích khối lượng để xác định độ mạnh tín hiệu
+        # Phân tích khối lượng để xác định độ mạnh tín hiệu
         volume_multiplier = 1.0  # Hệ số nhân mặc định
         
         # Kiểm tra khối lượng giao dịch so với trung bình 
@@ -632,6 +622,42 @@ class EnhancedStrategy(BaseStrategy):
         confidence = min(1.0, (0.4 * len(signals) + 0.6 * unique_signal_types) / 5)
         
         return final_strength, confidence
+    
+    def _is_false_signal(self, signals, df, current):
+        """
+        Kiểm tra các điều kiện để phát hiện tín hiệu giả
+        
+        Args:
+            signals (list): Danh sách tín hiệu cần kiểm tra
+            df (DataFrame): DataFrame chứa dữ liệu lịch sử
+            current (Series): Dữ liệu hiện tại
+            
+        Returns:
+            tuple: (is_false, reason) - tín hiệu giả hay không và lý do
+        """
+        # Kiểm tra khối lượng giao dịch quá thấp
+        avg_volume = df['volume'].tail(60).mean()
+        if current['volume'] < avg_volume * 0.35:  # Khối lượng < 30% trung bình 60 nến gần nhất
+            return True, "Khối lượng giao dịch quá thấp"
+            
+        # Kiểm tra biến động giá quá nhỏ
+        recent_candles = df.tail(3)
+        price_range = (recent_candles['high'].max() - recent_candles['low'].min()) / current['close'] * 100
+        if price_range < 0.1:  # Biến động < 0.1%
+            return True, "Biến động giá quá nhỏ"
+
+        # Kiểm tra divergence (phân kỳ) giữa giá và các chỉ báo
+        if current['rsi'] > 70 and current['macd'] < current['macd_signal']:
+            return True, "Phân kỳ âm RSI/MACD"
+        if current['rsi'] < 30 and current['macd'] > current['macd_signal']:
+            return True, "Phân kỳ dương RSI/MACD"
+
+        # Kiểm tra điều kiện thị trường hỗn loạn
+        if abs(current['ma_short'] - current['ma_long']) / current['ma_long'] < 0.0005:
+            # MA quá gần nhau, thị trường đi ngang
+            return True, "MA quá gần nhau, tín hiệu không rõ ràng"
+
+        return False, None
     
     def get_signal(self):
         """Trả về tín hiệu giao dịch hiện tại"""

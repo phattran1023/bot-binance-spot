@@ -81,41 +81,46 @@ class RiskSettingsWidget(QWidget):
         
         # Phần trăm rủi ro
         risk_layout.addWidget(QLabel("% rủi ro cho mỗi giao dịch:"), 0, 0)
-        self.risk_percent_input = self._create_double_spinbox(0.1, 5, 0.1, "%")
+        self.risk_percent_input = self._create_double_spinbox(1.0, 100.0, 0.1, "%")  # Thay đổi từ 1-100%
+        self.risk_percent_input.setToolTip("Phần trăm tài khoản có thể rủi ro trên mỗi giao dịch")
         risk_layout.addWidget(self.risk_percent_input, 0, 1)
         
+        # Điều chỉnh slider cho phù hợp với phạm vi mới
         risk_slider = QSlider(Qt.Horizontal)
-        risk_slider.setRange(1, 50)  # 0.1% to 5.0%
-        risk_slider.setValue(int(self.risk_percent_input.value() * 10))
-        risk_slider.valueChanged.connect(lambda val: self.risk_percent_input.setValue(val / 10))
-        self.risk_percent_input.valueChanged.connect(lambda val: risk_slider.setValue(int(val * 10)))
+        risk_slider.setRange(1, 100)  # Thay đổi range từ 1-100
+        risk_slider.setValue(int(self.risk_percent_input.value()))
+        risk_slider.valueChanged.connect(self.risk_percent_input.setValue)
+        self.risk_percent_input.valueChanged.connect(lambda val: risk_slider.setValue(int(val)))
         risk_layout.addWidget(risk_slider, 0, 2)
         
         # Thêm nhãn thể hiện mức độ rủi ro
         risk_indicators = QHBoxLayout()
-        low_risk = QLabel("Thấp")
+        low_risk = QLabel("Thấp (1-3%)")
         low_risk.setStyleSheet("color: green;")
         risk_indicators.addWidget(low_risk)
         
         risk_indicators.addStretch()
         
-        medium_risk = QLabel("Trung bình")
+        medium_risk = QLabel("Trung bình (3-10%)")
         medium_risk.setStyleSheet("color: orange;")
         risk_indicators.addWidget(medium_risk)
         
         risk_indicators.addStretch()
         
-        high_risk = QLabel("Cao")
+        high_risk = QLabel("Cao (>10%)")
         high_risk.setStyleSheet("color: red;")
         risk_indicators.addWidget(high_risk)
         
         risk_layout.addLayout(risk_indicators, 1, 2)
         
-        # Thêm mô tả rủi ro
-        risk_desc = QLabel("% tài khoản tối đa bạn chấp nhận mất cho mỗi giao dịch. Khuyến nghị: 1-2%.")
-        risk_desc.setWordWrap(True)
-        risk_desc.setStyleSheet("font-size: 11px; color: #666; font-style: italic;")
-        risk_layout.addWidget(risk_desc, 2, 0, 1, 3)
+        # Thêm cảnh báo rủi ro
+        risk_warning = QLabel(
+            "<b>Cảnh báo:</b> Đặt mức rủi ro cao có thể dẫn đến thua lỗ nghiêm trọng. "
+            "Khuyến nghị giữ mức rủi ro dưới 3% cho mỗi giao dịch."
+        )
+        risk_warning.setWordWrap(True)
+        risk_warning.setStyleSheet("font-size: 11px; color: #e74c3c; font-style: italic;")
+        risk_layout.addWidget(risk_warning, 2, 0, 1, 3)
         
         # THÊM MỚI: Cài đặt bảo vệ drawdown tài khoản
         risk_layout.addWidget(QLabel("Bảo vệ drawdown tài khoản:"), 3, 0)

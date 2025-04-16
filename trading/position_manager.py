@@ -38,15 +38,17 @@ class Position:
         """Cập nhật trạng thái vị thế với giá hiện tại"""
         self.current_price = current_price
         
-        # Tính P&L
-        self.pnl = (current_price - self.entry_price) * self.quantity - self.fee
-        self.pnl_percent = (current_price / self.entry_price - 1) * 100
+        # Tính P&L với độ chính xác cao hơn
+        raw_pnl = (current_price - self.entry_price) * self.quantity
+        self.pnl = round(raw_pnl - self.fee, 8)  # Làm tròn 8 chữ số thập phân
+        
+        # Tính P&L Percent chính xác hơn
+        self.pnl_percent = round((current_price / self.entry_price - 1) * 100, 4)  # Làm tròn 4 chữ số thập phân
         
         # Kiểm tra nếu trailing stop đang bật và cần cập nhật
         if self.trailing_stop and self.trailing_stop_price is not None:
             if current_price > self.entry_price:  # Trong vị thế lãi
                 # Tính giá stop loss mới dựa trên giá hiện tại
-                # Sử dụng cấu hình trailing stop offset nếu có
                 trailing_offset = 0.02  # Mặc định 2%
                 if hasattr(Config, 'TRAILING_STOP_OFFSET'):
                     trailing_offset = Config.TRAILING_STOP_OFFSET
@@ -55,8 +57,8 @@ class Position:
                 
                 # Chỉ cập nhật nếu stop mới cao hơn stop cũ (đối với vị thế mua)
                 if new_stop > self.trailing_stop_price:
-                    self.trailing_stop_price = new_stop
-                    logger.info(f"Trailing stop được cập nhật cho {self.position_id}: {self.trailing_stop_price:.4f}")
+                    self.trailing_stop_price = round(new_stop, 8)  # Làm tròn 8 chữ số thập phân
+                    logger.info(f"Trailing stop được cập nhật cho {self.position_id}: {self.trailing_stop_price:.8f}")
         
         # Kiểm tra các điều kiện đóng vị thế
         return self._check_close_conditions()
