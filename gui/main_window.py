@@ -150,10 +150,6 @@ class MainWindow(QMainWindow):
         # Menu Tools
         toolsMenu = menubar.addMenu('Công cụ')
 
-        backtestAction = QAction('Backtest', self)
-        backtestAction.triggered.connect(self.show_backtest)
-        toolsMenu.addAction(backtestAction)
-        
         # Thêm tùy chọn chạy chẩn đoán
         diagnosticsAction = QAction('Chẩn đoán hệ thống', self)
         diagnosticsAction.triggered.connect(self.run_diagnostics)
@@ -270,16 +266,6 @@ class MainWindow(QMainWindow):
         if index == 1 and hasattr(self.chart_tab, 'start_updates'):  # Index 1 là tab Biểu đồ
             self.chart_tab.start_updates()
             
-    def show_backtest(self):
-        """Hiển thị hộp thoại backtest"""
-        try:
-            from gui.dialogs.backtest_dialog import BacktestDialog
-            dialog = BacktestDialog(self.bot_controller, self)
-            dialog.exec_()
-        except ImportError as e:
-            logger.error(f"Không thể mở dialog backtest: {e}")
-            QMessageBox.warning(self, "Lỗi", "Chức năng backtest chưa được cài đặt đầy đủ. Vui lòng kiểm tra logs.")
-
     def update_window_title(self):
         """Thiết lập tiêu đề cửa sổ cố định"""
         self.setWindowTitle(self.base_title)

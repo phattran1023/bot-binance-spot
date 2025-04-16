@@ -8,14 +8,12 @@ from utils.logger import logger
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
-from backtest.optimization_recommender import OptimizationRecommender
 
 class OptimizationDashboard(QDialog):
     """Dashboard để xem và so sánh kết quả backtests và đề xuất tối ưu hóa"""
     
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.recommender = OptimizationRecommender()
         self.results = []
         self.setupUI()
         self.load_backtest_results()
