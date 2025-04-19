@@ -6,6 +6,7 @@ from utils.technical_indicators import TechnicalIndicators as ti
 from utils.logger import logger
 from datetime import datetime
 from config.settings import Config
+from utils.multi_timeframe_analyzer import MultiTimeframeAnalyzer
 
 class EnhancedStrategy(BaseStrategy):
     """
@@ -39,6 +40,27 @@ class EnhancedStrategy(BaseStrategy):
         # Khởi tạo tham số
         self._init_params()
         
+        # THÊM MỚI: Khởi tạo MultiTimeframeAnalyzer
+        self.multi_tf_enabled = self.params.get('multi_timeframe_enabled', Config.MULTI_TIMEFRAME_ENABLED)
+        
+        if self.multi_tf_enabled:
+            self.mtf_analyzer = MultiTimeframeAnalyzer(
+                market_data=self.market_data,
+                timeframes=self.params.get('multi_timeframe_frames', Config.MULTI_TIMEFRAME_FRAMES),
+                weights=self.params.get('multi_timeframe_weights', Config.MULTI_TIMEFRAME_WEIGHTS)
+            )
+            self.mtf_consensus_threshold = self.params.get(
+                'multi_timeframe_consensus_threshold', 
+                Config.MULTI_TIMEFRAME_CONSENSUS_THRESHOLD
+            )
+            self.mtf_conflict_tolerance = self.params.get(
+                'multi_timeframe_conflict_tolerance', 
+                Config.MULTI_TIMEFRAME_CONFLICT_TOLERANCE
+            )
+            logger.info(f"Đa khung thời gian được bật với các timeframes: {self.mtf_analyzer.timeframes}")
+        else:
+            logger.info("Đa khung thời gian bị tắt, chỉ sử dụng timeframe hiện tại")
+    
     def _init_params(self):
         """Khởi tạo tham số từ Config hoặc từ tham số được truyền vào"""
         from config.settings import Config
@@ -131,6 +153,78 @@ class EnhancedStrategy(BaseStrategy):
             hoặc None nếu không đủ dữ liệu
         """
         try:
+            # THÊM MỚI: Kiểm tra xem có sử dụng đa khung thời gian hay không
+            if self.multi_tf_enabled and timeframe == self.params.get('base_timeframe', '15m'):
+                # Thực hiện phân tích đa khung thời gian
+                logger.info(f"Đang phân tích {symbol} với đa khung thời gian...")
+                
+                # Lấy thông tin bối cảnh thị trường từ nhiều khung thời gian
+                market_context = self.mtf_analyzer.get_market_context(symbol)
+                
+                # Log thông tin về trạng thái thị trường
+                for tf, status in market_context['timeframe_status'].items():
+                    logger.info(f"Xu hướng {tf}: {status['direction_text']} (ADX: {status['adx']:.2f})")
+                
+                # Chỉ chạy phân tích đa khung thời gian khi timeframe là cơ bản
+                mtf_results = self.mtf_analyzer.analyze_all_timeframes(symbol, self)
+                
+                # Lấy kết quả tổng hợp
+                mtf_aggregated = mtf_results.get('aggregated', {})
+                consensus = mtf_aggregated.get('consensus', 0)
+                conflict_level = mtf_aggregated.get('conflict_level', 1)
+                mtf_signal = mtf_aggregated.get('signal', 'HOLD')
+                
+                # Đảm bảo chúng ta có độ đồng thuận đủ mạnh và ít xung đột
+                if consensus >= self.mtf_consensus_threshold and conflict_level <= self.mtf_conflict_tolerance:
+                    logger.important(
+                        f"Tín hiệu {mtf_signal} được xác nhận qua đa khung thời gian "
+                        f"(Đồng thuận: {consensus:.2%}, Xung đột: {conflict_level:.2%})"
+                    )
+                    
+                    # Tạo kết quả với tín hiệu từ đa khung thời gian
+                    mtf_analysis_result = {
+                        'signal': mtf_signal,
+                        'short_ma': mtf_results.get(timeframe, {}).get('short_ma', 0),
+                        'long_ma': mtf_results.get(timeframe, {}).get('long_ma', 0),
+                        'rsi': mtf_results.get(timeframe, {}).get('rsi', 50),
+                        'macd': mtf_results.get(timeframe, {}).get('macd', 0),
+                        'macd_signal': mtf_results.get(timeframe, {}).get('macd_signal', 0),
+                        'volatility': mtf_results.get(timeframe, {}).get('volatility', 0),
+                        'buy_signals': mtf_aggregated.get('buy_score', 0),
+                        'sell_signals': mtf_aggregated.get('sell_score', 0),
+                        'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+                        'last_price': mtf_results.get(timeframe, {}).get('last_price', 0),
+                        'consensus': consensus,
+                        'conflict_level': conflict_level,
+                        'mtf_contributions': mtf_aggregated.get('contributions', []),
+                        'market_state': market_context.get('market_state', 'sideways'),
+                        'trend_strength': market_context.get('trend_strength', 0),
+                        'using_mtf': True
+                    }
+                    
+                    # Cập nhật self.signal để phản ánh kết quả từ phân tích đa khung thời gian
+                    self.signal = mtf_signal
+                    
+                    # Cần thiết lập confirmation_count để bot biết nếu đã đủ xác nhận
+                    if mtf_signal != "HOLD":
+                        # Đặt confirmation_count để phản ánh sự đồng thuận từ đa khung thời gian
+                        # Nếu đồng thuận cao, coi như đã đủ xác nhận
+                        if consensus > 0.8:  # 80% đồng thuận
+                            self.confirmation_count = self.min_confirmation
+                        else:
+                            # Tỷ lệ confirmation dựa trên mức đồng thuận
+                            self.confirmation_count = max(1, int(consensus * self.min_confirmation * 1.5))
+                    
+                    self.last_analysis = mtf_analysis_result
+                    return mtf_analysis_result
+                else:
+                    logger.info(
+                        f"Tín hiệu từ đa khung thời gian không đủ mạnh "
+                        f"(Đồng thuận: {consensus:.2%}, Xung đột: {conflict_level:.2%})"
+                    )
+                    # Tiếp tục với phân tích đơn khung thời gian như thông thường
+            
+            # Phân tích đơn khung thời gian thông thường
             # Lấy dữ liệu lịch sử
             klines = self.market_data.get_historical_klines(
                 symbol, timeframe, f"{self.ma_trend + 100} candles"  # Tăng lên 100 nến để có đủ dữ liệu tính S/R
@@ -151,7 +245,8 @@ class EnhancedStrategy(BaseStrategy):
             for col in ['open', 'high', 'low', 'close', 'volume']:
                 df[col] = df[col].astype(float)
                 
-            # 1. Tính toán các đường Moving Average - sử dụng TechnicalIndicators thay vì talib
+            # Tính toán các chỉ báo kỹ thuật
+            # 1. Tính toán các đường Moving Average
             df['ma_short'] = ti.SMA(df['close'].values, self.ma_short)
             df['ma_long'] = ti.SMA(df['close'].values, self.ma_long)
             df['ma_trend'] = ti.SMA(df['close'].values, self.ma_trend)
@@ -192,7 +287,7 @@ class EnhancedStrategy(BaseStrategy):
             df['volume_sma'] = np.where(df['volume_sma'] == 0, 0.001, df['volume_sma'])
             df['volume_trend'] = df['volume'] / df['volume_sma']
             
-            # 8.Xác định vùng hỗ trợ/kháng cự
+            # 8. Xác định vùng hỗ trợ/kháng cự
             support_levels, resistance_levels = ti.find_support_resistance(
                 df['close'].values, window=15, price_threshold=0.01, touch_count=2
             )
@@ -221,10 +316,11 @@ class EnhancedStrategy(BaseStrategy):
                     'volatility': volatility,
                     'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                     'buy_signals': 0,
-                    'sell_signals': 0
+                    'sell_signals': 0,
+                    'using_mtf': False
                 }
             
-            # 9. Kiểm tra xem giá hiện tại có gần mức hỗ trợ/kháng cự nào không
+            # 9. Kiểm tra gần vùng hỗ trợ/kháng cự
             near_support, nearest_support, support_distance = ti.is_near_level(current['close'], support_levels, 0.01)
             near_resistance, nearest_resistance, resistance_distance = ti.is_near_level(current['close'], resistance_levels, 0.01)
             
@@ -237,6 +333,32 @@ class EnhancedStrategy(BaseStrategy):
             # Phân tích tín hiệu
             buy_signals = self._check_buy_signals(df, current, previous)
             sell_signals = self._check_sell_signals(df, current, previous)
+            
+            # THÊM MỚI: Xem xét bối cảnh thị trường từ đa khung thời gian nếu được bật
+            if self.multi_tf_enabled:
+                # Lấy context từ đa khung thời gian
+                market_context = self.mtf_analyzer.get_market_context(symbol)
+                trend_direction = market_context.get('trend_direction', 0)
+                trend_strength = market_context.get('trend_strength', 0)
+                
+                # Điều chỉnh tín hiệu dựa trên xu hướng từ đa khung thời gian
+                if trend_direction == 1 and trend_strength > 50:  # Uptrend mạnh
+                    # Tăng độ tin cậy cho tín hiệu MUA, giảm cho tín hiệu BÁN
+                    logger.info(f"Xu hướng tăng mạnh từ đa khung thời gian (sức mạnh: {trend_strength:.2f}%) - Ưu tiên tín hiệu MUA")
+                    # Thêm tín hiệu MUA bổ sung nếu có nhiều tín hiệu MUA
+                    if len(buy_signals) >= 1:
+                        buy_signals.append("MTF Uptrend")
+                        
+                elif trend_direction == -1 and trend_strength > 50:  # Downtrend mạnh
+                    # Tăng độ tin cậy cho tín hiệu BÁN, giảm cho tín hiệu MUA
+                    logger.info(f"Xu hướng giảm mạnh từ đa khung thời gian (sức mạnh: {trend_strength:.2f}%) - Ưu tiên tín hiệu BÁN")
+                    # Thêm tín hiệu BÁN bổ sung nếu có nhiều tín hiệu BÁN
+                    if len(sell_signals) >= 1:
+                        sell_signals.append("MTF Downtrend")
+                        
+                elif abs(trend_direction) < 0.2:
+                    # Thị trường đi ngang, ưu tiên cho tín hiệu HOLD
+                    logger.info(f"Xu hướng đi ngang từ đa khung thời gian - Cẩn trọng với cả tín hiệu MUA và BÁN")
             
             # Kiểm tra xem đang trong chế độ backtest hay không
             is_backtest = not hasattr(self, 'real_time_mode') or not self.real_time_mode
@@ -253,48 +375,6 @@ class EnhancedStrategy(BaseStrategy):
                 else:
                     signal_details.append(f"MA: HOLD (short_ma = long_ma: {current['ma_short']:.6f})")
                 
-                # 2. Thêm chi tiết RSI
-                if current['rsi'] < self.rsi_oversold:
-                    signal_details.append(f"RSI: MUA (RSI {current['rsi']:.2f} < {self.rsi_oversold}, quá bán)")
-                elif current['rsi'] > self.rsi_overbought:
-                    signal_details.append(f"RSI: BÁN (RSI {current['rsi']:.2f} > {self.rsi_overbought}, quá mua)")
-                else:
-                    signal_details.append(f"RSI: HOLD (RSI {current['rsi']:.2f} trong vùng trung tính)")
-                
-                # 3. Thêm chi tiết MACD
-                if current['macd'] > current['macd_signal']:
-                    signal_details.append(f"MACD: MUA (MACD {current['macd']:.6f} > Signal {current['macd_signal']:.6f})")
-                elif current['macd'] < current['macd_signal']:
-                    signal_details.append(f"MACD: BÁN (MACD {current['macd']:.6f} < Signal {current['macd_signal']:.6f})")
-                else:
-                    signal_details.append(f"MACD: HOLD (MACD = Signal: {current['macd']:.6f})")
-                
-                # 4. Thêm chi tiết Bollinger Bands
-                if current['close'] < current['bb_lower']:
-                    signal_details.append(f"BB: MUA (Giá {current['close']:.6f} < BB dưới {current['bb_lower']:.6f})")
-                elif current['close'] > current['bb_upper']:
-                    signal_details.append(f"BB: BÁN (Giá {current['close']:.6f} > BB trên {current['bb_upper']:.6f})")
-                else:
-                    signal_details.append(f"BB: HOLD (Giá nằm trong dải Bollinger)")
-                
-                # 5. Thêm thông tin biến động
-                volatility_status = f"Biến động: {volatility:.4f}% {'OK' if volatility >= self.min_volatility else 'THẤP'} (yêu cầu > {self.min_volatility:.4f}%)"
-                signal_details.append(volatility_status)
-                
-                # 6. Thêm thông tin xu hướng dài hạn
-                if current['close'] > current['ma_trend']:
-                    signal_details.append(f"Xu hướng dài hạn: TĂNG (Giá > MA{self.ma_trend})")
-                else:
-                    signal_details.append(f"Xu hướng dài hạn: GIẢM (Giá < MA{self.ma_trend})")
-                
-                # 7. THÊM MỚI: Thêm thông tin hỗ trợ/kháng cự
-                sr_info = f"Hỗ trợ/Kháng cự: {len(support_levels)} vùng hỗ trợ, {len(resistance_levels)} vùng kháng cự"
-                if near_support:
-                    sr_info += f", gần hỗ trợ {nearest_support:.6f}"
-                if near_resistance:
-                    sr_info += f", gần kháng cự {nearest_resistance:.6f}"
-                signal_details.append(sr_info)
-                
                 # Log thông tin chi tiết với định dạng đẹp hơn
                 logger.info(f"Chi tiết tín hiệu:\n    - " + "\n    - ".join(signal_details))
             
@@ -308,6 +388,11 @@ class EnhancedStrategy(BaseStrategy):
             current['near_resistance'] = near_resistance
             current['nearest_resistance'] = nearest_resistance if near_resistance else None
             current['resistance_distance'] = resistance_distance if near_resistance else float('inf')
+            
+            # THÊM MỚI: Thêm thông tin bối cảnh thị trường đa khung thời gian
+            if self.multi_tf_enabled:
+                current['mtf_trend_direction'] = trend_direction if 'trend_direction' in locals() else 0
+                current['mtf_trend_strength'] = trend_strength if 'trend_strength' in locals() else 0
             
             # Quyết định tín hiệu dựa trên số lượng tín hiệu mua/bán và điều kiện xác nhận
             self._make_trading_decision(buy_signals, sell_signals, df, current)
@@ -326,12 +411,19 @@ class EnhancedStrategy(BaseStrategy):
                 'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                 'last_price': current['close'],
                 'confirmation_count': self.confirmation_count,
-                # THÊM MỚI: Thông tin hỗ trợ/kháng cự
                 'support_levels': len(support_levels),
                 'resistance_levels': len(resistance_levels),
                 'near_support': near_support,
-                'near_resistance': near_resistance
+                'near_resistance': near_resistance,
+                'using_mtf': False,  # Đơn khung thời gian
+                'timeframe': timeframe
             }
+            
+            # Thêm thông tin từ đa khung thời gian nếu có
+            if self.multi_tf_enabled and 'market_context' in locals():
+                analysis_result['market_state'] = market_context.get('market_state', 'sideways')
+                analysis_result['mtf_trend_direction'] = trend_direction
+                analysis_result['mtf_trend_strength'] = trend_strength
             
             # Tích hợp dữ liệu sentiment nếu có
             confidence_multiplier = 1.0
@@ -736,6 +828,21 @@ class EnhancedStrategy(BaseStrategy):
                 # Vừa phá vỡ hỗ trợ - tín hiệu BÁN có thể tốt hơn
                 logger.info(f"Giá vừa phá vỡ vùng hỗ trợ {nearest_support:.6f}")
 
+        # THÊM MỚI: Kiểm tra xung đột với xu hướng từ đa khung thời gian
+        if self.multi_tf_enabled and 'mtf_trend_direction' in current and 'mtf_trend_strength' in current:
+            mtf_trend_direction = current['mtf_trend_direction']
+            mtf_trend_strength = current['mtf_trend_strength']
+            
+            # Kiểm tra xung đột với xu hướng mạnh từ đa khung thời gian
+            if mtf_trend_strength > 60:  # Xu hướng mạnh (>60%)
+                if "BUY" in signals[0] and mtf_trend_direction < -0.5:
+                    # Tín hiệu MUA trong xu hướng giảm mạnh từ đa khung thời gian
+                    return True, f"Tín hiệu MUA xung đột với xu hướng giảm mạnh từ đa khung thời gian (sức mạnh: {mtf_trend_strength:.2f}%)"
+                    
+                if "SELL" in signals[0] and mtf_trend_direction > 0.5:
+                    # Tín hiệu BÁN trong xu hướng tăng mạnh từ đa khung thời gian
+                    return True, f"Tín hiệu BÁN xung đột với xu hướng tăng mạnh từ đa khung thời gian (sức mạnh: {mtf_trend_strength:.2f}%)"
+        
         return False, None
     
     def get_signal(self):

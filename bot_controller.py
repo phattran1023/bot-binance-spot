@@ -254,7 +254,7 @@ class BotController:
                 logger.important(f"⚠️ Phát hiện biến động thị trường cao cho {symbol}, tạm dừng giao dịch tự động")
                 return
             
-            # THÊM MỚI: Kiểm tra drawdown tài khoản
+            # Kiểm tra drawdown tài khoản
             if self.trade_controller.is_drawdown_limit_exceeded():
                 drawdown_info = self.trade_controller.get_account_drawdown()
                 logger.important(f"⚠️ Đã đạt giới hạn drawdown tài khoản: {drawdown_info['drawdown_pct']:.2f}% > {drawdown_info['max_drawdown']:.2f}%. Tạm dừng giao dịch tự động")
@@ -350,7 +350,7 @@ class BotController:
                 # Thực hiện giao dịch nếu có tín hiệu và đang ở chế độ LIVE
                 if analysis['signal'] in ['BUY', 'SELL'] and not Config.DEMO_MODE:
                     try:
-                        # THÊM MỚI: Kiểm tra số lượng vị thế mở hiện tại
+                        # Kiểm tra số lượng vị thế mở hiện tại
                         open_positions = self.position_controller.get_open_positions(symbol)
                         if len(open_positions) >= Config.MAX_OPEN_TRADES and analysis['signal'] == 'BUY':
                             logger.warning(f"Bỏ qua tín hiệu MUA - Đã đạt giới hạn vị thế mở tối đa ({len(open_positions)}/{Config.MAX_OPEN_TRADES})")
@@ -377,7 +377,7 @@ class BotController:
                         if position_size_factor != 1.0:
                             logger.info(f"Điều chỉnh kích thước vị thế: {base_position_size:.4f} -> {position_size:.4f} (hệ số: {position_size_factor:.2f})")
                         
-                        # THÊM MỚI: Kiểm tra thanh khoản trước khi thực hiện giao dịch
+                        # Kiểm tra thanh khoản trước khi thực hiện giao dịch
                         if Config.CHECK_LIQUIDITY:
                             # Kiểm tra thanh khoản với kích thước giao dịch dự kiến
                             liquidity_ok = self.market_controller.is_liquidity_sufficient(symbol, position_size)
@@ -455,7 +455,7 @@ class BotController:
                 # Trong chế độ DEMO, chỉ ghi lại giao dịch
                 elif analysis['signal'] in ['BUY', 'SELL'] and Config.DEMO_MODE:
                     try:
-                        # THÊM MỚI: Kiểm tra số lượng vị thế mở hiện tại
+                        # Kiểm tra số lượng vị thế mở hiện tại
                         open_positions = self.position_controller.get_open_positions(symbol)
                         if len(open_positions) >= Config.MAX_OPEN_TRADES and analysis['signal'] == 'BUY':
                             logger.warning(f"[DEMO] Bỏ qua tín hiệu MUA - Đã đạt giới hạn vị thế mở tối đa ({len(open_positions)}/{Config.MAX_OPEN_TRADES})")
@@ -487,7 +487,7 @@ class BotController:
                         if position_size_factor != 1.0:
                             logger.info(f"[DEMO] Điều chỉnh kích thước vị thế: {base_position_size:.4f} -> {position_size:.4f} (hệ số: {position_size_factor:.2f})")
                         
-                        # THÊM MỚI: Kiểm tra thanh khoản ngay cả trong chế độ DEMO
+                        # Kiểm tra thanh khoản ngay cả trong chế độ DEMO
                         if Config.CHECK_LIQUIDITY:
                             # Kiểm tra thanh khoản với kích thước giao dịch dự kiến
                             liquidity_ok = self.market_controller.is_liquidity_sufficient(symbol, position_size)

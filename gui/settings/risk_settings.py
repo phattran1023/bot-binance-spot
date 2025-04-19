@@ -122,7 +122,7 @@ class RiskSettingsWidget(QWidget):
         risk_warning.setStyleSheet("font-size: 11px; color: #e74c3c; font-style: italic;")
         risk_layout.addWidget(risk_warning, 2, 0, 1, 3)
         
-        # THÊM MỚI: Cài đặt bảo vệ drawdown tài khoản
+        # Cài đặt bảo vệ drawdown tài khoản
         risk_layout.addWidget(QLabel("Bảo vệ drawdown tài khoản:"), 3, 0)
         self.enable_drawdown_protection = QCheckBox("Bật bảo vệ drawdown")
         risk_layout.addWidget(self.enable_drawdown_protection, 3, 1)

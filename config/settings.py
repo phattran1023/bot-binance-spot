@@ -102,6 +102,18 @@ class Config:
     API_BASE_DELAY = 1.0  # Thời gian delay cơ bản (giây)
     API_MAX_DELAY = 15.0  # Thời gian delay tối đa (giây)
 
+    # Cấu hình đa khung thời gian
+    MULTI_TIMEFRAME_ENABLED = True  # Bật/tắt tính năng phân tích đa khung thời gian
+    MULTI_TIMEFRAME_FRAMES = ["15m", "1h", "4h", "1d"]  # Các khung thời gian được sử dụng
+    MULTI_TIMEFRAME_WEIGHTS = {
+        "15m": 1,      # Trọng số cho khung thời gian 15 phút
+        "1h": 1.5,     # Trọng số cho khung thời gian 1 giờ
+        "4h": 2,       # Trọng số cho khung thời gian 4 giờ
+        "1d": 3        # Trọng số cho khung thời gian 1 ngày
+    }
+    MULTI_TIMEFRAME_CONSENSUS_THRESHOLD = 0.65  # Ngưỡng đồng thuận để chấp nhận tín hiệu (65%)
+    MULTI_TIMEFRAME_CONFLICT_TOLERANCE = 0.30  # Mức độ xung đột tối đa cho phép (30%)
+
     @classmethod
     def load_config(cls):
         """Tải cài đặt từ file cấu hình nếu tồn tại"""
