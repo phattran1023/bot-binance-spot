@@ -133,7 +133,7 @@ class EnhancedStrategy(BaseStrategy):
         try:
             # Lấy dữ liệu lịch sử
             klines = self.market_data.get_historical_klines(
-                symbol, timeframe, f"{self.ma_trend + 50} candles"
+                symbol, timeframe, f"{self.ma_trend + 100} candles"  # Tăng lên 100 nến để có đủ dữ liệu tính S/R
             )
             
             if not klines:
@@ -192,6 +192,15 @@ class EnhancedStrategy(BaseStrategy):
             df['volume_sma'] = np.where(df['volume_sma'] == 0, 0.001, df['volume_sma'])
             df['volume_trend'] = df['volume'] / df['volume_sma']
             
+            # 8.Xác định vùng hỗ trợ/kháng cự
+            support_levels, resistance_levels = ti.find_support_resistance(
+                df['close'].values, window=15, price_threshold=0.01, touch_count=2
+            )
+            
+            # Lưu các vùng để dùng trong quá trình kiểm tra tín hiệu
+            self.support_levels = support_levels
+            self.resistance_levels = resistance_levels
+            
             # Lấy dữ liệu hiện tại (dòng cuối cùng)
             current = df.iloc[-1].copy()  # Thêm .copy() để tránh SettingWithCopyWarning
             previous = df.iloc[-2]
@@ -214,6 +223,16 @@ class EnhancedStrategy(BaseStrategy):
                     'buy_signals': 0,
                     'sell_signals': 0
                 }
+            
+            # 9. Kiểm tra xem giá hiện tại có gần mức hỗ trợ/kháng cự nào không
+            near_support, nearest_support, support_distance = ti.is_near_level(current['close'], support_levels, 0.01)
+            near_resistance, nearest_resistance, resistance_distance = ti.is_near_level(current['close'], resistance_levels, 0.01)
+            
+            if near_support:
+                logger.info(f"Giá hiện tại ({current['close']}) gần vùng hỗ trợ {nearest_support:.6f} (khoảng cách: {support_distance:.2%})")
+            
+            if near_resistance:
+                logger.info(f"Giá hiện tại ({current['close']}) gần vùng kháng cự {nearest_resistance:.6f} (khoảng cách: {resistance_distance:.2%})")
             
             # Phân tích tín hiệu
             buy_signals = self._check_buy_signals(df, current, previous)
@@ -267,12 +286,28 @@ class EnhancedStrategy(BaseStrategy):
                     signal_details.append(f"Xu hướng dài hạn: TĂNG (Giá > MA{self.ma_trend})")
                 else:
                     signal_details.append(f"Xu hướng dài hạn: GIẢM (Giá < MA{self.ma_trend})")
-                    
+                
+                # 7. THÊM MỚI: Thêm thông tin hỗ trợ/kháng cự
+                sr_info = f"Hỗ trợ/Kháng cự: {len(support_levels)} vùng hỗ trợ, {len(resistance_levels)} vùng kháng cự"
+                if near_support:
+                    sr_info += f", gần hỗ trợ {nearest_support:.6f}"
+                if near_resistance:
+                    sr_info += f", gần kháng cự {nearest_resistance:.6f}"
+                signal_details.append(sr_info)
+                
                 # Log thông tin chi tiết với định dạng đẹp hơn
                 logger.info(f"Chi tiết tín hiệu:\n    - " + "\n    - ".join(signal_details))
             
             # Cập nhật biến volatility vào current (đã là bản sao)
             current['volatility'] = volatility  
+            
+            # Thêm thông tin S/R vào current để sử dụng trong _make_trading_decision
+            current['near_support'] = near_support
+            current['nearest_support'] = nearest_support if near_support else None
+            current['support_distance'] = support_distance if near_support else float('inf')
+            current['near_resistance'] = near_resistance
+            current['nearest_resistance'] = nearest_resistance if near_resistance else None
+            current['resistance_distance'] = resistance_distance if near_resistance else float('inf')
             
             # Quyết định tín hiệu dựa trên số lượng tín hiệu mua/bán và điều kiện xác nhận
             self._make_trading_decision(buy_signals, sell_signals, df, current)
@@ -291,6 +326,11 @@ class EnhancedStrategy(BaseStrategy):
                 'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
                 'last_price': current['close'],
                 'confirmation_count': self.confirmation_count,
+                # THÊM MỚI: Thông tin hỗ trợ/kháng cự
+                'support_levels': len(support_levels),
+                'resistance_levels': len(resistance_levels),
+                'near_support': near_support,
+                'near_resistance': near_resistance
             }
             
             # Tích hợp dữ liệu sentiment nếu có
@@ -635,6 +675,10 @@ class EnhancedStrategy(BaseStrategy):
         Returns:
             tuple: (is_false, reason) - tín hiệu giả hay không và lý do
         """
+        # Nếu không có tín hiệu, không cần kiểm tra
+        if not signals:
+            return False, None
+            
         # Kiểm tra khối lượng giao dịch quá thấp
         avg_volume = df['volume'].tail(60).mean()
         volume_ratio = current['volume'] / avg_volume
@@ -658,6 +702,39 @@ class EnhancedStrategy(BaseStrategy):
         if ma_diff_ratio < 0.0005:
             # MA quá gần nhau, thị trường đi ngang
             return True, f"MA quá gần nhau, tín hiệu không rõ ràng (chênh lệch: {ma_diff_ratio:.6%})"
+            
+        # THÊM MỚI: Kiểm tra vùng hỗ trợ/kháng cự
+        if 'near_support' in current and 'near_resistance' in current:
+            # Tín hiệu MUA gần vùng kháng cự (có nguy cơ giá không vượt qua được)
+            if "BUY" in signals[0] and current['near_resistance'] and current['resistance_distance'] < 0.005:
+                return True, f"Tín hiệu MUA đang gần vùng kháng cự {current['nearest_resistance']:.6f} (khoảng cách: {current['resistance_distance']:.2%})"
+                
+            # Tín hiệu BÁN gần vùng hỗ trợ (có nguy cơ giá bật ngược lên)
+            if "SELL" in signals[0] and current['near_support'] and current['support_distance'] < 0.005:
+                return True, f"Tín hiệu BÁN đang gần vùng hỗ trợ {current['nearest_support']:.6f} (khoảng cách: {current['support_distance']:.2%})"
+                
+            # Tăng độ tin cậy cho tín hiệu MUA ở vùng hỗ trợ và BÁN ở vùng kháng cự 
+            # => không coi là tín hiệu giả, ngược lại còn tốt
+        
+        # Kiểm tra thêm xem giá hiện tại có phá vỡ vùng hỗ trợ/kháng cự quan trọng không
+        if hasattr(self, 'support_levels') and hasattr(self, 'resistance_levels'):
+            # Lấy mức giá trước đó để kiểm tra sự phá vỡ
+            previous_close = df['close'].iloc[-2]
+            
+            # Kiểm tra xem các vùng hỗ trợ/kháng cự quan trọng có vừa bị phá vỡ không
+            from utils.technical_indicators import TechnicalIndicators as ti
+            
+            # Kiểm tra phá vỡ kháng cự
+            _, nearest_resistance, _ = ti.is_near_level(previous_close, self.resistance_levels, 0.01)
+            if nearest_resistance is not None and previous_close < nearest_resistance and current['close'] > nearest_resistance:
+                # Vừa phá vỡ kháng cự - tín hiệu MUA có thể tốt hơn
+                logger.info(f"Giá vừa phá vỡ vùng kháng cự {nearest_resistance:.6f}")
+                
+            # Kiểm tra phá vỡ hỗ trợ 
+            _, nearest_support, _ = ti.is_near_level(previous_close, self.support_levels, 0.01)
+            if nearest_support is not None and previous_close > nearest_support and current['close'] < nearest_support:
+                # Vừa phá vỡ hỗ trợ - tín hiệu BÁN có thể tốt hơn
+                logger.info(f"Giá vừa phá vỡ vùng hỗ trợ {nearest_support:.6f}")
 
         return False, None
     

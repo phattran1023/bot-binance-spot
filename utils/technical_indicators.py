@@ -344,3 +344,125 @@ class TechnicalIndicators:
                 result[i] = -100
         
         return result
+    
+    @staticmethod
+    def find_support_resistance(prices, window=20, price_threshold=0.005, touch_count=2):
+        """
+        Tìm các vùng hỗ trợ/kháng cự dựa trên lịch sử giá
+        
+        Args:
+            prices (numpy.ndarray): Mảng giá đóng cửa
+            window (int): Kích thước cửa sổ để xác định đỉnh và đáy cục bộ
+            price_threshold (float): Ngưỡng tính tương đối (%) để nhóm các mức giá gần nhau
+            touch_count (int): Số lần giá đã chạm vùng để coi là có ý nghĩa
+            
+        Returns:
+            tuple: (support_levels, resistance_levels) - danh sách các vùng hỗ trợ và kháng cự
+        """
+        # Chuyển đổi thành mảng numpy nếu chưa phải
+        if not isinstance(prices, np.ndarray):
+            prices = np.array(prices)
+            
+        # Khởi tạo danh sách chứa đỉnh và đáy
+        resistance_levels = []
+        support_levels = []
+        
+        # Tìm đỉnh và đáy cục bộ
+        for i in range(window, len(prices) - window):
+            # Điểm cao nhất trong cửa sổ
+            if all(prices[i] > prices[i-j] for j in range(1, window+1)) and all(prices[i] > prices[i+j] for j in range(1, window+1)):
+                resistance_levels.append(prices[i])
+                
+            # Điểm thấp nhất trong cửa sổ
+            if all(prices[i] < prices[i-j] for j in range(1, window+1)) and all(prices[i] < prices[i+j] for j in range(1, window+1)):
+                support_levels.append(prices[i])
+                
+        # Thêm các mức giá cao nhất và thấp nhất
+        if len(prices) > 0:
+            resistance_levels.append(np.max(prices))
+            support_levels.append(np.min(prices))
+            
+        # Nhóm các mức giá gần nhau
+        clustered_resistance = TechnicalIndicators._cluster_levels(resistance_levels, price_threshold)
+        clustered_support = TechnicalIndicators._cluster_levels(support_levels, price_threshold)
+        
+        # Lọc theo số lần giá đã chạm vào vùng
+        validated_resistance = TechnicalIndicators._validate_levels(prices, clustered_resistance, price_threshold, touch_count)
+        validated_support = TechnicalIndicators._validate_levels(prices, clustered_support, price_threshold, touch_count)
+        
+        return validated_support, validated_resistance
+    
+    @staticmethod
+    def _cluster_levels(levels, threshold):
+        """Nhóm các mức giá gần nhau thành một vùng"""
+        if not levels:
+            return []
+            
+        # Sắp xếp các mức
+        levels = sorted(levels)
+        
+        # Khởi tạo các nhóm
+        clusters = []
+        current_cluster = [levels[0]]
+        
+        # Nhóm các mức gần nhau
+        for i in range(1, len(levels)):
+            # Nếu mức hiện tại đủ gần với trung bình nhóm hiện tại
+            avg_cluster = sum(current_cluster) / len(current_cluster)
+            if (levels[i] - avg_cluster) / avg_cluster < threshold:
+                current_cluster.append(levels[i])
+            else:
+                # Thêm trung bình của nhóm vào kết quả và bắt đầu nhóm mới
+                clusters.append(sum(current_cluster) / len(current_cluster))
+                current_cluster = [levels[i]]
+                
+        # Thêm nhóm cuối cùng
+        if current_cluster:
+            clusters.append(sum(current_cluster) / len(current_cluster))
+            
+        return clusters
+    
+    @staticmethod
+    def _validate_levels(prices, levels, threshold, min_touches):
+        """Xác nhận các vùng giá thực sự quan trọng dựa trên số lần giá chạm vào vùng"""
+        validated = []
+        
+        for level in levels:
+            # Đếm số lần giá chạm vào vùng này
+            touches = 0
+            for price in prices:
+                # Nếu giá nằm trong vùng threshold của level
+                if abs(price - level) / level < threshold:
+                    touches += 1
+                    
+            # Nếu đủ số lần chạm, thêm vào danh sách được xác nhận
+            if touches >= min_touches:
+                validated.append(level)
+                
+        return validated
+    
+    @staticmethod
+    def is_near_level(price, levels, threshold=0.01):
+        """
+        Kiểm tra xem giá có gần với một mức hỗ trợ/kháng cự nào không
+        
+        Args:
+            price (float): Giá hiện tại
+            levels (list): Danh sách các mức giá hỗ trợ/kháng cự
+            threshold (float): Ngưỡng tính tương đối (%) để coi là gần
+            
+        Returns:
+            tuple: (is_near, nearest_level, distance_percent) - có gần, mức gần nhất, khoảng cách (%)
+        """
+        if not levels:
+            return False, None, float('inf')
+            
+        # Tìm mức gần nhất và khoảng cách
+        nearest_level = min(levels, key=lambda x: abs(price - x))
+        distance = abs(price - nearest_level)
+        distance_percent = distance / nearest_level
+        
+        # Kiểm tra xem có nằm trong ngưỡng không
+        is_near = distance_percent < threshold
+        
+        return is_near, nearest_level, distance_percent
