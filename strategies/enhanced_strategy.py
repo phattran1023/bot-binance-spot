@@ -637,25 +637,27 @@ class EnhancedStrategy(BaseStrategy):
         """
         # Kiểm tra khối lượng giao dịch quá thấp
         avg_volume = df['volume'].tail(60).mean()
-        if current['volume'] < avg_volume * 0.35:  # Khối lượng < 30% trung bình 60 nến gần nhất
-            return True, "Khối lượng giao dịch quá thấp"
+        volume_ratio = current['volume'] / avg_volume
+        if current['volume'] < avg_volume * 0.40:  # Khối lượng < 40% trung bình 60 nến gần nhất
+            return True, f"Khối lượng giao dịch quá thấp ({current['volume']:.2f} < {avg_volume * 0.40:.2f}, {volume_ratio:.2%} của trung bình)"
             
         # Kiểm tra biến động giá quá nhỏ
         recent_candles = df.tail(3)
         price_range = (recent_candles['high'].max() - recent_candles['low'].min()) / current['close'] * 100
         if price_range < 0.1:  # Biến động < 0.1%
-            return True, "Biến động giá quá nhỏ"
+            return True, f"Biến động giá quá nhỏ ({price_range:.4f}% < 0.1%)"
 
         # Kiểm tra divergence (phân kỳ) giữa giá và các chỉ báo
         if current['rsi'] > 70 and current['macd'] < current['macd_signal']:
-            return True, "Phân kỳ âm RSI/MACD"
+            return True, f"Phân kỳ âm RSI/MACD (RSI: {current['rsi']:.2f}, MACD: {current['macd']:.6f} < Signal: {current['macd_signal']:.6f})"
         if current['rsi'] < 30 and current['macd'] > current['macd_signal']:
-            return True, "Phân kỳ dương RSI/MACD"
+            return True, f"Phân kỳ dương RSI/MACD (RSI: {current['rsi']:.2f}, MACD: {current['macd']:.6f} > Signal: {current['macd_signal']:.6f})"
 
         # Kiểm tra điều kiện thị trường hỗn loạn
-        if abs(current['ma_short'] - current['ma_long']) / current['ma_long'] < 0.0005:
+        ma_diff_ratio = abs(current['ma_short'] - current['ma_long']) / current['ma_long']
+        if ma_diff_ratio < 0.0005:
             # MA quá gần nhau, thị trường đi ngang
-            return True, "MA quá gần nhau, tín hiệu không rõ ràng"
+            return True, f"MA quá gần nhau, tín hiệu không rõ ràng (chênh lệch: {ma_diff_ratio:.6%})"
 
         return False, None
     

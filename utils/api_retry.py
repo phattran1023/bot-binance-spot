@@ -1,9 +1,13 @@
 import time
 import functools
 import random
+import logging
+import json
+import sys
 from binance.exceptions import BinanceAPIException
 from requests.exceptions import RequestException
 from utils.logger import logger
+from gui.utils import sync_binance_time
 
 class APIRetrySettings:
     """Cài đặt cho cơ chế retry API"""
@@ -105,3 +109,38 @@ def api_retry(func=None, retries=None, delay=None, backoff=2, error_codes=None):
                 raise
                 
     return wrapper
+
+def _request_with_time_sync(client, method_name, *args, **kwargs):
+    """
+    Thực hiện request và tự động xử lý lỗi timestamp nếu gặp phải
+    
+    Args:
+        client: Client Binance
+        method_name: Tên phương thức cần gọi
+        *args, **kwargs: Tham số cho phương thức
+        
+    Returns:
+        Kết quả của phương thức
+    """
+    method = getattr(client, method_name)
+    
+    try:
+        # Thêm offset timestamp nếu có và nếu method hỗ trợ
+        if hasattr(client, 'timestamp_offset') and client.timestamp_offset:
+            # Nếu có timestamp trong kwargs, điều chỉnh nó
+            if 'timestamp' in kwargs:
+                kwargs['timestamp'] = kwargs['timestamp'] - client.timestamp_offset
+            # Hoặc nếu phương thức sử dụng timestamp nội bộ, client sẽ tự điều chỉnh
+            
+        return method(*args, **kwargs)
+    except BinanceAPIException as e:
+        # Xử lý lỗi timestamp
+        if e.code == -1021:  # Timestamp for this request was 1000ms ahead of the server's time
+            # Thử đồng bộ hóa thời gian
+            if sync_binance_time(client):
+                logger.info(f"Đã đồng bộ hóa thời gian với máy chủ Binance. Thử lại request {method_name}...")
+                # Thử lại request với timestamp mới
+                return method(*args, **kwargs)
+                
+        # Nếu không phải lỗi timestamp hoặc không thể đồng bộ hóa, ném lại exception
+        raise

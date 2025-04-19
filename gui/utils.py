@@ -3,6 +3,9 @@ from PyQt5.QtGui import QFont, QIcon, QPixmap
 from PyQt5.QtCore import Qt
 import os
 import logging
+import time
+from binance.client import Client
+from binance.exceptions import BinanceAPIException
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +34,50 @@ def create_button(text, icon_path=None, callback=None):
     if callback:
         button.clicked.connect(callback)
     return button
+
+def sync_binance_time(client):
+    """
+    Đồng bộ hóa thời gian hệ thống với thời gian máy chủ Binance.
+    Giải quyết lỗi 'Timestamp for this request was ahead of the server's time'
+    
+    Parameters:
+    -----------
+    client : binance.client.Client
+        Đối tượng client của Binance API
+        
+    Returns:
+    --------
+    bool
+        True nếu đồng bộ hóa thành công, False nếu có lỗi
+    """
+    try:
+        # Lấy thời gian của máy chủ Binance
+        server_time = client.get_server_time()
+        if not server_time or 'serverTime' not in server_time:
+            logger.error("Không thể lấy thời gian máy chủ từ Binance API")
+            return False
+            
+        # Tính toán độ lệch giữa thời gian máy chủ và thời gian máy tính
+        server_time_ms = server_time['serverTime']
+        local_time_ms = int(time.time() * 1000)
+        time_offset = server_time_ms - local_time_ms
+        
+        # Lưu độ lệch thời gian vào client để sử dụng trong các request
+        client.timestamp_offset = time_offset
+        
+        logger.info(f"Đã đồng bộ hóa thời gian với Binance: offset = {time_offset}ms")
+        
+        # Nếu độ lệch lớn hơn 1 giây, cảnh báo người dùng
+        if abs(time_offset) > 1000:
+            logger.warning(f"Thời gian hệ thống lệch {time_offset}ms so với máy chủ Binance. Đã điều chỉnh tự động.")
+        
+        return True
+    except BinanceAPIException as e:
+        logger.error(f"Lỗi khi đồng bộ hóa thời gian: {e}")
+        return False
+    except Exception as e:
+        logger.error(f"Lỗi không xác định khi đồng bộ hóa thời gian: {e}")
+        return False
 
 def add_help_button(parent, layout, help_id):
     """

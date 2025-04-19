@@ -1,175 +1,405 @@
-from binance.enums import *
+from binance.client import Client
+from binance.exceptions import BinanceAPIException
+import time
+from datetime import datetime
 from utils.logger import logger
+from utils.api_retry import api_retry, _request_with_time_sync
 from config.settings import Config
+import logging
 
 class TradeExecutor:
-    def __init__(self, client):
-        self.client = client
-        self.min_notional = {}  # Cache cho min_notional của các symbol
+    """Lớp thực thi các lệnh giao dịch thông qua Binance API"""
     
+    def __init__(self, client=None):
+        """Khởi tạo Trade Executor
+        
+        Args:
+            client (Client, optional): Binance API client. Defaults to None.
+        """
+        self.client = client or Client("", "")  # Client rỗng nếu không được cung cấp
+        self.last_order_time = datetime.now()
+        
+    def _execute_binance_request(self, method_name, *args, **kwargs):
+        """
+        Thực thi request đến Binance API với xử lý lỗi timestamp
+        
+        Args:
+            method_name (str): Tên phương thức cần gọi
+            *args, **kwargs: Các tham số cho phương thức
+            
+        Returns:
+            Any: Kết quả từ API call
+        """
+        try:
+            return _request_with_time_sync(self.client, method_name, *args, **kwargs)
+        except BinanceAPIException as e:
+            logger.error(f"Binance API error in {method_name}: {e.code} - {e.message}")
+            raise
+        
+    @api_retry(retries=2)
     def place_market_buy(self, symbol, quantity):
+        """Đặt lệnh mua thị trường
+        
+        Args:
+            symbol (str): Cặp giao dịch (ví dụ: BTCUSDT)
+            quantity (float): Số lượng mua
+            
+        Returns:
+            dict: Kết quả đặt lệnh từ Binance
+        """
+        if Config.DEMO_MODE:
+            logger.info(f"[DEMO] Đặt lệnh mua thị trường: {quantity} {symbol}")
+            return {'orderId': int(time.time()), 'status': 'FILLED', 'symbol': symbol, 'side': 'BUY',
+                   'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
+                   
         try:
-            # Kiểm tra giá trị lệnh tối thiểu (MIN_NOTIONAL)
-            current_price = self._get_current_price(symbol)
-            if current_price is None:
-                logger.error(f"Không thể lấy giá hiện tại cho {symbol}, không thể đặt lệnh mua")
-                return None
-                
-            order_value = float(quantity) * current_price
-            min_notional = self._get_min_notional(symbol)
-            
-            if order_value < min_notional:
-                # Nếu giá trị lệnh nhỏ hơn min_notional, điều chỉnh số lượng
-                adjusted_quantity = min_notional / current_price * 1.05  # Thêm 5% để đảm bảo
-                
-                # Làm tròn số lượng theo quy tắc của symbol
-                precision = self._get_quantity_precision(symbol)
-                adjusted_quantity = round(adjusted_quantity, precision)
-                
-                logger.warning(f"Giá trị lệnh ({order_value:.2f} USDT) nhỏ hơn giá trị tối thiểu ({min_notional:.2f} USDT). Điều chỉnh số lượng từ {quantity} thành {adjusted_quantity}")
-                quantity = adjusted_quantity
-            
-            # Đặt lệnh với số lượng đã điều chỉnh
-            order = self.client.create_order(
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            order = self._execute_binance_request('create_order', 
                 symbol=symbol,
-                side=SIDE_BUY,
-                type=ORDER_TYPE_MARKET,
+                side=Client.SIDE_BUY,
+                type=Client.ORDER_TYPE_MARKET,
                 quantity=quantity
             )
-            logger.info(f"Market Buy Order: {order}")
+            
+            # Ghi log thông tin chi tiết về lệnh
+            logger.info(f"Đã đặt lệnh mua thị trường: {quantity} {symbol} với ID: {order['orderId']}")
+            
+            # Update thời gian đặt lệnh cuối cùng
+            self.last_order_time = datetime.now()
+            
             return order
         except Exception as e:
-            logger.error(f"Error placing market buy: {e}")
-            return None
+            logger.error(f"Lỗi đặt lệnh mua thị trường: {e}")
+            raise
     
+    @api_retry(retries=2)
     def place_market_sell(self, symbol, quantity):
+        """Đặt lệnh bán thị trường
+        
+        Args:
+            symbol (str): Cặp giao dịch (ví dụ: BTCUSDT)
+            quantity (float): Số lượng bán
+            
+        Returns:
+            dict: Kết quả đặt lệnh từ Binance
+        """
+        if Config.DEMO_MODE:
+            logger.info(f"[DEMO] Đặt lệnh bán thị trường: {quantity} {symbol}")
+            return {'orderId': int(time.time()), 'status': 'FILLED', 'symbol': symbol, 'side': 'SELL',
+                   'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
+                   
         try:
-            order = self.client.create_order(
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            order = self._execute_binance_request('create_order', 
                 symbol=symbol,
-                side=SIDE_SELL,
-                type=ORDER_TYPE_MARKET,
+                side=Client.SIDE_SELL,
+                type=Client.ORDER_TYPE_MARKET,
                 quantity=quantity
             )
-            logger.info(f"Market Sell Order: {order}")
+            
+            # Ghi log thông tin chi tiết về lệnh
+            logger.info(f"Đã đặt lệnh bán thị trường: {quantity} {symbol} với ID: {order['orderId']}")
+            
+            # Update thời gian đặt lệnh cuối cùng
+            self.last_order_time = datetime.now()
+            
             return order
         except Exception as e:
-            logger.error(f"Error placing market sell: {e}")
-            return None
-
-    def _get_current_price(self, symbol):
-        """Lấy giá hiện tại của symbol"""
+            logger.error(f"Lỗi đặt lệnh bán thị trường: {e}")
+            raise
+            
+    @api_retry
+    def place_limit_buy(self, symbol, quantity, price):
+        """Đặt lệnh mua limit
+        
+        Args:
+            symbol (str): Cặp giao dịch (ví dụ: BTCUSDT)
+            quantity (float): Số lượng mua
+            price (float): Giá đặt mua
+            
+        Returns:
+            dict: Kết quả đặt lệnh từ Binance
+        """
+        if Config.DEMO_MODE:
+            logger.info(f"[DEMO] Đặt lệnh mua limit: {quantity} {symbol} tại giá {price}")
+            return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol, 'side': 'BUY', 'price': price, 'origQty': quantity}
+                   
         try:
-            ticker = self.client.get_symbol_ticker(symbol=symbol)
-            return float(ticker['price'])
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            order = self._execute_binance_request('create_order', 
+                symbol=symbol,
+                side=Client.SIDE_BUY,
+                type=Client.ORDER_TYPE_LIMIT,
+                timeInForce=Client.TIME_IN_FORCE_GTC,
+                quantity=quantity,
+                price=price
+            )
+            
+            # Ghi log thông tin chi tiết về lệnh
+            logger.info(f"Đã đặt lệnh mua limit: {quantity} {symbol} tại giá {price} với ID: {order['orderId']}")
+            
+            # Update thời gian đặt lệnh cuối cùng
+            self.last_order_time = datetime.now()
+            
+            return order
         except Exception as e:
-            logger.error(f"Lỗi khi lấy giá hiện tại cho {symbol}: {e}")
-            return None
-            
-    def _get_min_notional(self, symbol):
-        """Lấy giá trị lệnh tối thiểu (MIN_NOTIONAL) cho symbol"""
-        # Nếu đã có trong cache, sử dụng giá trị đó
-        if symbol in self.min_notional:
-            return self.min_notional[symbol]
-            
-        # Nếu chưa có, lấy thông tin từ API
-        try:
-            symbol_info = self.client.get_symbol_info(symbol)
-            for filter_item in symbol_info['filters']:
-                if filter_item['filterType'] == 'MIN_NOTIONAL':
-                    min_notional_value = float(filter_item['minNotional'])
-                    self.min_notional[symbol] = min_notional_value
-                    return min_notional_value
-            
-            # Nếu không tìm thấy, sử dụng giá trị mặc định
-            self.min_notional[symbol] = 5.0
-            return 5.0
-        except Exception as e:
-            logger.error(f"Lỗi khi lấy min_notional cho {symbol}: {e}")
-            return 5.0  # Giá trị mặc định
-            
-    def _get_quantity_precision(self, symbol):
-        """Lấy độ chính xác của số lượng cho symbol"""
-        try:
-            info = self.client.get_symbol_info(symbol)
-            if info is None:
-                return 5
-                
-            # Find the LOT_SIZE filter
-            for filter_item in info['filters']:
-                if filter_item['filterType'] == 'LOT_SIZE':
-                    step_size = float(filter_item['stepSize'])
-                    precision = 0
-                    while step_size < 1:
-                        step_size *= 10
-                        precision += 1
-                    return precision
-            
-            return 5  # Giá trị mặc định
-        except Exception as e:
-            logger.error(f"Lỗi khi lấy độ chính xác số lượng cho {symbol}: {e}")
-            return 5
-
+            logger.error(f"Lỗi đặt lệnh mua limit: {e}")
+            raise
+    
+    @api_retry
     def place_limit_sell(self, symbol, quantity, price):
-        """Place a limit sell order"""
+        """Đặt lệnh bán limit
+        
+        Args:
+            symbol (str): Cặp giao dịch (ví dụ: BTCUSDT)
+            quantity (float): Số lượng bán
+            price (float): Giá đặt bán
+            
+        Returns:
+            dict: Kết quả đặt lệnh từ Binance
+        """
+        if Config.DEMO_MODE:
+            logger.info(f"[DEMO] Đặt lệnh bán limit: {quantity} {symbol} tại giá {price}")
+            return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol, 'side': 'SELL', 'price': price, 'origQty': quantity}
+                   
         try:
-            order = self.client.create_order(
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            order = self._execute_binance_request('create_order', 
                 symbol=symbol,
-                side=SIDE_SELL,
-                type=ORDER_TYPE_LIMIT,
-                timeInForce=TIME_IN_FORCE_GTC,
+                side=Client.SIDE_SELL,
+                type=Client.ORDER_TYPE_LIMIT,
+                timeInForce=Client.TIME_IN_FORCE_GTC,
                 quantity=quantity,
-                price=str(price)
+                price=price
             )
-            logger.info(f"Limit Sell Order: {order}")
+            
+            # Ghi log thông tin chi tiết về lệnh
+            logger.info(f"Đã đặt lệnh bán limit: {quantity} {symbol} tại giá {price} với ID: {order['orderId']}")
+            
+            # Update thời gian đặt lệnh cuối cùng
+            self.last_order_time = datetime.now()
+            
             return order
         except Exception as e:
-            logger.error(f"Error placing limit sell: {e}")
-            return None
-            
+            logger.error(f"Lỗi đặt lệnh bán limit: {e}")
+            raise
+    
+    @api_retry
     def place_stop_loss(self, symbol, quantity, stop_price):
-        """Place a stop loss order"""
+        """Đặt lệnh stop loss
+        
+        Args:
+            symbol (str): Cặp giao dịch (ví dụ: BTCUSDT)
+            quantity (float): Số lượng bán
+            stop_price (float): Giá kích hoạt stop loss
+            
+        Returns:
+            dict: Kết quả đặt lệnh từ Binance
+        """
+        if Config.DEMO_MODE:
+            logger.info(f"[DEMO] Đặt lệnh stop loss: {quantity} {symbol} tại giá kích hoạt {stop_price}")
+            return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol, 'side': 'SELL', 'stopPrice': stop_price, 'origQty': quantity}
+                   
         try:
-            order = self.client.create_order(
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            order = self._execute_binance_request('create_order', 
                 symbol=symbol,
-                side=SIDE_SELL,
-                type=ORDER_TYPE_STOP_LOSS_LIMIT,
-                timeInForce=TIME_IN_FORCE_GTC,
+                side=Client.SIDE_SELL,
+                type=Client.ORDER_TYPE_STOP_LOSS_LIMIT,
+                timeInForce=Client.TIME_IN_FORCE_GTC,
                 quantity=quantity,
-                price=str(stop_price * 0.99),  # Set limit price slightly below stop price
-                stopPrice=str(stop_price)
+                stopPrice=stop_price,
+                price=stop_price * 0.99  # Limit price thấp hơn stop price một chút
             )
-            logger.info(f"Stop Loss Order: {order}")
+            
+            # Ghi log thông tin chi tiết về lệnh
+            logger.info(f"Đã đặt lệnh stop loss: {quantity} {symbol} tại giá kích hoạt {stop_price} với ID: {order['orderId']}")
+            
             return order
         except Exception as e:
-            logger.error(f"Error placing stop loss: {e}")
-            return None
-            
+            logger.error(f"Lỗi đặt lệnh stop loss: {e}")
+            raise
+    
+    @api_retry
     def place_take_profit(self, symbol, quantity, take_profit_price):
-        """Place a take profit order"""
+        """Đặt lệnh take profit
+        
+        Args:
+            symbol (str): Cặp giao dịch (ví dụ: BTCUSDT)
+            quantity (float): Số lượng bán
+            take_profit_price (float): Giá đặt take profit
+            
+        Returns:
+            dict: Kết quả đặt lệnh từ Binance
+        """
+        if Config.DEMO_MODE:
+            logger.info(f"[DEMO] Đặt lệnh take profit: {quantity} {symbol} tại giá {take_profit_price}")
+            return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol, 'side': 'SELL', 'price': take_profit_price, 'origQty': quantity}
+                   
         try:
-            order = self.client.create_order(
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            order = self._execute_binance_request('create_order', 
                 symbol=symbol,
-                side=SIDE_SELL,
-                type=ORDER_TYPE_LIMIT,
-                timeInForce=TIME_IN_FORCE_GTC,
+                side=Client.SIDE_SELL,
+                type=Client.ORDER_TYPE_LIMIT,
+                timeInForce=Client.TIME_IN_FORCE_GTC,
                 quantity=quantity,
-                price=str(take_profit_price)
+                price=take_profit_price
             )
-            logger.info(f"Take Profit Order: {order}")
+            
+            # Ghi log thông tin chi tiết về lệnh
+            logger.info(f"Đã đặt lệnh take profit: {quantity} {symbol} tại giá {take_profit_price} với ID: {order['orderId']}")
+            
             return order
         except Exception as e:
-            logger.error(f"Error placing take profit: {e}")
-            return None
+            logger.error(f"Lỗi đặt lệnh take profit: {e}")
+            raise
+    
+    @api_retry
+    def check_order_status(self, symbol, order_id):
+        """Kiểm tra trạng thái của lệnh
+        
+        Args:
+            symbol (str): Cặp giao dịch (ví dụ: BTCUSDT)
+            order_id (int): ID của lệnh
             
-    def cancel_order(self, symbol, order_id):
-        """Cancel an existing order"""
+        Returns:
+            dict: Thông tin về trạng thái lệnh từ Binance
+        """
+        if Config.DEMO_MODE:
+            logger.debug(f"[DEMO] Kiểm tra trạng thái lệnh: {order_id} {symbol}")
+            # Trả về trạng thái lệnh giả
+            return {'orderId': order_id, 'status': 'FILLED', 'symbol': symbol}
+                   
         try:
-            result = self.client.cancel_order(
-                symbol=symbol,
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            return self._execute_binance_request('get_order', 
+                symbol=symbol, 
                 orderId=order_id
             )
-            logger.info(f"Order Cancelled: {result}")
-            return result
+        except BinanceAPIException as e:
+            if e.code == -2013:  # Order does not exist
+                logger.warning(f"Lệnh không tồn tại: {order_id} cho {symbol}")
+                return {'status': 'NOT_FOUND'}
+            raise
         except Exception as e:
-            logger.error(f"Error cancelling order: {e}")
-            return None
+            logger.error(f"Lỗi kiểm tra trạng thái lệnh: {e}")
+            raise
+    
+    @api_retry
+    def cancel_order(self, symbol, order_id):
+        """Hủy lệnh đang mở
+        
+        Args:
+            symbol (str): Cặp giao dịch (ví dụ: BTCUSDT)
+            order_id (int): ID của lệnh cần hủy
+            
+        Returns:
+            dict: Kết quả hủy lệnh từ Binance
+        """
+        if Config.DEMO_MODE:
+            logger.info(f"[DEMO] Hủy lệnh: {order_id} {symbol}")
+            return {'orderId': order_id, 'status': 'CANCELED', 'symbol': symbol}
+                   
+        try:
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            result = self._execute_binance_request('cancel_order', 
+                symbol=symbol, 
+                orderId=order_id
+            )
+            
+            logger.info(f"Đã hủy lệnh: {order_id} cho {symbol}")
+            return result
+        except BinanceAPIException as e:
+            if e.code == -2011:  # Unknown order sent
+                logger.warning(f"Không thể hủy lệnh không tồn tại: {order_id} cho {symbol}")
+                return {'status': 'UNKNOWN_ORDER'}
+            raise
+        except Exception as e:
+            logger.error(f"Lỗi hủy lệnh: {e}")
+            raise
+    
+    @api_retry
+    def get_open_orders(self, symbol=None):
+        """Lấy danh sách các lệnh đang mở
+        
+        Args:
+            symbol (str, optional): Cặp giao dịch cụ thể, mặc định là None (tất cả các cặp)
+            
+        Returns:
+            list: Danh sách các lệnh đang mở từ Binance
+        """
+        if Config.DEMO_MODE:
+            logger.debug(f"[DEMO] Lấy danh sách lệnh đang mở cho {symbol or 'tất cả các cặp'}")
+            return []
+                   
+        try:
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            if symbol:
+                return self._execute_binance_request('get_open_orders', symbol=symbol)
+            return self._execute_binance_request('get_open_orders')
+        except Exception as e:
+            logger.error(f"Lỗi lấy danh sách lệnh đang mở: {e}")
+            return []
+            
+    @api_retry
+    def get_all_orders(self, symbol, limit=50):
+        """Lấy lịch sử tất cả các lệnh của một cặp
+        
+        Args:
+            symbol (str): Cặp giao dịch (ví dụ: BTCUSDT)
+            limit (int, optional): Số lượng lệnh tối đa cần lấy. Mặc định là 50.
+            
+        Returns:
+            list: Danh sách các lệnh từ Binance
+        """
+        if Config.DEMO_MODE:
+            logger.debug(f"[DEMO] Lấy lịch sử lệnh cho {symbol}")
+            return []
+                   
+        try:
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            return self._execute_binance_request('get_all_orders', 
+                symbol=symbol, 
+                limit=limit
+            )
+        except Exception as e:
+            logger.error(f"Lỗi lấy lịch sử lệnh: {e}")
+            return []
+    
+    @api_retry
+    def get_account_info(self):
+        """Lấy thông tin tài khoản
+        
+        Returns:
+            dict: Thông tin tài khoản từ Binance
+        """
+        if Config.DEMO_MODE:
+            # Trả về thông tin tài khoản giả
+            logger.debug("[DEMO] Lấy thông tin tài khoản demo")
+            return {'balances': [{'asset': 'USDT', 'free': '1000.0', 'locked': '0.0'}]}
+        
+        try:
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            return self._execute_binance_request('get_account')
+        except Exception as e:
+            logger.error(f"Lỗi lấy thông tin tài khoản: {e}")
+            raise
+            
+    def get_current_price(self, symbol=None):
+        """Lấy giá hiện tại của một cặp tiền
+        
+        Args:
+            symbol (str, optional): Cặp giao dịch (ví dụ: BTCUSDT). Mặc định là None (sử dụng Config.TRADING_SYMBOL)
+            
+        Returns:
+            float: Giá hiện tại
+        """
+        try:
+            symbol = symbol or Config.TRADING_SYMBOL
+            # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
+            ticker = self._execute_binance_request('get_symbol_ticker', symbol=symbol)
+            return float(ticker['price'])
+        except Exception as e:
+            logger.error(f"Lỗi lấy giá hiện tại của {symbol}: {e}")
+            return 0

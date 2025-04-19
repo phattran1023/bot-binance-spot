@@ -67,12 +67,9 @@ class BotController:
                 self.client = Client(Config.API_KEY, Config.API_SECRET)
                 
                 # Đồng bộ thời gian với máy chủ Binance
-                try:
-                    server_time = self.client.get_server_time()
-                    self.client.timestamp_offset = server_time['serverTime'] - int(time.time() * 1000)
-                    logger.info(f"Đồng bộ thời gian với Binance: offset = {self.client.timestamp_offset}ms")
-                except Exception as e:
-                    logger.warning(f"Không thể đồng bộ thời gian với Binance: {e}")
+                from gui.utils import sync_binance_time
+                if not sync_binance_time(self.client):
+                    logger.warning("Không thể đồng bộ thời gian với máy chủ Binance. Một số chức năng có thể không hoạt động chính xác.")
                     
                 logger.info("Kết nối thành công với Binance API")
             

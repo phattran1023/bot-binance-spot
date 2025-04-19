@@ -298,7 +298,7 @@ class MarketController:
             avg_volatility = sum(price_changes) / len(price_changes)
             
             # So sánh với ngưỡng (ví dụ: 3x bình thường)
-            threshold = avg_volatility * 3
+            threshold = avg_volatility * 4
             current_volatility = price_changes[-1]
             
             if current_volatility > threshold:
