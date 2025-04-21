@@ -41,6 +41,16 @@ class TelegramNotifier:
             dispatcher.add_handler(CommandHandler("help", self._help_command))
             dispatcher.add_handler(CommandHandler("status", self._status_command))
             dispatcher.add_handler(CommandHandler("trades", self._trades_command))
+            
+            # Thêm handlers mới cho cài đặt
+            dispatcher.add_handler(CommandHandler("settings", self._settings_command))
+            dispatcher.add_handler(CommandHandler("strategy", self._strategy_command))
+            dispatcher.add_handler(CommandHandler("risk", self._risk_command))
+            dispatcher.add_handler(CommandHandler("params", self._params_command))
+            dispatcher.add_handler(CommandHandler("set", self._set_param_command, pass_args=True))
+            dispatcher.add_handler(CommandHandler("setmode", self._set_mode_command, pass_args=True))
+            dispatcher.add_handler(CommandHandler("setrisk", self._set_risk_command, pass_args=True))
+            
             dispatcher.add_handler(MessageHandler(Filters.text & ~Filters.command, self._handle_message))
             
             # Khôi phục chat_ids từ cấu hình (nếu có)
@@ -120,6 +130,13 @@ class TelegramNotifier:
             "/start - Bắt đầu nhận thông báo\n"
             "/status - Kiểm tra trạng thái của bot\n"
             "/trades - Xem lịch sử giao dịch gần đây\n"
+            "/settings - Xem tất cả cài đặt hiện tại\n"
+            "/strategy - Xem cài đặt chiến lược giao dịch\n"
+            "/risk - Xem cài đặt quản lý rủi ro\n"
+            "/params - Xem danh sách tham số có thể thay đổi\n"
+            "/set [tham_số] [giá_trị] - Thay đổi một tham số cụ thể\n"
+            "/setmode [demo/live] - Chuyển đổi chế độ DEMO/LIVE\n"
+            "/setrisk [giá_trị] - Thay đổi % rủi ro mỗi giao dịch\n"
             "/help - Hiển thị trợ giúp này\n\n"
             "<b>Thông báo bạn sẽ nhận được:</b>\n"
             "• Tín hiệu giao dịch mới\n"
@@ -528,3 +545,499 @@ class TelegramNotifier:
             logger.info("Đã đóng kết nối Telegram Bot")
             self.initialized = False
             self.enabled = False
+
+    def _settings_command(self, update, context):
+        """Xem tất cả cài đặt hiện tại"""
+        if not hasattr(self, 'bot_controller') or not self.bot_controller:
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text="⚠️ Bot chưa được khởi tạo đầy đủ. Vui lòng thử lại sau.",
+                parse_mode='HTML'
+            )
+            return
+            
+        try:
+            # Lấy thông tin cài đặt từ bot_controller
+            trading_params = self.bot_controller.get_trading_params()
+            risk_settings = self.bot_controller.get_risk_settings()
+            strategy_settings = self.bot_controller.get_strategy_settings()
+            mode = "DEMO" if self.bot_controller.get_mode() else "LIVE"
+            
+            # Tạo thông báo hiển thị cài đặt
+            settings_message = f"⚙️ <b>CÀI ĐẶT HIỆN TẠI</b>\n\n"
+            
+            # Thông tin chung
+            settings_message += f"<b>Chế độ:</b> {mode}\n"
+            settings_message += f"<b>Cặp giao dịch:</b> {trading_params.get('symbol', 'Chưa thiết lập')}\n\n"
+            
+            # Thông tin rủi ro
+            settings_message += f"<b>Phần trăm rủi ro mỗi giao dịch:</b> {risk_settings.get('risk_percent', 0)}%\n"
+            settings_message += f"<b>Stop Loss:</b> {risk_settings.get('stop_loss_percent', 0)*100}%\n"
+            settings_message += f"<b>Take Profit:</b> {risk_settings.get('take_profit_percent', 0)*100}%\n"
+            settings_message += f"<b>Sử dụng Trailing Stop:</b> {'Có' if risk_settings.get('trailing_stop', False) else 'Không'}\n\n"
+            
+            # Thông tin chiến lược
+            settings_message += f"<b>Chiến lược:</b> {strategy_settings.get('strategy_name', 'enhanced')}\n"
+            settings_message += f"<b>MA Ngắn:</b> {strategy_settings.get('ma_short', 0)}\n"
+            settings_message += f"<b>MA Dài:</b> {strategy_settings.get('ma_long', 0)}\n"
+            settings_message += f"<b>RSI Period:</b> {strategy_settings.get('rsi_period', 0)}\n"
+            
+            # Thêm thông tin thời gian
+            import datetime
+            timestamp = datetime.datetime.now().strftime("%H:%M:%S %d/%m/%Y")
+            settings_message += f"\n<i>Cập nhật lúc: {timestamp}</i>"
+            
+            # Gửi thông báo cài đặt
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text=settings_message,
+                parse_mode='HTML'
+            )
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy thông tin cài đặt: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            error_message = f"❌ <b>Lỗi khi lấy thông tin cài đặt</b>\n\n{str(e)}"
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text=error_message,
+                parse_mode='HTML'
+            )
+
+    def _strategy_command(self, update, context):
+        """Xem cài đặt chiến lược giao dịch"""
+        if not hasattr(self, 'bot_controller') or not self.bot_controller:
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text="⚠️ Bot chưa được khởi tạo đầy đủ. Vui lòng thử lại sau.",
+                parse_mode='HTML'
+            )
+            return
+            
+        try:
+            # Lấy thông tin chiến lược từ bot_controller
+            strategy_settings = self.bot_controller.get_strategy_settings()
+            
+            # Tạo thông báo hiển thị cài đặt chiến lược
+            strategy_message = f"📊 <b>CÀI ĐẶT CHIẾN LƯỢC</b>\n\n"
+            
+            # Thông tin chung về chiến lược
+            strategy_message += f"<b>Chiến lược:</b> {strategy_settings.get('strategy_name', 'enhanced')}\n\n"
+            
+            # Thông tin các tham số Moving Average
+            strategy_message += "<b>Moving Average:</b>\n"
+            strategy_message += f"• MA Ngắn: {strategy_settings.get('ma_short', 0)}\n"
+            strategy_message += f"• MA Dài: {strategy_settings.get('ma_long', 0)}\n"
+            strategy_message += f"• MA Trend: {strategy_settings.get('ma_trend', 0)}\n\n"
+            
+            # Thông tin các tham số RSI
+            strategy_message += "<b>RSI:</b>\n"
+            strategy_message += f"• Chu kỳ: {strategy_settings.get('rsi_period', 0)}\n"
+            strategy_message += f"• Quá mua: {strategy_settings.get('rsi_overbought', 0)}\n"
+            strategy_message += f"• Quá bán: {strategy_settings.get('rsi_oversold', 0)}\n\n"
+            
+            # Thông tin các tham số MACD
+            strategy_message += "<b>MACD:</b>\n"
+            strategy_message += f"• Fast: {strategy_settings.get('macd_fast', 0)}\n"
+            strategy_message += f"• Slow: {strategy_settings.get('macd_slow', 0)}\n"
+            strategy_message += f"• Signal: {strategy_settings.get('macd_signal', 0)}\n\n"
+            
+            # Thông tin các tham số khác
+            strategy_message += "<b>Tham số khác:</b>\n"
+            strategy_message += f"• Xác nhận tối thiểu: {strategy_settings.get('min_confirmation', 0)}\n"
+            strategy_message += f"• Biến động tối thiểu: {strategy_settings.get('min_volatility', 0)}%\n"
+            
+            # Thêm thông tin thời gian
+            import datetime
+            timestamp = datetime.datetime.now().strftime("%H:%M:%S %d/%m/%Y")
+            strategy_message += f"\n<i>Cập nhật lúc: {timestamp}</i>"
+            
+            # Gửi thông báo cài đặt chiến lược
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text=strategy_message,
+                parse_mode='HTML'
+            )
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy thông tin chiến lược: {e}")
+            error_message = f"❌ <b>Lỗi khi lấy thông tin chiến lược</b>\n\n{str(e)}"
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text=error_message,
+                parse_mode='HTML'
+            )
+
+    def _risk_command(self, update, context):
+        """Xem cài đặt quản lý rủi ro"""
+        if not hasattr(self, 'bot_controller') or not self.bot_controller:
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text="⚠️ Bot chưa được khởi tạo đầy đủ. Vui lòng thử lại sau.",
+                parse_mode='HTML'
+            )
+            return
+            
+        try:
+            # Lấy thông tin rủi ro từ bot_controller
+            risk_settings = self.bot_controller.get_risk_settings()
+            
+            # Tạo thông báo hiển thị cài đặt rủi ro
+            risk_message = f"🛡️ <b>CÀI ĐẶT QUẢN LÝ RỦI RO</b>\n\n"
+            
+            # Thông tin rủi ro
+            risk_message += f"<b>Phần trăm rủi ro mỗi giao dịch:</b> {risk_settings.get('risk_percent', 0)}%\n"
+            risk_message += f"<b>Stop Loss:</b> {risk_settings.get('stop_loss_percent', 0)*100}%\n"
+            risk_message += f"<b>Take Profit:</b> {risk_settings.get('take_profit_percent', 0)*100}%\n"
+            risk_message += f"<b>Sử dụng SL/TP:</b> {'Có' if risk_settings.get('use_sl_tp', False) else 'Không'}\n"
+            risk_message += f"<b>Sử dụng Trailing Stop:</b> {'Có' if risk_settings.get('trailing_stop', False) else 'Không'}\n"
+            
+            # Thêm thông tin thời gian
+            import datetime
+            timestamp = datetime.datetime.now().strftime("%H:%M:%S %d/%m/%Y")
+            risk_message += f"\n<i>Cập nhật lúc: {timestamp}</i>"
+            
+            # Gửi thông báo cài đặt rủi ro
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text=risk_message,
+                parse_mode='HTML'
+            )
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy thông tin rủi ro: {e}")
+            error_message = f"❌ <b>Lỗi khi lấy thông tin rủi ro</b>\n\n{str(e)}"
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text=error_message,
+                parse_mode='HTML'
+            )
+
+    def _params_command(self, update, context):
+        """Xem danh sách tham số có thể thay đổi"""
+        # Tạo thông báo hiển thị danh sách tham số
+        params_message = f"📝 <b>DANH SÁCH THAM SỐ CÓ THỂ THAY ĐỔI</b>\n\n"
+        
+        # Danh sách tham số chung
+        params_message += "<b>Tham số chung:</b>\n"
+        params_message += "• <code>mode</code> - Chế độ giao dịch (demo/live)\n"
+        params_message += "• <code>risk_percent</code> - Phần trăm rủi ro mỗi giao dịch\n\n"
+        
+        # Danh sách tham số chiến lược
+        params_message += "<b>Tham số chiến lược:</b>\n"
+        params_message += "• <code>ma_short</code> - MA Ngắn\n"
+        params_message += "• <code>ma_long</code> - MA Dài\n"
+        params_message += "• <code>ma_trend</code> - MA Trend\n"
+        params_message += "• <code>rsi_period</code> - Chu kỳ RSI\n"
+        params_message += "• <code>rsi_overbought</code> - Ngưỡng quá mua RSI\n"
+        params_message += "• <code>rsi_oversold</code> - Ngưỡng quá bán RSI\n"
+        params_message += "• <code>macd_fast</code> - MACD Fast\n"
+        params_message += "• <code>macd_slow</code> - MACD Slow\n"
+        params_message += "• <code>macd_signal</code> - MACD Signal\n"
+        params_message += "• <code>min_confirmation</code> - Xác nhận tối thiểu\n"
+        params_message += "• <code>min_volatility</code> - Biến động tối thiểu\n\n"
+        
+        # Danh sách tham số rủi ro
+        params_message += "<b>Tham số rủi ro:</b>\n"
+        params_message += "• <code>stop_loss</code> - Phần trăm Stop Loss\n"
+        params_message += "• <code>take_profit</code> - Phần trăm Take Profit\n"
+        params_message += "• <code>use_sl_tp</code> - Sử dụng SL/TP (true/false)\n"
+        params_message += "• <code>trailing_stop</code> - Sử dụng Trailing Stop (true/false)\n\n"
+        
+        # Ví dụ sử dụng
+        params_message += "<b>Cách sử dụng:</b>\n"
+        params_message += "• Thay đổi MA Ngắn: <code>/set ma_short 10</code>\n"
+        params_message += "• Thay đổi phần trăm rủi ro: <code>/setrisk 2</code>\n"
+        params_message += "• Chuyển sang chế độ Demo: <code>/setmode demo</code>\n"
+        
+        # Gửi thông báo danh sách tham số
+        context.bot.send_message(
+            chat_id=update.effective_chat.id, 
+            text=params_message,
+            parse_mode='HTML'
+        )
+
+    def _set_param_command(self, update, context):
+        """Thay đổi một tham số cụ thể"""
+        if not hasattr(self, 'bot_controller') or not self.bot_controller:
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text="⚠️ Bot chưa được khởi tạo đầy đủ. Vui lòng thử lại sau.",
+                parse_mode='HTML'
+            )
+            return
+            
+        # Kiểm tra đầu vào
+        args = context.args
+        if len(args) < 2:
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text="❌ <b>Thiếu tham số</b>\n\nCú pháp: /set [tham_số] [giá_trị]",
+                parse_mode='HTML'
+            )
+            return
+            
+        try:
+            param_name = args[0].lower()
+            param_value = args[1]
+            
+            # Convert param_value to appropriate type
+            if param_value.lower() in ['true', 'yes', 'y', '1']:
+                param_value = True
+            elif param_value.lower() in ['false', 'no', 'n', '0']:
+                param_value = False
+            else:
+                try:
+                    # Try to convert to number if possible
+                    if '.' in param_value:
+                        param_value = float(param_value)
+                    else:
+                        param_value = int(param_value)
+                except ValueError:
+                    # Keep as string if not a number
+                    pass
+            
+            # Xử lý các tham số strategy
+            if param_name in ['ma_short', 'ma_long', 'ma_trend', 'rsi_period', 'rsi_overbought', 
+                             'rsi_oversold', 'macd_fast', 'macd_slow', 'macd_signal', 
+                             'min_confirmation', 'min_volatility']:
+                # Lấy các cài đặt hiện tại
+                strategy_settings = self.bot_controller.get_strategy_settings()
+                
+                # Cập nhật tham số mới
+                strategy_settings[param_name] = param_value
+                
+                # Lưu cài đặt mới
+                result = self.bot_controller.settings_controller.save_strategy_settings(strategy_settings)
+                
+                # Khởi tạo lại chiến lược với tham số mới
+                self.bot_controller.reinitialize_strategy()
+                
+                if result:
+                    success_message = f"✅ <b>Đã cập nhật thành công</b>\n\n{param_name} = {param_value}"
+                    context.bot.send_message(
+                        chat_id=update.effective_chat.id, 
+                        text=success_message,
+                        parse_mode='HTML'
+                    )
+                else:
+                    error_message = f"❌ <b>Không thể cập nhật tham số</b>"
+                    context.bot.send_message(
+                        chat_id=update.effective_chat.id, 
+                        text=error_message,
+                        parse_mode='HTML'
+                    )
+                
+            # Xử lý các tham số rủi ro
+            elif param_name in ['stop_loss', 'take_profit', 'use_sl_tp', 'trailing_stop']:
+                # Lấy các cài đặt hiện tại
+                risk_settings = self.bot_controller.get_risk_settings()
+                
+                # Chuyển đổi tham số % thành decimal
+                if param_name in ['stop_loss', 'take_profit'] and isinstance(param_value, (int, float)):
+                    param_value = param_value / 100.0
+                
+                # Tên tham số đúng trong risk_settings
+                risk_param_map = {
+                    'stop_loss': 'stop_loss_percent',
+                    'take_profit': 'take_profit_percent',
+                    'use_sl_tp': 'use_sl_tp',
+                    'trailing_stop': 'trailing_stop'
+                }
+                
+                # Cập nhật tham số mới
+                risk_settings[risk_param_map[param_name]] = param_value
+                
+                # Lưu cài đặt mới
+                result = self.bot_controller.save_risk_settings(
+                    risk_settings['risk_percent'],
+                    risk_settings['stop_loss_percent'],
+                    risk_settings['take_profit_percent'],
+                    risk_settings['use_sl_tp'],
+                    risk_settings['trailing_stop']
+                )
+                
+                if result:
+                    success_message = f"✅ <b>Đã cập nhật thành công</b>\n\n{param_name} = {param_value}"
+                    context.bot.send_message(
+                        chat_id=update.effective_chat.id, 
+                        text=success_message,
+                        parse_mode='HTML'
+                    )
+                else:
+                    error_message = f"❌ <b>Không thể cập nhật tham số</b>"
+                    context.bot.send_message(
+                        chat_id=update.effective_chat.id, 
+                        text=error_message,
+                        parse_mode='HTML'
+                    )
+            
+            else:
+                context.bot.send_message(
+                    chat_id=update.effective_chat.id, 
+                    text=f"❌ <b>Tham số không hợp lệ</b>\n\nSử dụng /params để xem danh sách tham số hợp lệ",
+                    parse_mode='HTML'
+                )
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi thay đổi tham số: {e}")
+            error_message = f"❌ <b>Lỗi khi thay đổi tham số</b>\n\n{str(e)}"
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text=error_message,
+                parse_mode='HTML'
+            )
+
+    def _set_mode_command(self, update, context):
+        """Chuyển đổi giữa chế độ DEMO và LIVE"""
+        if not hasattr(self, 'bot_controller') or not self.bot_controller:
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text="⚠️ Bot chưa được khởi tạo đầy đủ. Vui lòng thử lại sau.",
+                parse_mode='HTML'
+            )
+            return
+            
+        # Kiểm tra đầu vào
+        args = context.args
+        if not args:
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text="❌ <b>Thiếu tham số</b>\n\nCú pháp: /setmode [demo/live]",
+                parse_mode='HTML'
+            )
+            return
+            
+        try:
+            mode = args[0].lower()
+            
+            if mode in ['demo', 'd']:
+                # Chuyển sang chế độ DEMO
+                result = self.bot_controller.set_mode(True)
+                mode_text = "DEMO"
+            elif mode in ['live', 'l']:
+                # Hiển thị cảnh báo và yêu cầu xác nhận
+                warning_message = (
+                    "⚠️ <b>CẢNH BÁO</b> ⚠️\n\n"
+                    "Bạn đang chuyển sang chế độ LIVE. Điều này có nghĩa là bot sẽ thực hiện giao dịch thật với tiền thật.\n\n"
+                    "Để xác nhận, hãy gửi lại lệnh: <code>/setmode live_confirm</code>"
+                )
+                context.bot.send_message(
+                    chat_id=update.effective_chat.id, 
+                    text=warning_message,
+                    parse_mode='HTML'
+                )
+                return
+            elif mode == 'live_confirm':
+                # Chuyển sang chế độ LIVE
+                result = self.bot_controller.set_mode(False)
+                mode_text = "LIVE"
+            else:
+                context.bot.send_message(
+                    chat_id=update.effective_chat.id, 
+                    text="❌ <b>Chế độ không hợp lệ</b>\n\nSử dụng 'demo' hoặc 'live'",
+                    parse_mode='HTML'
+                )
+                return
+            
+            if result:
+                success_message = f"✅ <b>Đã chuyển sang chế độ {mode_text}</b>"
+                context.bot.send_message(
+                    chat_id=update.effective_chat.id, 
+                    text=success_message,
+                    parse_mode='HTML'
+                )
+            else:
+                error_message = f"❌ <b>Không thể chuyển chế độ</b>"
+                context.bot.send_message(
+                    chat_id=update.effective_chat.id, 
+                    text=error_message,
+                    parse_mode='HTML'
+                )
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi thay đổi chế độ: {e}")
+            error_message = f"❌ <b>Lỗi khi thay đổi chế độ</b>\n\n{str(e)}"
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text=error_message,
+                parse_mode='HTML'
+            )
+
+    def _set_risk_command(self, update, context):
+        """Thay đổi % rủi ro cho mỗi giao dịch"""
+        if not hasattr(self, 'bot_controller') or not self.bot_controller:
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text="⚠️ Bot chưa được khởi tạo đầy đủ. Vui lòng thử lại sau.",
+                parse_mode='HTML'
+            )
+            return
+            
+        # Kiểm tra đầu vào
+        args = context.args
+        if not args:
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text="❌ <b>Thiếu tham số</b>\n\nCú pháp: /setrisk [giá_trị]",
+                parse_mode='HTML'
+            )
+            return
+            
+        try:
+            # Đảm bảo giá trị là số
+            try:
+                risk_value = float(args[0])
+            except ValueError:
+                context.bot.send_message(
+                    chat_id=update.effective_chat.id, 
+                    text="❌ <b>Giá trị không hợp lệ</b>\n\nGiá trị phải là một số",
+                    parse_mode='HTML'
+                )
+                return
+            
+            # Kiểm tra giới hạn hợp lý
+            if risk_value <= 0 or risk_value > 10:
+                context.bot.send_message(
+                    chat_id=update.effective_chat.id, 
+                    text="❌ <b>Giá trị không hợp lệ</b>\n\nGiá trị phải > 0 và <= 10",
+                    parse_mode='HTML'
+                )
+                return
+            
+            # Lấy các cài đặt hiện tại
+            risk_settings = self.bot_controller.get_risk_settings()
+            
+            # Lưu cài đặt mới
+            result = self.bot_controller.save_risk_settings(
+                risk_value,
+                risk_settings['stop_loss_percent'],
+                risk_settings['take_profit_percent'],
+                risk_settings['use_sl_tp'],
+                risk_settings['trailing_stop']
+            )
+            
+            if result:
+                success_message = f"✅ <b>Đã cập nhật thành công</b>\n\nRủi ro mỗi giao dịch = {risk_value}%"
+                context.bot.send_message(
+                    chat_id=update.effective_chat.id, 
+                    text=success_message,
+                    parse_mode='HTML'
+                )
+            else:
+                error_message = f"❌ <b>Không thể cập nhật rủi ro</b>"
+                context.bot.send_message(
+                    chat_id=update.effective_chat.id, 
+                    text=error_message,
+                    parse_mode='HTML'
+                )
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi thay đổi rủi ro: {e}")
+            error_message = f"❌ <b>Lỗi khi thay đổi rủi ro</b>\n\n{str(e)}"
+            context.bot.send_message(
+                chat_id=update.effective_chat.id, 
+                text=error_message,
+                parse_mode='HTML'
+            )

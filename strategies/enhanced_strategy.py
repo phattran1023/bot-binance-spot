@@ -774,8 +774,8 @@ class EnhancedStrategy(BaseStrategy):
         # Kiểm tra khối lượng giao dịch quá thấp
         avg_volume = df['volume'].tail(60).mean()
         volume_ratio = current['volume'] / avg_volume
-        if current['volume'] < avg_volume * 0.40:  # Khối lượng < 40% trung bình 60 nến gần nhất
-            return True, f"Khối lượng giao dịch quá thấp ({current['volume']:.2f} < {avg_volume * 0.40:.2f}, {volume_ratio:.2%} của trung bình)"
+        if current['volume'] < avg_volume * 0.30:  # Khối lượng < 30% trung bình 60 nến gần nhất
+            return True, f"Khối lượng giao dịch quá thấp ({current['volume']:.2f} < {avg_volume * 0.30:.2f}, {volume_ratio:.2%} của trung bình)"
             
         # Kiểm tra biến động giá quá nhỏ
         recent_candles = df.tail(3)
@@ -828,7 +828,7 @@ class EnhancedStrategy(BaseStrategy):
                 # Vừa phá vỡ hỗ trợ - tín hiệu BÁN có thể tốt hơn
                 logger.info(f"Giá vừa phá vỡ vùng hỗ trợ {nearest_support:.6f}")
 
-        # THÊM MỚI: Kiểm tra xung đột với xu hướng từ đa khung thời gian
+        # Kiểm tra xung đột với xu hướng từ đa khung thời gian
         if self.multi_tf_enabled and 'mtf_trend_direction' in current and 'mtf_trend_strength' in current:
             mtf_trend_direction = current['mtf_trend_direction']
             mtf_trend_strength = current['mtf_trend_strength']
