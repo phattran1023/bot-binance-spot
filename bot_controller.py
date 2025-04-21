@@ -12,18 +12,11 @@ from controllers.market_controller import MarketController
 from controllers.trade_controller import TradeController
 from controllers.position_controller import PositionController  
 from controllers.settings_controller import SettingsController
-
-# Import StrategyFactory
 from strategies.strategy_factory import StrategyFactory
-
-# Thêm import
 from analysis.advanced_analyzer import AdvancedAnalyzer
-
-# Thêm import mới
 from adaptive.adaptive_integration import AdaptiveIntegration
-
-# Import TimingOptimizer
 from adaptive.timing_optimizer import TimingOptimizer
+from utils.telegram_notifier import TelegramNotifier
 
 from trading.fee_calculator import FeeCalculator
 
@@ -41,6 +34,9 @@ class BotController:
         # Khởi tạo advanced analyzer
         self.advanced_analyzer = AdvancedAnalyzer()
         
+        # Khởi tạo Telegram Notifier
+        self.telegram_notifier = TelegramNotifier() if Config.TELEGRAM_ENABLED else None
+        
         # Kết nối và khởi tạo các controller con
         self.connect()
         
@@ -52,6 +48,13 @@ class BotController:
         
         # Khởi tạo TimingOptimizer
         self.timing_optimizer = TimingOptimizer(self)
+        
+        # Lưu thời điểm bắt đầu
+        self.start_time = datetime.now()
+        
+        # Đăng ký BotController với TelegramNotifier nếu đã bật
+        if self.telegram_notifier:
+            self.telegram_notifier.register_bot_controller(self)
     
     def connect(self):
         """Kết nối tới Binance API"""
@@ -252,12 +255,28 @@ class BotController:
             # Kiểm tra biến động thị trường cao bất thường
             if self.market_controller.detect_high_volatility(symbol):
                 logger.important(f"⚠️ Phát hiện biến động thị trường cao cho {symbol}, tạm dừng giao dịch tự động")
+                
+                # Send system notification about high volatility
+                if self.telegram_notifier and self.telegram_notifier.enabled:
+                    self.telegram_notifier.send_system_notification(
+                        notification_type="HIGH_VOLATILITY",
+                        message=f"Phát hiện biến động thị trường cao cho {symbol}, tạm dừng giao dịch tự động",
+                        severity="warning"
+                    )
                 return
             
             # Kiểm tra drawdown tài khoản
             if self.trade_controller.is_drawdown_limit_exceeded():
                 drawdown_info = self.trade_controller.get_account_drawdown()
                 logger.important(f"⚠️ Đã đạt giới hạn drawdown tài khoản: {drawdown_info['drawdown_pct']:.2f}% > {drawdown_info['max_drawdown']:.2f}%. Tạm dừng giao dịch tự động")
+                
+                # Send system notification about drawdown limit exceeded
+                if self.telegram_notifier and self.telegram_notifier.enabled:
+                    self.telegram_notifier.send_system_notification(
+                        notification_type="DRAWDOWN_LIMIT_EXCEEDED",
+                        message=f"Đã đạt giới hạn drawdown tài khoản: {drawdown_info['drawdown_pct']:.2f}% > {drawdown_info['max_drawdown']:.2f}%. Tạm dừng giao dịch tự động",
+                        severity="warning"
+                    )
                 return
             
             # Kiểm tra thời điểm giao dịch trước khi phân tích
@@ -322,6 +341,18 @@ class BotController:
                 # Log tín hiệu quan trọng
                 if analysis['signal'] in ['BUY', 'SELL']:
                     logger.important(f"📊 PHÁT HIỆN TÍN HIỆU {analysis['signal']} cho {symbol} tại giá {self.market_controller.get_current_price()}")
+                    
+                    # Gửi thông báo Telegram về tín hiệu mới
+                    if self.telegram_notifier and self.telegram_notifier.enabled:
+                        current_price = self.market_controller.get_current_price()
+                        self.telegram_notifier.send_trade_signal(
+                            symbol=symbol,
+                            signal_type=analysis['signal'],
+                            entry_price=current_price,
+                            target_price=None,  # Có thể tính toán từ vị thế nếu cần
+                            stop_loss=None,     # Có thể tính toán từ vị thế nếu cần
+                            risk_reward=None    # Có thể tính toán nếu có target và stop loss
+                        )
                     
                     # Ghi log thông tin MA nếu có
                     if 'short_ma' in analysis and 'long_ma' in analysis:
@@ -449,80 +480,44 @@ class BotController:
                             
                             if closed_count > 0:
                                 logger.important(f"💰 {self._get_mode_indicator()} Đã đóng {closed_count} vị thế cho {symbol} tại giá {self.market_controller.get_current_price()}")
+                                
+                                # Send notification about position closing
+                                if self.telegram_notifier and self.telegram_notifier.enabled:
+                                    current_price = self.market_controller.get_current_price()
+                                    # Get closed positions to calculate total profit
+                                    closed_positions = self.position_controller.get_closed_positions(symbol)
+                                    # Calculate total profit from recently closed positions (last closed_count positions)
+                                    total_profit = sum([p.profit for p in closed_positions[-closed_count:] if hasattr(p, 'profit')])
+                                    
+                                    self.telegram_notifier.send_position_update(
+                                        symbol=symbol,
+                                        action="CLOSED",
+                                        exit_price=current_price,
+                                        quantity=None,  # Not needed for closing notification
+                                        profit=total_profit,
+                                        closed_count=closed_count
+                                    )
                     except Exception as e:
                         logger.error(f"Lỗi khi đóng vị thế thông minh: {e}")
-                
-                # Trong chế độ DEMO, chỉ ghi lại giao dịch
-                elif analysis['signal'] in ['BUY', 'SELL'] and Config.DEMO_MODE:
-                    try:
-                        # Kiểm tra số lượng vị thế mở hiện tại
-                        open_positions = self.position_controller.get_open_positions(symbol)
-                        if len(open_positions) >= Config.MAX_OPEN_TRADES and analysis['signal'] == 'BUY':
-                            logger.warning(f"[DEMO] Bỏ qua tín hiệu MUA - Đã đạt giới hạn vị thế mở tối đa ({len(open_positions)}/{Config.MAX_OPEN_TRADES})")
-                            return
                         
-                        # CHỈNH SỬA: Kiểm tra thời gian từ vị thế cuối cùng thay vì tín hiệu cuối
-                        if analysis['signal'] == 'BUY':
-                            current_time = datetime.now()
-                            # Kiểm tra trong position_controller xem có vị thế nào được mở gần đây không
-                            if symbol in self.position_controller.last_position_time:
-                                last_position_time = self.position_controller.last_position_time[symbol]
-                                time_diff = (current_time - last_position_time).total_seconds() / 60.0
-                                if time_diff < Config.MIN_TIME_BETWEEN_POSITIONS:
-                                    logger.warning(f"[DEMO] Bỏ qua tín hiệu MUA - Đã mở vị thế trước đó cách đây {time_diff:.1f} phút (cần chờ tối thiểu {Config.MIN_TIME_BETWEEN_POSITIONS} phút)")
-                                    return
-                        
-                        # Tính position_size với tối ưu thời gian
-                        base_position_size = self.position_controller.calculate_position_size(symbol, Config.RISK_PERCENT_PER_TRADE)
-                        
-                        # Kiểm tra base_position_size trước khi điều chỉnh
-                        if base_position_size is None:
-                            logger.warning(f"Kích thước vị thế cơ sở là None, sử dụng giá trị mặc định 0.001")
-                            base_position_size = 0.001
-                        
-                        # Điều chỉnh kích thước vị thế dựa trên phân tích thời gian
-                        position_size_factor = self.timing_optimizer.get_position_size_factor()
-                        position_size = base_position_size * position_size_factor
-                        
-                        if position_size_factor != 1.0:
-                            logger.info(f"[DEMO] Điều chỉnh kích thước vị thế: {base_position_size:.4f} -> {position_size:.4f} (hệ số: {position_size_factor:.2f})")
-                        
-                        # Kiểm tra thanh khoản ngay cả trong chế độ DEMO
-                        if Config.CHECK_LIQUIDITY:
-                            # Kiểm tra thanh khoản với kích thước giao dịch dự kiến
-                            liquidity_ok = self.market_controller.is_liquidity_sufficient(symbol, position_size)
-                            if not liquidity_ok:
-                                logger.warning(f"[DEMO] Bỏ qua giao dịch do thanh khoản không đủ cho {symbol} với kích thước {position_size}")
-                                return
-                        
-                        if position_size and analysis['signal'] == 'BUY':
-                            entry_price = self.market_controller.get_current_price()
-                            
-                            # Tạo vị thế mới với trailing stop
-                            position = self.position_controller.create_position(
-                                symbol,
-                                entry_price,
-                                position_size
+                        # Send error notification
+                        if self.telegram_notifier and self.telegram_notifier.enabled:
+                            self.telegram_notifier.send_system_notification(
+                                notification_type="ERROR",
+                                message=f"Lỗi khi đóng vị thế: {str(e)}",
+                                severity="error"
                             )
-                            
-                            # Ghi lại giao dịch
-                            self.trade_controller.trade_tracker.add_trade(symbol, 'BUY', position_size, entry_price)
-                            logger.important(f"🔄 {self._get_mode_indicator()} BUY {position_size} {symbol} tại giá {entry_price}")
-                            
-                        elif position_size and analysis['signal'] == 'SELL':
-                            # Đóng tất cả vị thế mở
-                            closed_count = self.position_controller.close_all_positions(symbol, self.market_controller.get_current_price())
-                            
-                            if closed_count == 0:  # Nếu không có vị thế nào được đóng
-                                logger.warning(f"{self._get_mode_indicator()} Nhận tín hiệu SELL nhưng không có vị thế nào để đóng cho {symbol}")
-                            else:
-                                logger.important(f"🔄 {self._get_mode_indicator()} Đã đóng {closed_count} vị thế cho {symbol} tại giá {self.market_controller.get_current_price()}")
-                                
-                    except Exception as e:
-                        logger.error(f"Error recording demo trade: {e}")
-    
+                
         except Exception as e:
             logger.error(f"Error in analyze_and_trade: {e}")
+            
+            # Send error notification for exceptions in analyze_and_trade
+            if hasattr(self, 'telegram_notifier') and self.telegram_notifier and self.telegram_notifier.enabled:
+                self.telegram_notifier.send_system_notification(
+                    notification_type="ERROR",
+                    message=f"Lỗi trong phân tích và giao dịch: {str(e)}",
+                    severity="error"
+                )
     
     def reinitialize_strategy(self):
         """Khởi tạo lại chiến lược với tham số mới từ Config"""
@@ -1026,144 +1021,6 @@ class BotController:
             logger.error(f"Lỗi khi lấy danh sách cặp giao dịch: {e}")
             return []
 
-    def calculate_position_size_with_timing(self, symbol, risk_percent):
-        """Tính toán kích thước vị thế với điều chỉnh thời điểm"""
-        try:
-            # Tính toán kích thước vị thế cơ sở
-            base_size = self.position_controller.calculate_position_size(symbol, risk_percent)
-            
-            # Đảm bảo base_size luôn là một số hợp lệ
-            if base_size is None or base_size <= 0:
-                base_size = 0.001  # Giá trị mặc định an toàn
-                logger.warning(f"Sử dụng kích thước vị thế mặc định: {base_size}")
-            
-            # Lấy hệ số điều chỉnh từ timing optimizer
-            factor = self.timing_optimizer.get_position_size_factor()
-            if factor is None:
-                factor = 1.0  # Giá trị mặc định nếu timing optimizer trả về None
-                logger.warning("Timing optimizer trả về hệ số None, sử dụng hệ số mặc định 1.0")
-            
-            # Điều chỉnh kích thước vị thế
-            adjusted_size = base_size * factor
-            
-            # Đảm bảo kết quả là số dương
-            if adjusted_size <= 0:
-                adjusted_size = 0.001
-                logger.warning(f"Kích thước vị thế sau điều chỉnh không hợp lệ, sử dụng giá trị mặc định: {adjusted_size}")
-            
-            return {
-                'base_size': base_size,
-                'adjusted_size': adjusted_size,
-                'factor': factor
-            }
-        except Exception as e:
-            logger.error(f"Lỗi khi tính toán kích thước vị thế: {e}")
-            return {
-                'base_size': 0.001,  # Mặc định
-                'adjusted_size': 0.001,
-                'factor': 1.0
-            }
-    
-    def save_signals_to_json(self, filename=None):
-        """Lưu lịch sử tín hiệu vào file JSON để phân tích sau này"""
-        try:
-            import json
-            from datetime import datetime
-            import os
-            
-            # Tạo thư mục data nếu chưa tồn tại
-            data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'signals')
-            os.makedirs(data_dir, exist_ok=True)
-            
-            # Tạo tên file mặc định nếu không có
-            if not filename:
-                current_time = datetime.now().strftime('%Y%m%d_%H%M%S')
-                symbol = self.settings_controller.get_trading_params().get('symbol', 'UNKNOWN')
-                filename = f"signals_{symbol}_{current_time}.json"
-            
-            # Lấy danh sách tín hiệu
-            signals = list(self.recent_signals)
-            
-            # Thêm metadata
-            data_to_save = {
-                'metadata': {
-                    'generated_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                    'symbol': self.settings_controller.get_trading_params().get('symbol', 'UNKNOWN'),
-                    'strategy': Config.STRATEGY_NAME,
-                    'count': len(signals)
-                },
-                'signals': signals
-            }
-            
-            # Lưu vào file
-            filepath = os.path.join(data_dir, filename)
-            with open(filepath, 'w', encoding='utf-8') as f:
-                json.dump(data_to_save, f, indent=4, default=str)
-            
-            logger.info(f"Đã lưu {len(signals)} tín hiệu vào {filepath}")
-            return {
-                'success': True,
-                'filepath': filepath,
-                'count': len(signals)
-            }
-        except Exception as e:
-            logger.error(f"Lỗi khi lưu tín hiệu: {e}")
-            return {
-                'success': False,
-                'error': str(e)
-            }
-
-    def load_signals_from_json(self, filepath):
-        """Tải lịch sử tín hiệu từ file JSON"""
-        try:
-            import json
-            
-            with open(filepath, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-            
-            logger.info(f"Đã tải {len(data.get('signals', []))} tín hiệu từ {filepath}")
-            return data
-        except Exception as e:
-            logger.error(f"Lỗi khi tải tín hiệu: {e}")
-            return None
-
-    def get_usdt_balance(self):
-        """Lấy số dư USDT từ tài khoản Binance
-        
-        Returns:
-        --------
-        float
-            Số dư USDT có sẵn
-        """
-        return self.trade_controller.get_usdt_balance()
-    
-    # Thêm phương thức đóng vị thế có lời
-    def close_profitable_positions(self, min_profit_percent=0.5, symbol=None):
-        """Đóng các vị thế có lời đạt ngưỡng cụ thể
-        
-        Args:
-            min_profit_percent (float): Phần trăm lợi nhuận tối thiểu để đóng vị thế
-            symbol (str, optional): Symbol cụ thể, mặc định là None (áp dụng cho tất cả)
-            
-        Returns:
-            int: Số vị thế đã đóng
-        """
-        return self.position_controller.close_profitable_positions(symbol, min_profit_percent)
-    
-    def emergency_close_all_positions(self):
-        """Đóng tất cả vị thế khẩn cấp
-        
-        Returns:
-            dict: Kết quả với thông tin về số vị thế đã đóng và chi tiết
-        """
-        result = self.position_controller.emergency_close_all_positions()
-        
-        # Log thông báo kết quả
-        if result['closed_count'] > 0:
-            logger.critical(f"🚨 Đã đóng khẩn cấp {result['closed_count']}/{result['total_positions']} vị thế!")
-        
-        return result
-    
     def calculate_position_size_with_timing(self, symbol, risk_percent):
         """Tính toán kích thước vị thế với điều chỉnh thời điểm"""
         try:

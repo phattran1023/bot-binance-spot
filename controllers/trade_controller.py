@@ -269,9 +269,40 @@ class TradeController:
             else:
                 return {'success': False, 'error': f'Lỗi: {error_msg}'}
     
-    def get_recent_trades(self, symbol=None, limit=10):
-        """Lấy danh sách giao dịch gần đây"""
-        return self.trade_tracker.get_trades(symbol, limit)
+    def get_recent_trades(self, limit=5):
+        """
+        Lấy danh sách các giao dịch gần đây nhất
+        
+        Parameters:
+        -----------
+        limit : int, optional
+            Số lượng giao dịch gần đây cần lấy, mặc định là 5
+            
+        Returns:
+        --------
+        list
+            Danh sách các giao dịch gần đây nhất, sắp xếp theo thời gian gần nhất
+        """
+        try:
+            # Lấy tất cả các giao dịch từ trade tracker
+            all_trades = self.trade_tracker.get_all_trades()
+            
+            # Sắp xếp theo thời gian gần nhất (entry_time hoặc exit_time nếu có)
+            def get_trade_time(trade):
+                if hasattr(trade, 'exit_time') and trade.exit_time:
+                    return trade.exit_time
+                return trade.entry_time if hasattr(trade, 'entry_time') else datetime.datetime.now()
+                
+            sorted_trades = sorted(all_trades, key=get_trade_time, reverse=True)
+            
+            # Trả về số lượng giao dịch theo limit
+            return sorted_trades[:limit]
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy lịch sử giao dịch gần đây: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            return []
     
     def get_pnl_data(self, symbol=None):
         """Lấy dữ liệu lãi/lỗ"""

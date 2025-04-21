@@ -167,36 +167,110 @@ class PositionManager:
         logger.info(f"Vị thế mới được tạo cho {symbol}: {position.position_id}")
         return position
     
-    def close_position(self, position_id, exit_price, reason="MANUAL"):
-        """Đóng vị thế theo ID"""
-        for position in self.positions:
-            if position.position_id == position_id and position.status == "OPEN":
-                # Kiểm tra nếu đang ở chế độ LIVE và có trade_executor
-                if not Config.DEMO_MODE and self.trade_executor:
-                    # Thực hiện lệnh bán trên Binance trước khi đóng vị thế trong hệ thống
-                    logger.info(f"[LIVE] Đang thực hiện lệnh bán trên Binance cho vị thế {position_id}: {position.symbol}, số lượng {position.quantity}")
-                    sell_order = self.trade_executor.place_market_sell(position.symbol, position.quantity)
+    def close_position(self, position_id, current_price, reason="", close_type="Normal"):
+        """Close a position by ID and calculate profit/loss
+        
+        Parameters:
+        -----------
+        position_id : str
+            The ID of the position to close
+        current_price : float
+            The current market price to close at
+        reason : str, optional
+            The reason for closing the position
+        close_type : str, optional
+            Type of closure: "Normal", "Stop Loss", "Take Profit", etc.
+            
+        Returns:
+        --------
+        dict
+            Position information with profit/loss data
+        """
+        try:
+            # Validate inputs
+            if not position_id or not isinstance(position_id, str):
+                logger.error(f"Invalid position_id: {position_id}")
+                return None
+                
+            if not current_price or not isinstance(current_price, (int, float)) or current_price <= 0:
+                logger.error(f"Invalid current_price: {current_price}")
+                return None
+            
+            with self.lock:
+                # Check if position exists
+                if position_id not in self.positions:
+                    logger.warning(f"Position {position_id} not found - cannot close")
+                    return None
+                
+                # Get position details
+                position = self.positions[position_id]
+                
+                # Set closed price and time
+                position.closed_price = current_price
+                position.closed_time = datetime.now()
+                position.close_reason = reason
+                position.close_type = close_type
+                
+                # Calculate profit/loss
+                profit_loss = position.calculate_profit_loss()
+                position.profit_loss = profit_loss
+                
+                # Move from open to closed positions
+                self.closed_positions[position_id] = position
+                symbol = position.symbol
+                
+                # Update last trade time for the symbol
+                self.last_position_time[symbol] = datetime.now()
+                
+                # Remove from open positions
+                del self.positions[position_id]
+                
+                # Update trade count and total P/L
+                self.trade_count += 1
+                self.total_pnl += profit_loss
+                
+                # Update win/loss stats
+                if profit_loss > 0:
+                    self.win_count += 1
+                else:
+                    self.loss_count += 1
+                
+                # Calculate net profit percentage
+                if hasattr(position, 'entry_cost') and position.entry_cost > 0:
+                    profit_percent = (profit_loss / position.entry_cost) * 100
+                else:
+                    profit_percent = 0
                     
-                    if not sell_order:
-                        logger.error(f"[LIVE] Không thể thực hiện lệnh bán trên Binance cho vị thế {position_id}. Vị thế vẫn mở.")
-                        return None
+                # Format log message
+                if profit_loss > 0:
+                    emoji = "🟢"
+                    logger.important(f"{emoji} Closed position with PROFIT: {profit_loss:.5f} USDT ({profit_percent:.2f}%)")
+                else:
+                    emoji = "🔴"
+                    logger.important(f"{emoji} Closed position with LOSS: {profit_loss:.5f} USDT ({profit_percent:.2f}%)")
                     
-                    # Lấy giá thực tế từ kết quả lệnh bán nếu có
-                    if 'fills' in sell_order and len(sell_order['fills']) > 0:
-                        actual_price = float(sell_order['fills'][0]['price'])
-                        exit_price = actual_price
-                        logger.info(f"[LIVE] Đã bán thực tế với giá {actual_price} trên Binance")
+                # Send Telegram notification about position closure
+                from bot_controller import BotController
+                if hasattr(BotController, 'instance') and BotController.instance:
+                    bot_controller = BotController.instance
+                    if hasattr(bot_controller, 'telegram_notifier') and bot_controller.telegram_notifier and bot_controller.telegram_notifier.enabled:
+                        # Send position update notification
+                        bot_controller.telegram_notifier.send_position_update(
+                            symbol=position.symbol,
+                            action="CLOSED",
+                            entry_price=position.entry_price,
+                            close_price=position.closed_price,
+                            quantity=position.quantity,
+                            profit_loss=profit_loss,
+                            profit_loss_pct=profit_percent,
+                            close_reason=reason or close_type
+                        )
                 
-                # Đóng vị thế trong hệ thống
-                position.close(exit_price, reason)
-                self.save_positions()
-                
-                # Thêm indicator chế độ DEMO/LIVE
-                mode_indicator = "[DEMO]" if Config.DEMO_MODE else "[LIVE]"
-                logger.important(f"{mode_indicator} Đóng vị thế {position_id}: {position.symbol} với P&L {position.pnl:.2f} ({position.pnl_percent:.2f}%)")
-                
-                return position
-        return None
+                # Return position details
+                return self.position_to_dict(position)
+        except Exception as e:
+            logger.error(f"Error closing position {position_id}: {str(e)}")
+            return None
     
     def close_all_positions(self, symbol, exit_price, reason="SIGNAL"):
         """Đóng tất cả vị thế mở của một symbol"""

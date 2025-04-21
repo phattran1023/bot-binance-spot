@@ -30,18 +30,9 @@ class TradeTracker:
         
         return trade
     
-    def get_trades(self, symbol=None, limit=10):
-        """Lấy danh sách giao dịch gần đây"""
-        filtered_trades = self.trades
-        
-        if symbol:
-            filtered_trades = [t for t in filtered_trades if t['symbol'] == symbol]
-            
-        # Sắp xếp theo thời gian giảm dần (mới nhất trước)
-        sorted_trades = sorted(filtered_trades, key=lambda x: x['timestamp'], reverse=True)
-        
-        # Trả về số lượng giới hạn
-        return sorted_trades[:limit]
+    def get_all_trades(self):
+        """Trả về tất cả các giao dịch đã thực hiện"""
+        return self.trades
     
     def calculate_pnl(self, symbol=None):
         """Tính toán lãi/lỗ từ các giao dịch"""

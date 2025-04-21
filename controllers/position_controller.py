@@ -73,6 +73,30 @@ class PositionController:
         mode_indicator = "[DEMO]" if Config.DEMO_MODE else "[LIVE]"
         logger.important(f"{mode_indicator} Đã mở vị thế mới cho {symbol}. Vị thế mở: {len(open_positions) + 1}/{max_positions}. Chờ {min_time_between_positions} phút cho vị thế tiếp theo.")
         
+        # Send Telegram notification about position opening
+        from bot_controller import BotController
+        if hasattr(BotController, 'instance') and BotController.instance:
+            bot_controller = BotController.instance
+            if hasattr(bot_controller, 'telegram_notifier') and bot_controller.telegram_notifier and bot_controller.telegram_notifier.enabled:
+                # Calculate risk-reward ratio if stop loss and take profit are available
+                risk_reward = None
+                if stop_loss and take_profit:
+                    risk = abs(entry_price - stop_loss)
+                    reward = abs(take_profit - entry_price)
+                    if risk > 0:
+                        risk_reward = round(reward / risk, 2)
+                
+                # Send position update notification
+                bot_controller.telegram_notifier.send_position_update(
+                    symbol=symbol,
+                    action="OPENED",
+                    entry_price=entry_price,
+                    quantity=quantity,
+                    stop_loss=stop_loss,
+                    take_profit=take_profit,
+                    risk_reward=risk_reward
+                )
+        
         return position
     
     def close_position(self, position_id, exit_price):

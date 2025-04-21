@@ -10,6 +10,12 @@ class Config:
     API_KEY = os.getenv('BINANCE_API_KEY')
     API_SECRET = os.getenv('BINANCE_API_SECRET')
     
+    # Telegram Bot Configuration
+    TELEGRAM_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
+    TELEGRAM_CHAT_IDS = []
+    TELEGRAM_ENABLED = True  # Enable Telegram notifications by default
+    
+    # Trading Configuration
     # Trading Parameters
     TRADING_SYMBOL = 'DOGEUSDT'
     QUANTITY = 100
@@ -159,6 +165,24 @@ class Config:
         except Exception as e:
             print(f"Lỗi khi tải cấu hình: {e}")
         return False
+
+    @classmethod
+    def update_config(cls, key, value):
+        """Cập nhật giá trị cấu hình và lưu vào file json"""
+        setattr(cls, key, value)
+        
+        # Lưu vào file cấu hình
+        config_data = {}
+        try:
+            with open('config/user_settings.json', 'r', encoding='utf-8') as f:
+                config_data = json.load(f)
+        except (FileNotFoundError, json.JSONDecodeError):
+            pass
+            
+        config_data[key] = value
+        
+        with open('config/user_settings.json', 'w', encoding='utf-8') as f:
+            json.dump(config_data, f, indent=4)
 
 # Tải cấu hình khi import module
 Config.load_config()
