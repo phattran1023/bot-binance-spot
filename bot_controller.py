@@ -16,9 +16,7 @@ from strategies.strategy_factory import StrategyFactory
 from analysis.advanced_analyzer import AdvancedAnalyzer
 from adaptive.adaptive_integration import AdaptiveIntegration
 from adaptive.timing_optimizer import TimingOptimizer
-from utils.telegram_notifier import TelegramNotifier
-
-from trading.fee_calculator import FeeCalculator
+from utils.telegram_bot import TelegramNotifier
 
 class BotController:
     def __init__(self):
