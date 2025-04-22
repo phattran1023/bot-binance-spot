@@ -1,10 +1,9 @@
-from PyQt5.QtWidgets import QLabel, QHBoxLayout, QPushButton, QWidget, QSizePolicy, QMessageBox
-from PyQt5.QtGui import QFont, QIcon, QPixmap
-from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import QLabel, QHBoxLayout, QPushButton, QWidget, QMessageBox
+from PyQt5.QtWidgets import QGroupBox, QVBoxLayout, QFrame
+from PyQt5.QtGui import QIcon
 import os
 import logging
 import time
-from binance.client import Client
 from binance.exceptions import BinanceAPIException
 
 logger = logging.getLogger(__name__)
@@ -34,6 +33,51 @@ def create_button(text, icon_path=None, callback=None):
     if callback:
         button.clicked.connect(callback)
     return button
+
+def create_separator(horizontal=True):
+    """
+    Tạo một đường phân cách trong giao diện
+    
+    Parameters:
+    -----------
+    horizontal : bool, default=True
+        True để tạo đường phân cách ngang, False để tạo đường phân cách dọc
+        
+    Returns:
+    --------
+    QFrame
+        Widget đường phân cách
+    """
+    separator = QFrame()
+    if horizontal:
+        separator.setFrameShape(QFrame.HLine)
+    else:
+        separator.setFrameShape(QFrame.VLine)
+    separator.setFrameShadow(QFrame.Sunken)
+    separator.setLineWidth(1)
+    return separator
+
+def create_group(title, layout=None):
+    """
+    Tạo một group box với tiêu đề
+    
+    Parameters:
+    -----------
+    title : str
+        Tiêu đề của group box
+    layout : QLayout, optional
+        Layout đã tạo sẵn để đặt vào group box
+        
+    Returns:
+    --------
+    QGroupBox
+        Group box đã tạo
+    """
+    group = QGroupBox(title)
+    if layout is None:
+        layout = QVBoxLayout()
+    group.setLayout(layout)
+    return group
 
 def sync_binance_time(client):
     """

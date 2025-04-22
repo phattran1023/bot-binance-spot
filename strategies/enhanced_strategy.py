@@ -60,6 +60,26 @@ class EnhancedStrategy(BaseStrategy):
             logger.info(f"Đa khung thời gian được bật với các timeframes: {self.mtf_analyzer.timeframes}")
         else:
             logger.info("Đa khung thời gian bị tắt, chỉ sử dụng timeframe hiện tại")
+            
+        # Khởi tạo tham số không gian tối ưu hóa
+        self.parameter_space = {
+            'ma_short': {'min': 5, 'max': 50, 'type': 'int'},
+            'ma_long': {'min': 20, 'max': 200, 'type': 'int'},
+            'ma_trend': {'min': 50, 'max': 400, 'type': 'int'},
+            'rsi_period': {'min': 7, 'max': 30, 'type': 'int'},
+            'rsi_overbought': {'min': 60, 'max': 85, 'type': 'int'},
+            'rsi_oversold': {'min': 15, 'max': 40, 'type': 'int'},
+            'macd_fast': {'min': 8, 'max': 20, 'type': 'int'},
+            'macd_slow': {'min': 15, 'max': 40, 'type': 'int'},
+            'macd_signal': {'min': 5, 'max': 15, 'type': 'int'},
+            'bb_period': {'min': 10, 'max': 50, 'type': 'int'},
+            'bb_std': {'min': 1.5, 'max': 3.0, 'type': 'float', 'step': 0.1},
+            'min_confirmation': {'min': 1, 'max': 5, 'type': 'int'},
+            'min_volatility': {'min': 0.1, 'max': 2.0, 'type': 'float', 'step': 0.1},
+        }
+        
+        # Khởi tạo optimizer nếu cần
+        self.optimizer = None
     
     def _init_params(self):
         """Khởi tạo tham số từ Config hoặc từ tham số được truyền vào"""
@@ -132,6 +152,472 @@ class EnhancedStrategy(BaseStrategy):
         
         volatility = ((highest_price - lowest_price) / current_price) * 100.0
         return volatility
+    
+    def _evaluate_optimization_params(self, params, df):
+        """
+        Đánh giá một bộ tham số trong quá trình tối ưu hóa
+        
+        Args:
+            params (dict): Bộ tham số cần đánh giá
+            df (DataFrame): DataFrame chứa dữ liệu lịch sử
+            
+        Returns:
+            float: Giá trị độ thích nghi tương ứng với mục tiêu tối ưu
+        """
+        try:
+            # Khởi tạo objective với giá trị mặc định
+            objective = 'sharpe_ratio'  # Giá trị mặc định
+            
+            # Nếu có optimizer và có thuộc tính objective, sử dụng giá trị đó
+            if hasattr(self, 'optimizer') and self.optimizer is not None and hasattr(self.optimizer, 'objective'):
+                objective = self.optimizer.objective
+            
+            # Áp dụng tham số vào chiến lược
+            self._apply_params(params)
+            
+            # Tính toán các chỉ báo
+            df_with_indicators = self._calculate_indicators(df.copy())
+            
+            # Mô phỏng giao dịch với tham số này
+            trades = self._simulate_trades(df_with_indicators)
+            
+            # Tính toán và trả về kết quả
+            metrics = self._calculate_backtest_metrics(trades, df_with_indicators)
+            
+            # Trả về giá trị phù hợp với mục tiêu tối ưu
+            result = metrics.get(objective, 0)
+            
+            # Nếu mục tiêu là sharpe ratio, sortino ratio, profit hoặc win_rate
+            # thì giá trị càng cao càng tốt. Nếu là drawdown, thì giá trị càng thấp càng tốt
+            if objective == 'max_drawdown':
+                # Đổi dấu để thuật toán tối ưu (tối đa hóa) hoạt động đúng
+                result = -result
+            
+            # Trả về kết quả đánh giá
+            return result
+        
+        except Exception as e:
+            logger.error(f"Lỗi trong quá trình đánh giá tham số: {e}")
+            # Trả về giá trị rất thấp trong trường hợp lỗi
+            return -999999 if objective == 'max_drawdown' else 0
+    
+    def optimize_parameters(self, df, optimization_config):
+        """
+        Tối ưu hóa tham số chiến lược sử dụng thuật toán di truyền
+        
+        Args:
+            df (DataFrame): DataFrame chứa dữ liệu lịch sử
+            optimization_config (dict): Cấu hình tối ưu hóa bao gồm:
+                - population_size: Kích thước quần thể
+                - generations: Số thế hệ
+                - mutation_rate: Tỷ lệ đột biến
+                - crossover_rate: Tỷ lệ lai ghép
+                - objective: Mục tiêu tối ưu ('sharpe_ratio', 'sortino_ratio', 'profit', 'win_rate')
+                - parallel_workers: Số luồng xử lý song song
+        
+        Returns:
+            tuple: (best_params, best_fitness) - Bộ tham số tối ưu và độ thích nghi tốt nhất
+        """
+        try:
+            from analysis.parameter_optimizer import ParameterOptimizer
+            from utils.logger import logger
+            import numpy as np
+            
+            # Lấy số luồng từ cấu hình
+            parallel_workers = optimization_config.get('parallel_workers', 1)
+            
+            # Khởi tạo ParameterOptimizer
+            self.optimizer = ParameterOptimizer(
+                parameter_space=self.parameter_space,
+                population_size=optimization_config.get('population_size', 50),
+                generations=optimization_config.get('generations', 30),
+                mutation_rate=optimization_config.get('mutation_rate', 0.2),
+                crossover_rate=optimization_config.get('crossover_rate', 0.7),
+                objective=optimization_config.get('objective', 'sharpe_ratio'),
+                parallel_workers=parallel_workers  # Sử dụng giá trị thực tế từ cấu hình
+            )
+            
+            # Chạy tối ưu hóa
+            logger.info(f"Bắt đầu quá trình tối ưu hóa tham số với parallel_workers={parallel_workers}...")
+            
+            # Tạo một hàm đánh giá riêng biệt thay vì sử dụng phương thức
+            # Điều này giúp tránh các vấn đề pickle liên quan đến tham chiếu self
+            def evaluate_params_func(params):
+                return self._evaluate_optimization_params(params, df)
+                
+            best_params, best_fitness = self.optimizer.run(evaluate_params_func)
+            
+            # Ghi log kết quả tối ưu hóa
+            logger.important(f"Kết quả tối ưu hóa: {optimization_config.get('objective')} = {best_fitness:.4f}")
+            for param, value in best_params.items():
+                logger.info(f"  {param}: {value}")
+                
+            return best_params, best_fitness
+            
+        except Exception as e:
+            from utils.logger import logger
+            logger.error(f"Lỗi trong quá trình tối ưu hóa: {e}")
+            import traceback
+            logger.error(traceback.format_exc())
+            raise
+    
+    def _apply_params(self, params):
+        """
+        Áp dụng bộ tham số vào chiến lược
+        
+        Args:
+            params (dict): Bộ tham số cần áp dụng
+        """
+        # Lưu tham số hiện tại để khôi phục nếu cần
+        self._original_params = {
+            'ma_short': self.ma_short,
+            'ma_long': self.ma_long,
+            'ma_trend': self.ma_trend,
+            'rsi_period': self.rsi_period,
+            'rsi_overbought': self.rsi_overbought,
+            'rsi_oversold': self.rsi_oversold,
+            'macd_fast': self.macd_fast,
+            'macd_slow': self.macd_slow,
+            'macd_signal': self.macd_signal,
+            'bb_period': self.bb_period,
+            'bb_std': self.bb_std,
+            'min_confirmation': self.min_confirmation,
+            'min_volatility': self.min_volatility
+        }
+        
+        # Áp dụng các tham số mới nếu có
+        if 'ma_short' in params:
+            self.ma_short = params['ma_short']
+        if 'ma_long' in params:
+            self.ma_long = params['ma_long']
+        if 'ma_trend' in params:
+            self.ma_trend = params['ma_trend']
+        if 'rsi_period' in params:
+            self.rsi_period = params['rsi_period']
+        if 'rsi_overbought' in params:
+            self.rsi_overbought = params['rsi_overbought']
+        if 'rsi_oversold' in params:
+            self.rsi_oversold = params['rsi_oversold']
+        if 'macd_fast' in params:
+            self.macd_fast = params['macd_fast']
+        if 'macd_slow' in params:
+            self.macd_slow = params['macd_slow']
+        if 'macd_signal' in params:
+            self.macd_signal = params['macd_signal']
+        if 'bb_period' in params:
+            self.bb_period = params['bb_period']
+        if 'bb_std' in params:
+            self.bb_std = params['bb_std']
+        if 'min_confirmation' in params:
+            self.min_confirmation = params['min_confirmation']
+        if 'min_volatility' in params:
+            self.min_volatility = params['min_volatility']
+    
+    def _restore_original_params(self):
+        """Khôi phục lại tham số ban đầu"""
+        if hasattr(self, '_original_params'):
+            for param, value in self._original_params.items():
+                setattr(self, param, value)
+    
+    def _calculate_indicators(self, df):
+        """
+        Tính toán chỉ báo kỹ thuật cho DataFrame
+        
+        Args:
+            df (DataFrame): DataFrame chứa dữ liệu giá
+            
+        Returns:
+            DataFrame: DataFrame với các chỉ báo đã được tính toán
+        """
+        from utils.technical_indicators import TechnicalIndicators as ti
+        
+        # 1. Moving Averages
+        df['ma_short'] = ti.SMA(df['close'].values, self.ma_short)
+        df['ma_long'] = ti.SMA(df['close'].values, self.ma_long)
+        df['ma_trend'] = ti.SMA(df['close'].values, self.ma_trend)
+        
+        # 2. RSI
+        df['rsi'] = ti.RSI(df['close'].values, self.rsi_period)
+        
+        # 3. MACD
+        macd, signal, hist = ti.MACD(
+            df['close'].values, 
+            fast_period=self.macd_fast, 
+            slow_period=self.macd_slow, 
+            signal_period=self.macd_signal
+        )
+        df['macd'] = macd
+        df['macd_signal'] = signal
+        df['macd_hist'] = hist
+        
+        # 4. Bollinger Bands
+        upper, middle, lower = ti.BBANDS(
+            df['close'].values,
+            period=self.bb_period,
+            std_dev=self.bb_std
+        )
+        df['bb_upper'] = upper
+        df['bb_middle'] = middle
+        df['bb_lower'] = lower
+        
+        # 5. Thêm các chỉ báo candlestick
+        self._add_candlestick_patterns(df)
+        
+        # 6. Tính volatility
+        df['volatility'] = (df['high'] - df['low']) / df['close'] * 100
+        df['volatility_sma'] = ti.SMA(df['volatility'].values, 14)
+        
+        # Xử lý các giá trị NaN - Sửa lỗi fillna
+        # Áp dụng forward fill trước, sau đó backward fill để xử lý NaN
+        df = df.ffill().bfill()
+        
+        return df
+    
+    def _simulate_trades(self, df):
+        """
+        Mô phỏng giao dịch với các tham số hiện tại
+        
+        Args:
+            df (DataFrame): DataFrame đã có các chỉ báo
+            
+        Returns:
+            list: Danh sách các giao dịch đã thực hiện
+        """
+        trades = []
+        position = None
+        entry_price = 0
+        entry_index = 0
+        
+        # Duyệt qua từng nến, bỏ qua một vài nến đầu do các chỉ báo chưa có đủ dữ liệu
+        start_idx = max(self.ma_trend, self.rsi_period + 10, self.macd_slow + 10, self.bb_period + 10)
+        
+        for i in range(start_idx, len(df)):
+            # Lấy dòng hiện tại và dòng trước đó
+            current = df.iloc[i]
+            previous = df.iloc[i-1]
+            
+            # Khởi tạo các danh sách tín hiệu
+            buy_signals = []
+            sell_signals = []
+            
+            # Tính toán giá trị biến động
+            volatility = self.calculate_volatility(df.iloc[:i+1], self.volatility_timeframe)
+            
+            # Nếu biến động quá thấp, bỏ qua
+            if volatility < self.min_volatility:
+                continue
+            
+            # Kiểm tra các tín hiệu mua
+            buy_signals = self._check_buy_signals(df.iloc[:i+1], current, previous)
+            
+            # Kiểm tra các tín hiệu bán
+            sell_signals = self._check_sell_signals(df.iloc[:i+1], current, previous)
+            
+            # Lọc tín hiệu
+            filtered_buy_signals = [s for s in buy_signals if s != "Volume Spike"]
+            filtered_sell_signals = [s for s in sell_signals if s != "Volume Spike"]
+            
+            buy_count = len(filtered_buy_signals)
+            sell_count = len(filtered_sell_signals)
+            
+            # Quyết định tín hiệu
+            signal = "HOLD"
+            
+            if buy_count >= self.min_confirmation and buy_count > sell_count:
+                signal = "BUY"
+            elif sell_count >= self.min_confirmation and sell_count > buy_count:
+                signal = "SELL"
+                
+            # Xử lý tín hiệu
+            if position is None:  # Không có vị thế
+                if signal == "BUY":
+                    position = "LONG"
+                    entry_price = current['close']
+                    entry_index = i
+                    trades.append({
+                        'type': 'buy',
+                        'price': entry_price,
+                        'index': i,
+                        'date': current.name if hasattr(current, 'name') else i
+                    })
+            else:  # Đang có vị thế
+                if (position == "LONG" and signal == "SELL"):
+                    # Tính toán lợi nhuận
+                    exit_price = current['close']
+                    profit_pct = (exit_price - entry_price) / entry_price * 100
+                    duration = i - entry_index
+                    
+                    # Đóng vị thế
+                    trades.append({
+                        'type': 'sell',
+                        'price': exit_price,
+                        'profit_pct': profit_pct,
+                        'duration': duration,
+                        'index': i,
+                        'date': current.name if hasattr(current, 'name') else i
+                    })
+                    
+                    position = None
+                    entry_price = 0
+                    entry_index = 0
+        
+        # Đóng vị thế còn lại ở cuối mô phỏng
+        if position is not None:
+            last_row = df.iloc[-1]
+            exit_price = last_row['close']
+            profit_pct = (exit_price - entry_price) / entry_price * 100
+            duration = len(df) - 1 - entry_index
+            
+            trades.append({
+                'type': 'sell',
+                'price': exit_price,
+                'profit_pct': profit_pct,
+                'duration': duration,
+                'index': len(df) - 1,
+                'date': last_row.name if hasattr(last_row, 'name') else len(df) - 1
+            })
+            
+        return trades
+    
+    def _calculate_backtest_metrics(self, trades, df):
+        """
+        Tính toán các độ đo hiệu suất từ lịch sử giao dịch
+        
+        Args:
+            trades (list): Danh sách các giao dịch
+            df (DataFrame): DataFrame dữ liệu giá
+            
+        Returns:
+            dict: Các độ đo hiệu suất
+        """
+        import numpy as np
+        
+        if not trades:
+            return {
+                'profit': 0,
+                'win_rate': 0,
+                'sharpe_ratio': 0,
+                'sortino_ratio': 0,
+                'max_drawdown': 0,
+                'total_trades': 0
+            }
+        
+        # Tạo danh sách các giao dịch hoàn chỉnh (mua và bán)
+        completed_trades = []
+        buy_trade = None
+        
+        for trade in trades:
+            if trade['type'] == 'buy':
+                buy_trade = trade
+            elif trade['type'] == 'sell' and buy_trade is not None:
+                # Tạo giao dịch hoàn chỉnh
+                completed_trade = {
+                    'entry_price': buy_trade['price'],
+                    'exit_price': trade['price'],
+                    'entry_date': buy_trade['date'],
+                    'exit_date': trade['date'],
+                    'profit_pct': trade['profit_pct'],
+                    'duration': trade['duration']
+                }
+                completed_trades.append(completed_trade)
+                buy_trade = None
+        
+        # Số lượng giao dịch
+        total_trades = len(completed_trades)
+        
+        if total_trades == 0:
+            return {
+                'profit': 0,
+                'win_rate': 0,
+                'sharpe_ratio': 0,
+                'sortino_ratio': 0,
+                'max_drawdown': 0,
+                'total_trades': 0
+            }
+        
+        # Tính tỉ lệ thắng/thua
+        winning_trades = [t for t in completed_trades if t['profit_pct'] > 0]
+        win_rate = len(winning_trades) / total_trades
+        
+        # Tính lợi nhuận tổng, trung bình và độ lệch chuẩn
+        profit_percentages = [t['profit_pct'] for t in completed_trades]
+        total_profit = sum(profit_percentages)
+        avg_profit = total_profit / total_trades
+        std_dev = np.std(profit_percentages) if len(profit_percentages) > 1 else 0
+        
+        # Tính Sharpe ratio (giả định tỷ lệ thành 0% - đơn giản hóa)
+        sharpe_ratio = avg_profit / std_dev if std_dev > 0 else 0
+        
+        # Tính Sortino ratio (chỉ xem xét các giao dịch thua lỗ)
+        negative_returns = [p for p in profit_percentages if p < 0]
+        downside_deviation = np.std(negative_returns) if len(negative_returns) > 1 else 0
+        sortino_ratio = avg_profit / downside_deviation if downside_deviation > 0 else 0
+        
+        # Tính drawdown tối đa
+        # Tính toán và theo dõi giá trị vốn theo thời gian
+        initial_capital = 10000  # Giả định vốn ban đầu là $10,000
+        capital = initial_capital
+        peak_capital = initial_capital
+        drawdowns = []
+        
+        # Xây dựng lịch sử vốn
+        capital_history = []
+        for trade in completed_trades:
+            # Giả định mỗi giao dịch sử dụng 100% vốn 
+            profit_multiplier = 1 + (trade['profit_pct'] / 100)
+            capital *= profit_multiplier
+            capital_history.append(capital)
+            
+            # Cập nhật peak capital
+            if capital > peak_capital:
+                peak_capital = capital
+            
+            # Tính drawdown hiện tại
+            current_drawdown = (peak_capital - capital) / peak_capital
+            drawdowns.append(current_drawdown)
+        
+        max_drawdown = max(drawdowns) if drawdowns else 0
+        
+        # Trả về các độ đo
+        return {
+            'profit': total_profit,
+            'win_rate': win_rate * 100,  # Chuyển về phần trăm
+            'sharpe_ratio': sharpe_ratio,
+            'sortino_ratio': sortino_ratio,
+            'max_drawdown': max_drawdown * 100,  # Chuyển về phần trăm
+            'total_trades': total_trades,
+            'avg_profit': avg_profit,
+            'avg_win': np.mean([t['profit_pct'] for t in winning_trades]) if winning_trades else 0,
+            'avg_loss': np.mean([t['profit_pct'] for t in completed_trades if t['profit_pct'] <= 0]) if len([t for t in completed_trades if t['profit_pct'] <= 0]) > 0 else 0,
+            'profit_factor': abs(sum([t['profit_pct'] for t in winning_trades]) / sum([t['profit_pct'] for t in completed_trades if t['profit_pct'] < 0])) if sum([t['profit_pct'] for t in completed_trades if t['profit_pct'] < 0]) != 0 else float('inf'),
+            'avg_trade_duration': np.mean([t['duration'] for t in completed_trades])
+        }
+                
+    def apply_optimized_parameters(self, params):
+        """
+        Áp dụng bộ tham số tối ưu vào chiến lược
+        
+        Args:
+            params (dict): Bộ tham số tối ưu
+            
+        Returns:
+            bool: True nếu áp dụng thành công, False nếu có lỗi
+        """
+        try:
+            # Áp dụng tham số mới
+            self._apply_params(params)
+            
+            # Cập nhật tham số trong self.params
+            for key, value in params.items():
+                self.params[key] = value
+                
+            self.on_params_updated()
+            
+            return True
+        except Exception as e:
+            from utils.logger import logger
+            logger.error(f"Lỗi khi áp dụng tham số tối ưu: {e}")
+            return False
     
     def analyze(self, symbol, timeframe, sentiment_data=None):
         """
@@ -482,7 +968,7 @@ class EnhancedStrategy(BaseStrategy):
             buy_signals.append("BB Lower Bounce")
             
         # 5. Tín hiệu Volume: Volume tăng
-        if current['volume_trend'] > 1.5:  # Volume cao hơn 50% so với trung bình
+        if 'volume_trend' in current and current['volume_trend'] > 1.5:  # Volume cao hơn 50% so với trung bình
             buy_signals.append("Volume Spike")
             
         # 6. Xác nhận xu hướng: Giá trên MA dài hạn
@@ -490,10 +976,10 @@ class EnhancedStrategy(BaseStrategy):
             buy_signals.append("Above Trend MA")
             
         # 7. Tín hiệu mẫu nến
-        if current['bullish_engulfing'] == 1:
+        if 'bullish_engulfing' in current and current['bullish_engulfing'] == 1:
             buy_signals.append("Bullish Engulfing")
             
-        if current['hammer'] == 1:
+        if 'hammer' in current and current['hammer'] == 1:
             buy_signals.append("Hammer")
         
         return buy_signals
@@ -519,7 +1005,7 @@ class EnhancedStrategy(BaseStrategy):
             sell_signals.append("BB Upper Rejection")
             
         # 5. Tín hiệu Volume: Volume tăng
-        if current['volume_trend'] > 1.5:  # Volume cao hơn 50% so với trung bình
+        if 'volume_trend' in current and current['volume_trend'] > 1.5:  # Volume cao hơn 50% so với trung bình
             sell_signals.append("Volume Spike")
             
         # 6. Xác nhận xu hướng: Giá dưới MA dài hạn

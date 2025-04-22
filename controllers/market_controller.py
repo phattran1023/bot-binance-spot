@@ -130,7 +130,6 @@ class MarketController:
     def get_chart_data(self, timeframe="1m", candle_count=100, include_ohlc=False):
         """Lấy dữ liệu biểu đồ"""
         try:
-            # Chuyển candle_count thành string để truyền vào hàm get_historical_klines
             klines = self.market_data_obj.get_historical_klines(
                 Config.TRADING_SYMBOL, timeframe, f"{candle_count} candles"
             )
@@ -166,7 +165,6 @@ class MarketController:
                     prices.append(close_price)  # Giữ nguyên độ chính xác
                     
                     if include_ohlc:
-                        # Lưu trữ giá trị đầy đủ không làm tròn
                         ohlc_data.append((open_price, high_price, low_price, close_price))
                 except (IndexError, ValueError):
                     continue
@@ -178,12 +176,12 @@ class MarketController:
             if len(prices) >= Config.SHORT_MA_PERIOD:
                 for i in range(Config.SHORT_MA_PERIOD - 1, len(prices)):
                     short_ma = sum(prices[i - Config.SHORT_MA_PERIOD + 1:i + 1]) / Config.SHORT_MA_PERIOD
-                    short_mas.append(short_ma)  # Không làm tròn
+                    short_mas.append(short_ma)
             
             if len(prices) >= Config.LONG_MA_PERIOD:
                 for i in range(Config.LONG_MA_PERIOD - 1, len(prices)):
                     long_ma = sum(prices[i - Config.LONG_MA_PERIOD + 1:i + 1]) / Config.LONG_MA_PERIOD
-                    long_mas.append(long_ma)  # Không làm tròn
+                    long_mas.append(long_ma)
             
             result = {
                 'timestamps': timestamps,
@@ -477,3 +475,55 @@ class MarketController:
         except Exception as e:
             logger.error(f"Lỗi khi kiểm tra mức độ thanh khoản: {e}")
             return False
+
+    @api_retry(retries=2)
+    def get_available_symbols(self):
+        """Lấy danh sách các cặp giao dịch có sẵn từ Binance
+        
+        Returns:
+        --------
+        list
+            Danh sách các cặp giao dịch có sẵn
+        """
+        try:
+            # Lấy thông tin tất cả các đồng tiền
+            exchange_info = self.client.get_exchange_info()
+            
+            # Lọc ra các cặp giao dịch
+            symbols = []
+            for symbol_info in exchange_info['symbols']:
+                if symbol_info['status'] == 'TRADING':  # Chỉ lấy những cặp đang giao dịch
+                    symbols.append(symbol_info['symbol'])
+            
+            # Sắp xếp danh sách
+            symbols.sort()
+            return symbols
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy danh sách cặp giao dịch: {e}")
+            # Trả về danh sách mặc định nếu có lỗi
+            return ['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'XRPUSDT', 'ADAUSDT', 'DOGEUSDT', 'DOTUSDT']
+
+    @api_retry(retries=2)
+    def get_historical_klines(self, symbol, interval, limit):
+        """
+        Lấy dữ liệu lịch sử từ Binance thông qua MarketData
+        
+        Parameters:
+        -----------
+        symbol : str
+            Cặp giao dịch cần lấy dữ liệu
+        interval : str
+            Khung thời gian (1m, 5m, 15m, 1h, 4h, 1d, ...)
+        limit : str or int
+            Số lượng nến cần lấy hoặc chuỗi chỉ định thời gian (ví dụ: "500 candles", "7 days ago UTC")
+            
+        Returns:
+        --------
+        list
+            Danh sách dữ liệu nến định dạng OHLCV
+        """
+        try:
+            return self.market_data_obj.get_historical_klines(symbol, interval, limit)
+        except Exception as e:
+            logger.error(f"Lỗi khi lấy dữ liệu lịch sử: {e}")
+            return []

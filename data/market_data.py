@@ -41,7 +41,22 @@ class MarketData:
             logger.debug(f"Fetching klines data for {symbol} {interval} {lookback}")
             
             # Xử lý định dạng tham số lookback đúng cách
-            if isinstance(lookback, str) and "candles" in lookback:
+            if isinstance(lookback, int):
+                # Trường hợp là số nguyên, trực tiếp sử dụng làm limit
+                limit = min(1000, lookback)  # Binance API giới hạn 1000 klines
+                
+                klines = self.client.get_klines(
+                    symbol=symbol,
+                    interval=interval,
+                    limit=limit
+                )
+                
+                # Lưu vào cache
+                self.klines_cache[cache_key] = klines
+                self._limit_cache_size()
+                
+                return klines
+            elif isinstance(lookback, str) and "candles" in lookback:
                 # Trường hợp định dạng "X candles"
                 candles = int(lookback.split()[0])
                 # Lấy nhiều hơn một chút để đảm bảo đủ dữ liệu
@@ -58,13 +73,19 @@ class MarketData:
                 self._limit_cache_size()
                 
                 return klines
-            else:
+            elif isinstance(lookback, str):
                 # Định dạng thời gian (ví dụ: "1 day ago UTC")
-                lookback_clean = lookback.replace(" ago UTC", "")
+                if " ago UTC" in lookback:
+                    lookback_clean = lookback.replace(" ago UTC", "")
+                    time_str = f"{lookback_clean} ago UTC"
+                else:
+                    # Nếu không có định dạng rõ ràng, giả sử là thời gian như "1 day"
+                    time_str = f"{lookback} ago UTC"
+                
                 klines = self.client.get_historical_klines(
                     symbol, 
                     interval, 
-                    f"{lookback_clean} ago UTC"
+                    time_str
                 )
                 
                 # Lưu vào cache
@@ -72,6 +93,27 @@ class MarketData:
                 self._limit_cache_size()
                 
                 return klines
+            else:
+                # Xử lý trường hợp không rõ ràng - có thể là float hoặc kiểu khác
+                # Chuyển đổi thành chuỗi để xử lý an toàn
+                logger.warning(f"Kiểu dữ liệu không rõ ràng cho lookback: {type(lookback)}, đang chuyển đổi thành số nguyên")
+                try:
+                    limit = min(1000, int(lookback))  # Binance API giới hạn 1000 klines
+                    
+                    klines = self.client.get_klines(
+                        symbol=symbol,
+                        interval=interval,
+                        limit=limit
+                    )
+                    
+                    # Lưu vào cache
+                    self.klines_cache[cache_key] = klines
+                    self._limit_cache_size()
+                    
+                    return klines
+                except (ValueError, TypeError):
+                    logger.error(f"Không thể chuyển đổi lookback thành số nguyên: {lookback}")
+                    return []
         except Exception as e:
             logger.error(f"Error getting klines: {e}")
             return []
