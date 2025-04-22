@@ -385,7 +385,7 @@ class BotController:
                             logger.warning(f"Bỏ qua tín hiệu MUA - Đã đạt giới hạn vị thế mở tối đa ({len(open_positions)}/{Config.MAX_OPEN_TRADES})")
                             return
                         
-                        # CHỈNH SỬA: Kiểm tra thời gian từ vị thế cuối cùng thay vì tín hiệu cuối
+                        # Kiểm tra thời gian từ vị thế cuối cùng thay vì tín hiệu cuối
                         if analysis['signal'] == 'BUY':
                             current_time = datetime.now()
                             # Kiểm tra trong position_controller xem có vị thế nào được mở gần đây không
@@ -447,7 +447,7 @@ class BotController:
                                 logger.important(f"Giá vào lệnh: {entry_price}, Stop Loss: {position.stop_loss}, Take Profit: {position.take_profit}, Phí: {fee_amount}")
                         
                         elif position_size and analysis['signal'] == 'SELL':
-                            # NÂNG CẤP: Đóng vị thế thông minh dựa trên độ mạnh tín hiệu
+                            # Đóng vị thế thông minh dựa trên độ mạnh tín hiệu
                             sell_strength = 0
                             sell_confidence = 0
                             
@@ -491,7 +491,7 @@ class BotController:
                                         symbol=symbol,
                                         action="CLOSED",
                                         exit_price=current_price,
-                                        quantity=None,  # Not needed for closing notification
+                                        quantity=None,
                                         profit=total_profit,
                                         closed_count=closed_count
                                     )

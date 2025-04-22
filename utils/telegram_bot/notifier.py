@@ -63,6 +63,9 @@ class TelegramNotifier:
             # Register command handlers
             self._register_command_handlers(dispatcher)
             
+            # Set bot commands for menu suggestions
+            self._set_bot_commands()
+            
             # Restore chat_ids from configuration (if any)
             if hasattr(Config, 'TELEGRAM_CHAT_IDS') and Config.TELEGRAM_CHAT_IDS:
                 self.chat_ids = set(Config.TELEGRAM_CHAT_IDS)
@@ -199,6 +202,43 @@ class TelegramNotifier:
                 text=error_message,
                 parse_mode='HTML'
             )
+    
+    def _set_bot_commands(self):
+        """Set the list of commands that will be shown in the Telegram chat input field"""
+        try:
+            # Check if bot is initialized
+            if not self.bot:
+                logger.warning("Cannot set bot commands: Bot not initialized")
+                return False
+                
+            # Define commands with descriptions in Vietnamese
+            commands = [
+                ('start', 'Bắt đầu nhận thông báo'),
+                ('status', 'Kiểm tra trạng thái của bot'),
+                ('trades', 'Xem lịch sử giao dịch gần đây'),
+                ('settings', 'Xem tất cả cài đặt hiện tại'),
+                ('strategy', 'Xem cài đặt chiến lược giao dịch'),
+                ('risk', 'Xem cài đặt quản lý rủi ro'),
+                ('params', 'Xem danh sách tham số có thể thay đổi'),
+                ('set', 'Thay đổi một tham số cụ thể'),
+                ('setmode', 'Chuyển đổi chế độ DEMO/LIVE'),
+                ('setrisk', 'Thay đổi % rủi ro mỗi giao dịch'),
+                ('setinterval', 'Thay đổi khoảng thời gian giữa các thông báo tín hiệu'),
+                ('help', 'Hiển thị trợ giúp')
+            ]
+            
+            # Convert to BotCommand objects
+            from telegram import BotCommand
+            bot_commands = [BotCommand(command, description) for command, description in commands]
+            
+            # Set commands for the bot
+            self.bot.set_my_commands(bot_commands)
+            logger.info(f"Successfully set {len(commands)} bot commands for command suggestions")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Error setting bot commands: {e}")
+            return False
     
     def send_notification(self, message, chat_id=None, is_urgent=False):
         """Convenience method to send a notification"""
