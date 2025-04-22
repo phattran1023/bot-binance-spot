@@ -145,7 +145,7 @@ class PositionController:
             
             if available_balance <= 0:
                 logger.warning("Không đủ số dư khả dụng để tính toán kích thước vị thế")
-                return 0.001
+                return self._get_minimum_safe_quantity(symbol)
                 
             # Tính số tiền rủi ro dựa trên phần trăm
             risk_amount = available_balance * (risk_percent / 100)
@@ -154,7 +154,7 @@ class PositionController:
             current_price = self.market_controller.get_current_price() if self.market_controller else 0
             if current_price is None or current_price <= 0:
                 logger.warning(f"Không thể lấy giá hiện tại cho {symbol}, sử dụng giá mặc định")
-                return 0.001
+                return self._get_minimum_safe_quantity(symbol)
                 
             # Tính kích thước vị thế cơ bản
             base_size = risk_amount / current_price
@@ -166,11 +166,46 @@ class PositionController:
             precision = self._get_quantity_precision(symbol)
             position_size = round(adjusted_size, precision)
             
-            logger.debug(f"Kích thước vị thế đã tính: {position_size} (đã tính phí)")
-            return position_size if position_size > 0 else 0.001  # Ensure we return a positive value
+            # Đảm bảo giá trị của lệnh đạt yêu cầu tối thiểu của Binance (5 USDT)
+            min_notional = 5.0  # Giá trị tối thiểu của lệnh trên Binance là 5 USDT
+            order_value = position_size * current_price
+            
+            if order_value < min_notional:
+                # Tính lại kích thước để đạt giá trị tối thiểu, cộng thêm 5% để đảm bảo
+                min_size = (min_notional * 1.05) / current_price
+                # Làm tròn lại theo độ chính xác yêu cầu
+                position_size = round(min_size, precision)
+                logger.warning(f"Điều chỉnh kích thước vị thế từ {adjusted_size:.6f} lên {position_size:.6f} để đáp ứng yêu cầu tối thiểu")
+            
+            logger.debug(f"Kích thước vị thế đã tính: {position_size} (đã tính phí), giá trị ước tính: {position_size * current_price:.2f} USDT")
+            return position_size if position_size > 0 else self._get_minimum_safe_quantity(symbol)
         except Exception as e:
             logger.error(f"Lỗi khi tính kích thước vị thế: {e}")
-            return 0.001
+            return self._get_minimum_safe_quantity(symbol)
+    
+    def _get_minimum_safe_quantity(self, symbol):
+        """Trả về kích thước vị thế tối thiểu an toàn cho symbol"""
+        try:
+            # Lấy giá hiện tại
+            current_price = self.market_controller.get_current_price() if self.market_controller else 0
+            if current_price is None or current_price <= 0:
+                logger.warning(f"Không thể lấy giá hiện tại cho {symbol}, sử dụng giá trị mặc định an toàn")
+                return 5.0  # Giá trị mặc định an toàn
+            
+            # Tính kích thước tối thiểu để đạt 6 USDT (thêm 20% để đảm bảo)
+            min_notional = 6.0  # 5 USDT + 20% biên an toàn
+            min_quantity = min_notional / current_price
+            
+            # Làm tròn theo độ chính xác yêu cầu
+            precision = self._get_quantity_precision(symbol)
+            safe_quantity = round(min_quantity, precision)
+            
+            logger.info(f"Sử dụng kích thước vị thế tối thiểu an toàn: {safe_quantity} ({safe_quantity * current_price:.2f} USDT)")
+            return safe_quantity
+        except Exception as e:
+            logger.error(f"Lỗi khi tính kích thước tối thiểu an toàn: {e}")
+            # Trả về một giá trị đủ lớn để vượt qua min_notional
+            return 5.0
     
     def get_available_balance(self):
         """Lấy số dư khả dụng cho giao dịch"""
