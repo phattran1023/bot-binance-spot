@@ -1026,18 +1026,6 @@ class EnhancedStrategy(BaseStrategy):
         # Lưu tín hiệu trước đó
         previous_signal = self.signal
         
-        # Kiểm tra tín hiệu giả trước khi phân tích chi tiết
-        is_false_buy, buy_false_reason = self._is_false_signal(buy_signals, df, current)
-        is_false_sell, sell_false_reason = self._is_false_signal(sell_signals, df, current)
-        
-        if is_false_buy and buy_signals:
-            logger.warning(f"Phát hiện tín hiệu MUA giả: {buy_false_reason}")
-            buy_signals = []  # Xóa tất cả tín hiệu mua nếu là tín hiệu giả
-            
-        if is_false_sell and sell_signals:
-            logger.warning(f"Phát hiện tín hiệu BÁN giả: {sell_false_reason}")
-            sell_signals = []  # Xóa tất cả tín hiệu bán nếu là tín hiệu giả
-            
         # Loại bỏ các tín hiệu không ổn định
         filtered_buy_signals = [s for s in buy_signals if s != "Volume Spike"]
         filtered_sell_signals = [s for s in sell_signals if s != "Volume Spike"]
@@ -1050,41 +1038,23 @@ class EnhancedStrategy(BaseStrategy):
         min_buy_count = 2   # Yêu cầu ít nhất 2 tín hiệu mua
         min_sell_count = 2  # Yêu cầu ít nhất 2 tín hiệu bán
         
-        # Tính toán độ mạnh tín hiệu
-        buy_strength, buy_confidence = self._calculate_signal_strength(filtered_buy_signals, current)
-        sell_strength, sell_confidence = self._calculate_signal_strength(filtered_sell_signals, current)
-        
-        # Log chi tiết về độ mạnh tín hiệu
+        # Log chi tiết về số lượng tín hiệu
         if filtered_buy_signals:
-            logger.info(f"Độ mạnh tín hiệu MUA: {buy_strength:.2f}/10, độ tin cậy: {buy_confidence:.2f}")
+            logger.info(f"Số lượng tín hiệu MUA: {buy_count}")
         if filtered_sell_signals:
-            logger.info(f"Độ mạnh tín hiệu BÁN: {sell_strength:.2f}/10, độ tin cậy: {sell_confidence:.2f}")
+            logger.info(f"Số lượng tín hiệu BÁN: {sell_count}")
         
         # Xác định tín hiệu mới với yêu cầu cao hơn
         new_signal = "HOLD"
         
         # Quy tắc ra quyết định mới:
         if buy_count >= min_buy_count and buy_count > sell_count:
-            # Phải có ít nhất 2 tín hiệu mua và độ tin cậy đủ cao
-            if buy_confidence >= 0.6:  # Yêu cầu độ tin cậy tối thiểu 60%
-                new_signal = "BUY"
-                logger.info(f"Xác nhận tín hiệu MUA với {buy_count} tín hiệu và độ tin cậy {buy_confidence:.2f}")
-            else:
-                logger.warning(f"Bỏ qua tín hiệu MUA do độ tin cậy thấp: {buy_confidence:.2f}")
-                
+            new_signal = "BUY"
+            logger.info(f"Xác nhận tín hiệu MUA với {buy_count} tín hiệu")
         elif sell_count >= min_sell_count and sell_count > buy_count:
-            # Phải có ít nhất 2 tín hiệu bán và độ tin cậy đủ cao
-            if sell_confidence >= 0.6:
-                new_signal = "SELL"
-                logger.info(f"Xác nhận tín hiệu BÁN với {sell_count} tín hiệu và độ tin cậy {sell_confidence:.2f}")
-            else:
-                logger.warning(f"Bỏ qua tín hiệu BÁN do độ tin cậy thấp: {sell_confidence:.2f}")
-                
-        # Trường hợp đặc biệt - tín hiệu rất mạnh
-        elif sell_count >= 1 and sell_strength >= 8.0 and sell_confidence >= 0.8:
             new_signal = "SELL"
-            logger.warning(f"Phát hiện tín hiệu BÁN mạnh đặc biệt ({sell_strength:.2f}/10) với độ tin cậy cao ({sell_confidence:.2f})")
-            
+            logger.info(f"Xác nhận tín hiệu BÁN với {sell_count} tín hiệu")
+                
         # So sánh tín hiệu hiện tại với tín hiệu trước đó
         signal_consistent = False
         
@@ -1129,14 +1099,6 @@ class EnhancedStrategy(BaseStrategy):
         self.last_sell_signals = filtered_sell_signals.copy()
         self.last_signal_type = new_signal
         
-        # THÊM MỚI: Lưu độ mạnh tín hiệu để quyết định mức độ đóng vị thế
-        if new_signal == "SELL":
-            self.sell_signal_strength = sell_strength
-            self.sell_signal_confidence = sell_confidence
-        else:
-            self.sell_signal_strength = 0
-            self.sell_signal_confidence = 0
-            
         # Chỉ phát tín hiệu khi đã có đủ xác nhận liên tiếp
         if self.confirmation_count >= self.min_confirmation:
             self.signal = new_signal
@@ -1174,162 +1136,6 @@ class EnhancedStrategy(BaseStrategy):
         )
         # Chuyển đổi giá trị -100 thành 1
         df['bearish_engulfing'] = np.where(df['bearish_engulfing'] < 0, 1, 0)
-    
-    def _calculate_signal_strength(self, signals, current):
-        """
-        Tính toán độ mạnh của tín hiệu dựa trên loại tín hiệu và các yếu tố khác
-        
-        Args:
-            signals: Danh sách các tín hiệu
-            current: Dữ liệu hiện tại
-            
-        Returns:
-            tuple: (strength, confidence) - độ mạnh (thang điểm 1-10) và độ tin cậy (0-1)
-        """
-        if not signals:
-            return 0, 0
-            
-        # Trọng số cho từng loại tín hiệu
-        signal_weights = {
-            "MA Crossover": 2.0,            # Đường MA cắt nhau - độ tin cậy trung bình
-            "RSI Oversold": 2.5,            # RSI thoát khỏi vùng quá bán - độ tin cậy cao
-            "RSI Overbought": 2.5,          # RSI thoát khỏi vùng quá mua - độ tin cậy cao
-            "MACD Crossover": 2.0,          # MACD cắt Signal - độ tin cậy trung bình
-            "BB Lower Bounce": 2.0,         # Giá bật lên từ Band dưới - độ tin cậy trung bình
-            "BB Upper Rejection": 2.0,      # Giá bật xuống từ Band trên - độ tin cậy trung bình
-            "Volume Spike": 1.5,            # Khối lượng tăng đột biến - độ tin cậy thấp
-            "Above Trend MA": 1.0,          # Giá trên MA dài hạn - độ tin cậy thấp
-            "Below Trend MA": 1.0,          # Giá dưới MA dài hạn - độ tin cậy thấp
-            "Bullish Engulfing": 2.5,       # Mô hình nến nuốt chửng tăng - độ tin cậy cao
-            "Bearish Engulfing": 2.5,       # Mô hình nến nuốt chửng giảm - độ tin cậy cao
-            "Hammer": 2.0,                  # Mô hình nến búa - độ tin cậy trung bình
-            "Shooting Star": 2.0            # Mô hình nến sao băng - độ tin cậy trung bình
-        }
-        
-        # Tính tổng trọng số và điểm
-        total_strength = 0
-        total_weight = 0
-        
-        for signal in signals:
-            weight = signal_weights.get(signal, 1.0)
-            total_strength += weight
-            total_weight += 1
-        
-        # Phân tích khối lượng để xác định độ mạnh tín hiệu
-        volume_multiplier = 1.0  # Hệ số nhân mặc định
-        
-        # Kiểm tra khối lượng giao dịch so với trung bình 
-        if 'volume_trend' in current and current['volume_trend'] > 2.0:
-            # Khối lượng gấp đôi bình thường - tăng 50% độ mạnh tín hiệu
-            volume_multiplier = 1.5
-            logger.info(f"Phát hiện khối lượng giao dịch cao (x{current['volume_trend']:.2f}), tăng độ mạnh tín hiệu")
-        elif 'volume_trend' in current and current['volume_trend'] > 1.5:
-            # Khối lượng cao hơn bình thường 50% - tăng 30% độ mạnh tín hiệu 
-            volume_multiplier = 1.3
-            logger.info(f"Phát hiện khối lượng giao dịch tăng (x{current['volume_trend']:.2f}), tăng độ mạnh tín hiệu")
-        
-        # Tính độ mạnh trung bình trên thang điểm 10
-        base_strength = (total_strength / max(1, total_weight)) * 3.33  # Chuyển đổi thang điểm
-        
-        # Áp dụng hệ số nhân khối lượng
-        final_strength = min(10, base_strength * volume_multiplier)  # Giới hạn tối đa là 10
-        
-        # Tính độ tin cậy dựa trên số lượng và đa dạng tín hiệu
-        # Số tín hiệu càng nhiều và đa dạng => độ tin cậy càng cao
-        unique_signal_types = len(set([s.split()[0] for s in signals]))  # Đếm số loại tín hiệu khác nhau
-        confidence = min(1.0, (0.4 * len(signals) + 0.6 * unique_signal_types) / 5)
-        
-        return final_strength, confidence
-    
-    def _is_false_signal(self, signals, df, current):
-        """
-        Kiểm tra các điều kiện để phát hiện tín hiệu giả
-        
-        Args:
-            signals (list): Danh sách tín hiệu cần kiểm tra
-            df (DataFrame): DataFrame chứa dữ liệu lịch sử
-            current (Series): Dữ liệu hiện tại
-            
-        Returns:
-            tuple: (is_false, reason) - tín hiệu giả hay không và lý do
-        """
-        # Nếu không có tín hiệu, không cần kiểm tra
-        if not signals:
-            return False, None
-            
-        # Kiểm tra khối lượng giao dịch quá thấp
-        avg_volume = df['volume'].tail(60).mean()
-        volume_ratio = current['volume'] / avg_volume
-        if current['volume'] < avg_volume * 0.30:  # Khối lượng < 30% trung bình 60 nến gần nhất
-            return True, f"Khối lượng giao dịch quá thấp ({current['volume']:.2f} < {avg_volume * 0.30:.2f}, {volume_ratio:.2%} của trung bình)"
-            
-        # Kiểm tra biến động giá quá nhỏ
-        recent_candles = df.tail(3)
-        price_range = (recent_candles['high'].max() - recent_candles['low'].min()) / current['close'] * 100
-        if price_range < 0.1:  # Biến động < 0.1%
-            return True, f"Biến động giá quá nhỏ ({price_range:.4f}% < 0.1%)"
-
-        # Kiểm tra divergence (phân kỳ) giữa giá và các chỉ báo
-        if current['rsi'] > 70 and current['macd'] < current['macd_signal']:
-            return True, f"Phân kỳ âm RSI/MACD (RSI: {current['rsi']:.2f}, MACD: {current['macd']:.6f} < Signal: {current['macd_signal']:.6f})"
-        if current['rsi'] < 30 and current['macd'] > current['macd_signal']:
-            return True, f"Phân kỳ dương RSI/MACD (RSI: {current['rsi']:.2f}, MACD: {current['macd']:.6f} > Signal: {current['macd_signal']:.6f})"
-
-        # Kiểm tra điều kiện thị trường hỗn loạn
-        ma_diff_ratio = abs(current['ma_short'] - current['ma_long']) / current['ma_long']
-        if ma_diff_ratio < 0.0005:
-            # MA quá gần nhau, thị trường đi ngang
-            return True, f"MA quá gần nhau, tín hiệu không rõ ràng (chênh lệch: {ma_diff_ratio:.6%})"
-            
-        # THÊM MỚI: Kiểm tra vùng hỗ trợ/kháng cự
-        if 'near_support' in current and 'near_resistance' in current:
-            # Tín hiệu MUA gần vùng kháng cự (có nguy cơ giá không vượt qua được)
-            if "BUY" in signals[0] and current['near_resistance'] and current['resistance_distance'] < 0.005:
-                return True, f"Tín hiệu MUA đang gần vùng kháng cự {current['nearest_resistance']:.6f} (khoảng cách: {current['resistance_distance']:.2%})"
-                
-            # Tín hiệu BÁN gần vùng hỗ trợ (có nguy cơ giá bật ngược lên)
-            if "SELL" in signals[0] and current['near_support'] and current['support_distance'] < 0.005:
-                return True, f"Tín hiệu BÁN đang gần vùng hỗ trợ {current['nearest_support']:.6f} (khoảng cách: {current['support_distance']:.2%})"
-                
-            # Tăng độ tin cậy cho tín hiệu MUA ở vùng hỗ trợ và BÁN ở vùng kháng cự 
-            # => không coi là tín hiệu giả, ngược lại còn tốt
-        
-        # Kiểm tra thêm xem giá hiện tại có phá vỡ vùng hỗ trợ/kháng cự quan trọng không
-        if hasattr(self, 'support_levels') and hasattr(self, 'resistance_levels'):
-            # Lấy mức giá trước đó để kiểm tra sự phá vỡ
-            previous_close = df['close'].iloc[-2]
-            
-            # Kiểm tra xem các vùng hỗ trợ/kháng cự quan trọng có vừa bị phá vỡ không
-            from utils.technical_indicators import TechnicalIndicators as ti
-            
-            # Kiểm tra phá vỡ kháng cự
-            _, nearest_resistance, _ = ti.is_near_level(previous_close, self.resistance_levels, 0.01)
-            if nearest_resistance is not None and previous_close < nearest_resistance and current['close'] > nearest_resistance:
-                # Vừa phá vỡ kháng cự - tín hiệu MUA có thể tốt hơn
-                logger.info(f"Giá vừa phá vỡ vùng kháng cự {nearest_resistance:.6f}")
-                
-            # Kiểm tra phá vỡ hỗ trợ 
-            _, nearest_support, _ = ti.is_near_level(previous_close, self.support_levels, 0.01)
-            if nearest_support is not None and previous_close > nearest_support and current['close'] < nearest_support:
-                # Vừa phá vỡ hỗ trợ - tín hiệu BÁN có thể tốt hơn
-                logger.info(f"Giá vừa phá vỡ vùng hỗ trợ {nearest_support:.6f}")
-
-        # Kiểm tra xung đột với xu hướng từ đa khung thời gian
-        if self.multi_tf_enabled and 'mtf_trend_direction' in current and 'mtf_trend_strength' in current:
-            mtf_trend_direction = current['mtf_trend_direction']
-            mtf_trend_strength = current['mtf_trend_strength']
-            
-            # Kiểm tra xung đột với xu hướng mạnh từ đa khung thời gian
-            if mtf_trend_strength > 60:  # Xu hướng mạnh (>60%)
-                if "BUY" in signals[0] and mtf_trend_direction < -0.5:
-                    # Tín hiệu MUA trong xu hướng giảm mạnh từ đa khung thời gian
-                    return True, f"Tín hiệu MUA xung đột với xu hướng giảm mạnh từ đa khung thời gian (sức mạnh: {mtf_trend_strength:.2f}%)"
-                    
-                if "SELL" in signals[0] and mtf_trend_direction > 0.5:
-                    # Tín hiệu BÁN trong xu hướng tăng mạnh từ đa khung thời gian
-                    return True, f"Tín hiệu BÁN xung đột với xu hướng tăng mạnh từ đa khung thời gian (sức mạnh: {mtf_trend_strength:.2f}%)"
-        
-        return False, None
     
     def get_signal(self):
         """Trả về tín hiệu giao dịch hiện tại"""
