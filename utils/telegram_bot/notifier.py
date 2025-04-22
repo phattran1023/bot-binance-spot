@@ -227,13 +227,33 @@ class TelegramNotifier:
                 ('help', 'Hiển thị trợ giúp')
             ]
             
+            # Check if commands need to be updated
+            try:
+                # Get current commands from Telegram
+                from telegram import BotCommand
+                current_commands = self.bot.get_my_commands()
+                
+                # Check if commands match the current set
+                current_commands_dict = {cmd.command: cmd.description for cmd in current_commands}
+                commands_dict = {cmd[0]: cmd[1] for cmd in commands}
+                
+                # If commands are identical, no need to update
+                if current_commands_dict == commands_dict and len(current_commands) == len(commands):
+                    logger.debug("Bot commands không thay đổi và không cần cập nhật")
+                    return True
+                
+                logger.info("Bot commands đã thay đổi, tiến hành cập nhật ...")
+            except Exception as e:
+                # If we can't get current commands, just set them
+                logger.debug(f"Could not check existing commands, will set them: {e}")
+            
             # Convert to BotCommand objects
             from telegram import BotCommand
             bot_commands = [BotCommand(command, description) for command, description in commands]
             
             # Set commands for the bot
             self.bot.set_my_commands(bot_commands)
-            logger.info(f"Successfully set {len(commands)} bot commands for command suggestions")
+            logger.info(f"Đăng ký {len(bot_commands)} bot commands thành công")
             return True
             
         except Exception as e:
@@ -258,7 +278,7 @@ class TelegramNotifier:
             return False
             
         return self.message_handlers.send_trade_signal(
-            self.send_notification,  # Pass the send_notification method as callback
+            self.send_notification,
             symbol, 
             signal_type, 
             entry_price, 
@@ -273,7 +293,7 @@ class TelegramNotifier:
             return False
             
         return self.message_handlers.send_position_update(
-            self.send_notification,  # Pass the send_notification method as callback
+            self.send_notification,
             symbol, 
             action, 
             entry_price, 
@@ -292,7 +312,7 @@ class TelegramNotifier:
             return False
             
         return self.message_handlers.send_system_notification(
-            self.send_notification,  # Pass the send_notification method as callback
+            self.send_notification,
             notification_type, 
             message, 
             severity

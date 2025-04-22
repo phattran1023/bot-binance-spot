@@ -1,17 +1,13 @@
 import os
-import sys
 import threading
 import pandas as pd
-import matplotlib.pyplot as plt
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, 
                             QLabel, QComboBox, QSpinBox, QDoubleSpinBox, 
                             QCheckBox, QProgressBar, QGroupBox, QTabWidget,
-                            QTableWidget, QTableWidgetItem, QHeaderView, 
                             QMessageBox, QFileDialog, QTextEdit, QFormLayout)
-from PyQt5.QtCore import Qt, pyqtSignal, QTimer
+from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QFont
 
-from gui.utils import create_separator, create_group
 from utils.logger import logger
 
 class OptimizationWidget(QWidget):
