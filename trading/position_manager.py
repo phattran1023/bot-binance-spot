@@ -156,6 +156,16 @@ class PositionManager:
         self.positions_file = "data/positions.json"
         self.trade_executor = trade_executor  # Thêm TradeExecutor để thực hiện lệnh bán thực tế
         self.load_positions()
+        # Thêm lock để đồng bộ hóa các thao tác với position
+        import threading
+        self.lock = threading.RLock()
+        # Khởi tạo thêm các biến tracking
+        self.closed_positions = {}
+        self.last_position_time = {}
+        self.trade_count = 0
+        self.win_count = 0
+        self.loss_count = 0
+        self.total_pnl = 0.0
     
     def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=False, fee=0):
         """Tạo vị thế mới"""
@@ -165,6 +175,22 @@ class PositionManager:
         self.save_positions()
         
         logger.info(f"Vị thế mới được tạo cho {symbol}: {position.position_id}")
+        
+        # Send Telegram notification about position opening
+        from bot_controller import BotController
+        if hasattr(BotController, 'instance') and BotController.instance:
+            bot_controller = BotController.instance
+            if hasattr(bot_controller, 'telegram_notifier') and bot_controller.telegram_notifier and bot_controller.telegram_notifier.enabled:
+                # Send position update notification
+                bot_controller.telegram_notifier.send_position_update(
+                    symbol=position.symbol,
+                    action="OPENED",
+                    entry_price=position.entry_price,
+                    quantity=position.quantity,
+                    stop_loss=position.stop_loss,
+                    take_profit=position.take_profit
+                )
+        
         return position
     
     def close_position(self, position_id, current_price, reason="", close_type="Normal"):
@@ -197,33 +223,32 @@ class PositionManager:
                 return None
             
             with self.lock:
-                # Check if position exists
-                if position_id not in self.positions:
+                # Tìm vị thế theo position_id
+                position = self.get_position_by_id(position_id)
+                
+                if not position:
                     logger.warning(f"Position {position_id} not found - cannot close")
                     return None
                 
-                # Get position details
-                position = self.positions[position_id]
-                
                 # Set closed price and time
-                position.closed_price = current_price
-                position.closed_time = datetime.now()
-                position.close_reason = reason
-                position.close_type = close_type
+                position.exit_price = current_price
+                position.exit_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                position.exit_reason = reason or position.exit_reason or close_type
+                position.status = "CLOSED"
                 
                 # Calculate profit/loss
-                profit_loss = position.calculate_profit_loss()
-                position.profit_loss = profit_loss
+                profit_loss = (current_price - position.entry_price) * position.quantity - (position.fee or 0)
                 
-                # Move from open to closed positions
-                self.closed_positions[position_id] = position
+                # Lưu vị thế đã đóng
+                position_dict = position.to_dict()
+                self.closed_positions[position_id] = position_dict
                 symbol = position.symbol
                 
                 # Update last trade time for the symbol
                 self.last_position_time[symbol] = datetime.now()
                 
                 # Remove from open positions
-                del self.positions[position_id]
+                self.positions = [p for p in self.positions if p.position_id != position_id]
                 
                 # Update trade count and total P/L
                 self.trade_count += 1
@@ -236,8 +261,9 @@ class PositionManager:
                     self.loss_count += 1
                 
                 # Calculate net profit percentage
-                if hasattr(position, 'entry_cost') and position.entry_cost > 0:
-                    profit_percent = (profit_loss / position.entry_cost) * 100
+                entry_cost = position.entry_price * position.quantity
+                if entry_cost > 0:
+                    profit_percent = (profit_loss / entry_cost) * 100
                 else:
                     profit_percent = 0
                     
@@ -259,15 +285,18 @@ class PositionManager:
                             symbol=position.symbol,
                             action="CLOSED",
                             entry_price=position.entry_price,
-                            close_price=position.closed_price,
+                            close_price=current_price,
                             quantity=position.quantity,
                             profit_loss=profit_loss,
                             profit_loss_pct=profit_percent,
                             close_reason=reason or close_type
                         )
                 
+                # Lưu thay đổi
+                self.save_positions()
+                
                 # Return position details
-                return self.position_to_dict(position)
+                return position_dict
         except Exception as e:
             logger.error(f"Error closing position {position_id}: {str(e)}")
             return None

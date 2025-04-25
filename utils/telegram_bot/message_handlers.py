@@ -185,6 +185,11 @@ class MessageHandlers:
         severity : str, optional
             Severity level (info, warning, error)
         """
+        # Skip notification for Binance "insufficient balance" errors (code -2010)
+        if "insufficient balance" in message.lower() or "-2010" in message:
+            logger.info(f"Skipping Telegram notification for insufficient balance error: {message}")
+            return False
+            
         # Emoji based on severity
         severity_emoji = "ℹ️"
         if severity.lower() == "warning":

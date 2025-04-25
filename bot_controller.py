@@ -444,6 +444,18 @@ class BotController:
                                     order['orderId'], fee=fee_amount
                                 )
                                 
+                                # Send notification about position opening
+                                if self.telegram_notifier and self.telegram_notifier.enabled:
+                                    self.telegram_notifier.send_position_update(
+                                        symbol=symbol, 
+                                        action="OPENED",
+                                        entry_price=entry_price,
+                                        quantity=actual_quantity,
+                                        stop_loss=position.stop_loss,
+                                        take_profit=position.take_profit,
+                                        risk_reward=position.risk_reward if hasattr(position, 'risk_reward') else None
+                                    )
+                                
                                 logger.important(f"Giá vào lệnh: {entry_price}, Stop Loss: {position.stop_loss}, Take Profit: {position.take_profit}, Phí: {fee_amount}")
                         
                         elif position_size and analysis['signal'] == 'SELL':
