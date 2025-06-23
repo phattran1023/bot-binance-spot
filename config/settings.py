@@ -10,11 +10,6 @@ class Config:
     API_KEY = os.getenv('BINANCE_API_KEY')
     API_SECRET = os.getenv('BINANCE_API_SECRET')
     
-    # Telegram Bot Configuration
-    TELEGRAM_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
-    TELEGRAM_CHAT_IDS = []
-    TELEGRAM_ENABLED = True  # Enable Telegram notifications by default
-    
     # Trading Configuration
     # Trading Parameters
     TRADING_SYMBOL = 'DOGEUSDT'

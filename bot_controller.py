@@ -16,8 +16,6 @@ from strategies.strategy_factory import StrategyFactory
 from analysis.advanced_analyzer import AdvancedAnalyzer
 from adaptive.adaptive_integration import AdaptiveIntegration
 from adaptive.timing_optimizer import TimingOptimizer
-from utils.telegram_bot import TelegramNotifier
-
 class BotController:
     def __init__(self):
         # Trạng thái của bot
@@ -28,12 +26,8 @@ class BotController:
         self.recent_signals = deque(maxlen=20)  # Lưu 20 tín hiệu gần nhất
         self.ws_client = None
         self.strategy = None
-        
-        # Khởi tạo advanced analyzer
+          # Khởi tạo advanced analyzer
         self.advanced_analyzer = AdvancedAnalyzer()
-        
-        # Khởi tạo Telegram Notifier
-        self.telegram_notifier = TelegramNotifier() if Config.TELEGRAM_ENABLED else None
         
         # Kết nối và khởi tạo các controller con
         self.connect()
@@ -46,13 +40,8 @@ class BotController:
         
         # Khởi tạo TimingOptimizer
         self.timing_optimizer = TimingOptimizer(self)
-        
-        # Lưu thời điểm bắt đầu
+          # Lưu thời điểm bắt đầu
         self.start_time = datetime.now()
-        
-        # Đăng ký BotController với TelegramNotifier nếu đã bật
-        if self.telegram_notifier:
-            self.telegram_notifier.register_bot_controller(self)
     
     def connect(self):
         """Kết nối tới Binance API"""
@@ -235,8 +224,7 @@ class BotController:
                 
                 # Debug: In thông tin về các nến đang nhận được
                 logger.debug(f"WebSocket: Nhận dữ liệu {symbol} | Close: {close} | Is closed: {is_closed}")
-                
-                # Nếu nến đóng, phân tích và tạo tín hiệu
+                  # Nếu nến đóng, phân tích và tạo tín hiệu
                 if is_closed:
                     logger.info(f"Phát hiện nến đóng cho {symbol}: {close} | H: {high} | L: {low}")
                     self._analyze_and_trade(symbol)
@@ -253,28 +241,12 @@ class BotController:
             # Kiểm tra biến động thị trường cao bất thường
             if self.market_controller.detect_high_volatility(symbol):
                 logger.important(f"⚠️ Phát hiện biến động thị trường cao cho {symbol}, tạm dừng giao dịch tự động")
-                
-                # Send system notification about high volatility
-                if self.telegram_notifier and self.telegram_notifier.enabled:
-                    self.telegram_notifier.send_system_notification(
-                        notification_type="HIGH_VOLATILITY",
-                        message=f"Phát hiện biến động thị trường cao cho {symbol}, tạm dừng giao dịch tự động",
-                        severity="warning"
-                    )
                 return
             
             # Kiểm tra drawdown tài khoản
             if self.trade_controller.is_drawdown_limit_exceeded():
                 drawdown_info = self.trade_controller.get_account_drawdown()
                 logger.important(f"⚠️ Đã đạt giới hạn drawdown tài khoản: {drawdown_info['drawdown_pct']:.2f}% > {drawdown_info['max_drawdown']:.2f}%. Tạm dừng giao dịch tự động")
-                
-                # Send system notification about drawdown limit exceeded
-                if self.telegram_notifier and self.telegram_notifier.enabled:
-                    self.telegram_notifier.send_system_notification(
-                        notification_type="DRAWDOWN_LIMIT_EXCEEDED",
-                        message=f"Đã đạt giới hạn drawdown tài khoản: {drawdown_info['drawdown_pct']:.2f}% > {drawdown_info['max_drawdown']:.2f}%. Tạm dừng giao dịch tự động",
-                        severity="warning"
-                    )
                 return
             
             # Kiểm tra thời điểm giao dịch trước khi phân tích
@@ -335,22 +307,9 @@ class BotController:
                 # Tự động lưu tín hiệu vào JSON sau mỗi 100 tín hiệu
                 if len(self.recent_signals) % 100 == 0:
                     self.save_signals_to_json()
-                
-                # Log tín hiệu quan trọng
+                  # Log tín hiệu quan trọng
                 if analysis['signal'] in ['BUY', 'SELL']:
                     logger.important(f"📊 PHÁT HIỆN TÍN HIỆU {analysis['signal']} cho {symbol} tại giá {self.market_controller.get_current_price()}")
-                    
-                    # Gửi thông báo Telegram về tín hiệu mới
-                    if self.telegram_notifier and self.telegram_notifier.enabled:
-                        current_price = self.market_controller.get_current_price()
-                        self.telegram_notifier.send_trade_signal(
-                            symbol=symbol,
-                            signal_type=analysis['signal'],
-                            entry_price=current_price,
-                            target_price=None,  # Có thể tính toán từ vị thế nếu cần
-                            stop_loss=None,     # Có thể tính toán từ vị thế nếu cần
-                            risk_reward=None    # Có thể tính toán nếu có target và stop loss
-                        )
                     
                     # Ghi log thông tin MA nếu có
                     if 'short_ma' in analysis and 'long_ma' in analysis:
@@ -442,20 +401,7 @@ class BotController:
                                 self.trade_controller.trade_tracker.add_trade(
                                     symbol, 'BUY', actual_quantity, entry_price, 
                                     order['orderId'], fee=fee_amount
-                                )
-                                
-                                # Send notification about position opening
-                                if self.telegram_notifier and self.telegram_notifier.enabled:
-                                    self.telegram_notifier.send_position_update(
-                                        symbol=symbol, 
-                                        action="OPENED",
-                                        entry_price=entry_price,
-                                        quantity=actual_quantity,
-                                        stop_loss=position.stop_loss,
-                                        take_profit=position.take_profit,
-                                        risk_reward=position.risk_reward if hasattr(position, 'risk_reward') else None
-                                    )
-                                
+                                )                                
                                 logger.important(f"Giá vào lệnh: {entry_price}, Stop Loss: {position.stop_loss}, Take Profit: {position.take_profit}, Phí: {fee_amount}")
                         
                         elif position_size and analysis['signal'] == 'SELL':
@@ -490,44 +436,11 @@ class BotController:
                             
                             if closed_count > 0:
                                 logger.important(f"💰 {self._get_mode_indicator()} Đã đóng {closed_count} vị thế cho {symbol} tại giá {self.market_controller.get_current_price()}")
-                                
-                                # Send notification about position closing
-                                if self.telegram_notifier and self.telegram_notifier.enabled:
-                                    current_price = self.market_controller.get_current_price()
-                                    # Get closed positions to calculate total profit
-                                    closed_positions = self.position_controller.get_closed_positions(symbol)
-                                    # Calculate total profit from recently closed positions (last closed_count positions)
-                                    total_profit = sum([p.profit for p in closed_positions[-closed_count:] if hasattr(p, 'profit')])
-                                    
-                                    self.telegram_notifier.send_position_update(
-                                        symbol=symbol,
-                                        action="CLOSED",
-                                        exit_price=current_price,
-                                        quantity=None,
-                                        profit=total_profit,
-                                        closed_count=closed_count
-                                    )
                     except Exception as e:
                         logger.error(f"Lỗi khi đóng vị thế thông minh: {e}")
-                        
-                        # Send error notification
-                        if self.telegram_notifier and self.telegram_notifier.enabled:
-                            self.telegram_notifier.send_system_notification(
-                                notification_type="ERROR",
-                                message=f"Lỗi khi đóng vị thế: {str(e)}",
-                                severity="error"
-                            )
                 
         except Exception as e:
             logger.error(f"Error in analyze_and_trade: {e}")
-            
-            # Send error notification for exceptions in analyze_and_trade
-            if hasattr(self, 'telegram_notifier') and self.telegram_notifier and self.telegram_notifier.enabled:
-                self.telegram_notifier.send_system_notification(
-                    notification_type="ERROR",
-                    message=f"Lỗi trong phân tích và giao dịch: {str(e)}",
-                    severity="error"
-                )
     
     def reinitialize_strategy(self):
         """Khởi tạo lại chiến lược với tham số mới từ Config"""

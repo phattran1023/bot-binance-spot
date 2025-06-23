@@ -146,7 +146,9 @@ class TradeController:
                 # Bỏ qua nếu không có API key hoặc đang trong chế độ demo
                 return
             
-            orders = self.client.get_open_orders(symbol=Config.TRADING_SYMBOL)
+            # Sử dụng _request_with_time_sync để tự động xử lý lỗi timestamp
+            from utils.api_retry import _request_with_time_sync
+            orders = _request_with_time_sync(self.client, 'get_open_orders', symbol=Config.TRADING_SYMBOL)
             self.open_orders = orders
             
             # Log nếu có lệnh đang mở
@@ -154,6 +156,11 @@ class TradeController:
                 logger.info(f"Có {len(orders)} lệnh đang mở cho {Config.TRADING_SYMBOL}")
         except Exception as e:
             logger.error(f"Lỗi cập nhật lệnh đang mở: {e}")
+            # Thử đồng bộ hóa thời gian nếu gặp lỗi
+            if isinstance(e, Exception) and "Timestamp for this request" in str(e):
+                from gui.utils import sync_binance_time
+                if sync_binance_time(self.client):
+                    logger.info("Đã đồng bộ hóa thời gian với Binance sau lỗi timestamp")
     
     def get_current_price(self):
         """Lấy giá hiện tại thông qua market_controller"""

@@ -176,21 +176,6 @@ class PositionManager:
         
         logger.info(f"Vị thế mới được tạo cho {symbol}: {position.position_id}")
         
-        # Send Telegram notification about position opening
-        from bot_controller import BotController
-        if hasattr(BotController, 'instance') and BotController.instance:
-            bot_controller = BotController.instance
-            if hasattr(bot_controller, 'telegram_notifier') and bot_controller.telegram_notifier and bot_controller.telegram_notifier.enabled:
-                # Send position update notification
-                bot_controller.telegram_notifier.send_position_update(
-                    symbol=position.symbol,
-                    action="OPENED",
-                    entry_price=position.entry_price,
-                    quantity=position.quantity,
-                    stop_loss=position.stop_loss,
-                    take_profit=position.take_profit
-                )
-        
         return position
     
     def close_position(self, position_id, current_price, reason="", close_type="Normal"):
@@ -275,23 +260,6 @@ class PositionManager:
                     emoji = "🔴"
                     logger.important(f"{emoji} Closed position with LOSS: {profit_loss:.5f} USDT ({profit_percent:.2f}%)")
                     
-                # Send Telegram notification about position closure
-                from bot_controller import BotController
-                if hasattr(BotController, 'instance') and BotController.instance:
-                    bot_controller = BotController.instance
-                    if hasattr(bot_controller, 'telegram_notifier') and bot_controller.telegram_notifier and bot_controller.telegram_notifier.enabled:
-                        # Send position update notification
-                        bot_controller.telegram_notifier.send_position_update(
-                            symbol=position.symbol,
-                            action="CLOSED",
-                            entry_price=position.entry_price,
-                            close_price=current_price,
-                            quantity=position.quantity,
-                            profit_loss=profit_loss,
-                            profit_loss_pct=profit_percent,
-                            close_reason=reason or close_type
-                        )
-                
                 # Lưu thay đổi
                 self.save_positions()
                 

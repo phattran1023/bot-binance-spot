@@ -36,6 +36,8 @@ class ParameterOptimizer:
         self.objective = objective
         self.elite_ratio = elite_ratio
         self.parallel_workers = parallel_workers
+        self.cancel_flag = False  # Cờ để dừng quá trình tối ưu hóa giữa chừng
+        self.generation_stats = []  # Lưu thống kê về mỗi thế hệ
         logger.info(f"Khởi tạo ParameterOptimizer với quần thể {population_size}, {generations} thế hệ, sử dụng {parallel_workers} luồng")
     
     def _evaluate_population(self, population):
@@ -210,6 +212,11 @@ class ParameterOptimizer:
         
         return mutated
         
+    def cancel_optimization(self):
+        """Đặt cờ hủy để dừng quá trình tối ưu hóa"""
+        self.cancel_flag = True
+        logger.info("Đã gửi tín hiệu hủy quá trình tối ưu hóa")
+    
     def run(self, fitness_function):
         """
         Chạy thuật toán di truyền để tìm bộ tham số tối ưu
@@ -227,6 +234,10 @@ class ParameterOptimizer:
         import random
         import time
         
+        # Reset cờ hủy và thống kê
+        self.cancel_flag = False
+        self.generation_stats = []
+        
         # Lưu lại hàm fitness
         self.fitness_function = fitness_function
         
@@ -243,12 +254,33 @@ class ParameterOptimizer:
         
         # Vòng lặp chính
         for generation in range(self.generations):
+            # Kiểm tra cờ hủy - nếu đã được đặt thì dừng quá trình tối ưu
+            if self.cancel_flag:
+                logger.info(f"Quá trình tối ưu bị hủy sau {generation} thế hệ")
+                # Lưu lại thống kê về thế hệ vừa xử lý
+                self.generation_stats.append({
+                    'generation': generation,
+                    'best_fitness': best_fitness if best_individual else float('-inf'),
+                    'was_cancelled': True,
+                    'avg_fitness': 0
+                })
+                break
+                
             # Đánh giá quần thể
             evaluated_population = self._evaluate_population(population)
             
             # Tìm cá thể tốt nhất trong thế hệ này
             current_best = evaluated_population[0]
             current_best_fitness = current_best[1]
+            
+            # Lưu thống kê về thế hệ
+            avg_fitness = sum(ind[1] for ind in evaluated_population) / len(evaluated_population)
+            self.generation_stats.append({
+                'generation': generation,
+                'best_fitness': current_best_fitness,
+                'avg_fitness': avg_fitness,
+                'best_params': current_best[0].copy()
+            })
             
             # Kiểm tra xem có cải tiến so với thế hệ trước không
             improved = False
@@ -262,7 +294,6 @@ class ParameterOptimizer:
                 no_improvement_count += 1
             
             # Log thông tin về thế hệ
-            avg_fitness = sum(ind[1] for ind in evaluated_population) / len(evaluated_population)
             logger.debug(f"Thế hệ {generation+1}/{self.generations} - "
                       f"Tốt nhất: {current_best_fitness:.4f}, Trung bình: {avg_fitness:.4f}")
             
@@ -302,15 +333,88 @@ class ParameterOptimizer:
             population = next_generation
         
         # Đánh giá lần cuối để đảm bảo không bỏ sót cá thể tốt
-        final_evaluated = self._evaluate_population(population)
-        final_best = final_evaluated[0]
-        if final_best[1] > best_fitness:
-            best_individual = final_best[0].copy()
-            best_fitness = final_best[1]
+        if not self.cancel_flag:
+            final_evaluated = self._evaluate_population(population)
+            final_best = final_evaluated[0]
+            if final_best[1] > best_fitness:
+                best_individual = final_best[0].copy()
+                best_fitness = final_best[1]
         
         # Thống kê thời gian thực thi
         execution_time = time.time() - start_time
-        logger.info(f"Quá trình tối ưu hoàn tất sau {execution_time:.2f} giây")
-        logger.info(f"Bộ tham số tối ưu: {best_individual}, điểm số: {best_fitness:.4f}")
         
-        return best_individual, best_fitness
+        if self.cancel_flag:
+            logger.info(f"Quá trình tối ưu bị hủy sau {execution_time:.2f} giây")
+            if best_individual:
+                logger.info(f"Bộ tham số tốt nhất đến thời điểm hủy: {best_individual}, điểm số: {best_fitness:.4f}")
+        else:
+            logger.info(f"Quá trình tối ưu hoàn tất sau {execution_time:.2f} giây")
+            logger.info(f"Bộ tham số tối ưu: {best_individual}, điểm số: {best_fitness:.4f}")
+        
+        # Đảm bảo luôn trả về tham số tốt nhất, ngay cả khi bị hủy
+        if best_individual:
+            return best_individual, best_fitness
+        else:
+            # Nếu chưa đánh giá được cá thể nào (hiếm gặp), trả về tham số mặc định
+            default_params = {}
+            for param, config in self.parameter_space.items():
+                if config['type'] == 'int':
+                    default_params[param] = (config['min'] + config['max']) // 2
+                else:
+                    default_params[param] = (config['min'] + config['max']) / 2
+            return default_params, float('-inf')
+    
+    def plot_convergence(self, save_path=None, show=False):
+        """
+        Vẽ đồ thị hội tụ của quá trình tối ưu hóa
+        
+        Parameters:
+        -----------
+        save_path : str, optional
+            Đường dẫn để lưu biểu đồ
+        show : bool, default=False
+            Hiển thị biểu đồ
+        """
+        try:
+            import matplotlib.pyplot as plt
+            import numpy as np
+            
+            if not self.generation_stats:
+                logger.warning("Không có dữ liệu về quá trình hội tụ để vẽ biểu đồ")
+                return
+                
+            generations = [stat['generation'] for stat in self.generation_stats]
+            best_fitness = [stat['best_fitness'] for stat in self.generation_stats]
+            avg_fitness = [stat['avg_fitness'] for stat in self.generation_stats]
+            
+            plt.figure(figsize=(10, 6))
+            plt.plot(generations, best_fitness, 'b-', label='Tốt nhất')
+            plt.plot(generations, avg_fitness, 'r-', label='Trung bình')
+            
+            plt.title(f'Hội tụ của thuật toán di truyền - {self.objective}')
+            plt.xlabel('Thế hệ')
+            plt.ylabel('Độ thích nghi')
+            plt.grid(True)
+            plt.legend()
+            
+            # Vẽ điểm đánh dấu điểm dừng nếu bị hủy
+            was_cancelled = any(stat.get('was_cancelled', False) for stat in self.generation_stats)
+            if was_cancelled:
+                cancel_gen = next((i for i, stat in enumerate(self.generation_stats) if stat.get('was_cancelled', False)), None)
+                if cancel_gen is not None:
+                    plt.scatter([generations[cancel_gen]], [best_fitness[cancel_gen]], color='red', s=100, zorder=5)
+                    plt.annotate('Cancelled', 
+                                xy=(generations[cancel_gen], best_fitness[cancel_gen]),
+                                xytext=(generations[cancel_gen]+0.5, best_fitness[cancel_gen]*1.05),
+                                arrowprops=dict(facecolor='red', shrink=0.05))
+            
+            if save_path:
+                plt.savefig(save_path, dpi=100, bbox_inches='tight')
+            
+            if show:
+                plt.show()
+            
+            plt.close()
+            
+        except Exception as e:
+            logger.error(f"Lỗi khi vẽ biểu đồ hội tụ: {e}")

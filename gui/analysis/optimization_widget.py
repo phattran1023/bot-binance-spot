@@ -213,6 +213,12 @@ class OptimizationWidget(QWidget):
         self.start_button.clicked.connect(self.start_optimization)
         button_layout.addWidget(self.start_button)
         
+        self.stop_button = QPushButton("Dừng Tối Ưu Hóa")
+        self.stop_button.setMinimumHeight(40)
+        self.stop_button.setEnabled(False)
+        self.stop_button.clicked.connect(self.stop_optimization)
+        button_layout.addWidget(self.stop_button)
+        
         self.apply_button = QPushButton("Áp Dụng Tham Số Tối Ưu")
         self.apply_button.setMinimumHeight(40)
         self.apply_button.setEnabled(False)
@@ -319,6 +325,9 @@ class OptimizationWidget(QWidget):
         self.apply_button.setEnabled(False)
         self.save_button.setEnabled(False)
         
+        # Kích hoạt nút dừng
+        self.stop_button.setEnabled(True)
+        
         # Cập nhật trạng thái
         self.progress_bar.setValue(0)
         self.status_label.setText("Đang chuẩn bị dữ liệu...")
@@ -327,6 +336,65 @@ class OptimizationWidget(QWidget):
         self.current_task = threading.Thread(target=self.optimization_task, args=(config,))
         self.current_task.daemon = True
         self.current_task.start()
+    
+    def stop_optimization(self):
+        """Dừng quá trình tối ưu hóa đang chạy"""
+        try:
+            # Kiểm tra xem có đang chạy tối ưu hóa hay không
+            if not self.current_task or not self.current_task.is_alive():
+                QMessageBox.information(self, "Thông báo", "Không có quá trình tối ưu hóa nào đang chạy")
+                return
+            
+            reply = QMessageBox.question(
+                self, 
+                "Xác nhận dừng tối ưu hóa", 
+                "Bạn có chắc chắn muốn dừng quá trình tối ưu hóa không? Kết quả tốt nhất hiện tại sẽ được giữ lại.",
+                QMessageBox.Yes | QMessageBox.No, 
+                QMessageBox.No
+            )
+            
+            if reply == QMessageBox.No:
+                return
+            
+            # Lấy access tới strategy và optimizer
+            strategy = self.bot_controller.strategy
+            
+            # Gửi tín hiệu hủy đến optimizer
+            if hasattr(strategy, 'optimizer') and strategy.optimizer is not None:
+                try:
+                    strategy.optimizer.cancel_optimization()
+                    
+                    # Cập nhật trạng thái
+                    self.progress_update.emit(self.progress_bar.value(), "Đang dừng tối ưu hóa...")
+                    self.stop_button.setEnabled(False)
+                    
+                    # Hiển thị thông báo
+                    QMessageBox.information(
+                        self, 
+                        "Đang dừng", 
+                        "Đã gửi tín hiệu dừng đến quá trình tối ưu hóa. Vui lòng đợi cho đến khi quá trình hiện tại kết thúc."
+                    )
+                    
+                except Exception as e:
+                    logger.error(f"Lỗi khi hủy quá trình tối ưu hóa: {e}")
+                    QMessageBox.warning(
+                        self, 
+                        "Lỗi", 
+                        f"Không thể dừng quá trình tối ưu hóa: {str(e)}"
+                    )
+            else:
+                QMessageBox.warning(
+                    self, 
+                    "Không thể dừng", 
+                    "Không thể truy cập optimizer để dừng quá trình tối ưu hóa"
+                )
+        except Exception as e:
+            logger.error(f"Lỗi khi dừng tối ưu hóa: {e}")
+            QMessageBox.critical(
+                self, 
+                "Lỗi", 
+                f"Đã xảy ra lỗi: {str(e)}"
+            )
     
     def get_optimization_config(self):
         """Lấy cấu hình tối ưu hóa từ giao diện"""
@@ -439,31 +507,153 @@ class OptimizationWidget(QWidget):
                 raise ValueError("Strategy không được khởi tạo")
                 
             # Thêm custom progress update callback
-            # Chỉ kiểm tra và lưu trữ hàm run ban đầu sau khi optimizer đã được khởi tạo
-            # trong quá trình optimize_parameters
-            
-            # Bắt đầu tối ưu hóa
-            self.progress_update.emit(15, "Đang chạy thuật toán di truyền...")
+            original_run = None
             
             # Override parameter_space
             strategy_class = type(strategy)
             strategy._original_parameter_space = getattr(strategy, 'parameter_space', {})
             strategy.parameter_space = config['parameter_space']
             
-            # Chạy tối ưu hóa
-            best_params, best_fitness = strategy.optimize_parameters(df, optimization_config)
+            # Đăng ký callback theo dõi tiến trình
+            def progress_callback(generation, total_generations, best_fitness):
+                progress = 15 + int(85 * (generation / total_generations))
+                self.progress_update.emit(progress, f"Thế hệ {generation}/{total_generations}, điểm số tốt nhất: {best_fitness:.4f}")
             
-            # Khôi phục parameter_space
-            strategy.parameter_space = getattr(strategy, '_original_parameter_space', {})
+            # Mở rộng phương thức run của ParameterOptimizer để báo cáo tiến trình
+            from analysis.parameter_optimizer import ParameterOptimizer
+            original_run = ParameterOptimizer.run
             
-            # Cập nhật biểu đồ hội tụ
-            self.save_convergence_chart(strategy)
+            def patched_run(self, fitness_function):
+                self.cancel_flag = False
+                self.generation_stats = []
+                self.fitness_function = fitness_function
+                population = self._initialize_population()
+                
+                best_individual = None
+                best_fitness = float('-inf')
+                no_improvement_count = 0
+                max_no_improvement = 5
+                
+                import time
+                start_time = time.time()
+                
+                # Vòng lặp chính
+                for generation in range(self.generations):
+                    # Báo cáo tiến trình
+                    if hasattr(self, 'progress_callback') and self.progress_callback:
+                        current_best_fitness = best_fitness if best_fitness > float('-inf') else 0.0
+                        self.progress_callback(generation+1, self.generations, current_best_fitness)
+                    
+                    # Kiểm tra cờ hủy
+                    if self.cancel_flag:
+                        logger.info(f"Quá trình tối ưu bị hủy sau {generation} thế hệ")
+                        self.generation_stats.append({
+                            'generation': generation,
+                            'best_fitness': best_fitness if best_individual else float('-inf'),
+                            'was_cancelled': True,
+                            'avg_fitness': 0
+                        })
+                        break
+                        
+                    # Đánh giá quần thể
+                    evaluated_population = self._evaluate_population(population)
+                    
+                    # Tìm cá thể tốt nhất trong thế hệ này
+                    current_best = evaluated_population[0]
+                    current_best_fitness = current_best[1]
+                    
+                    # Lưu thống kê về thế hệ
+                    avg_fitness = sum(ind[1] for ind in evaluated_population) / len(evaluated_population)
+                    self.generation_stats.append({
+                        'generation': generation,
+                        'best_fitness': current_best_fitness,
+                        'avg_fitness': avg_fitness,
+                        'best_params': current_best[0].copy()
+                    })
+                    
+                    # Kiểm tra cải tiến
+                    if current_best_fitness > best_fitness:
+                        best_individual = current_best[0].copy()
+                        best_fitness = current_best_fitness
+                        no_improvement_count = 0
+                        logger.info(f"Thế hệ {generation+1}/{self.generations}: Tìm thấy bộ tham số tốt hơn, điểm số = {best_fitness:.4f}")
+                    else:
+                        no_improvement_count += 1
+                    
+                    # Dừng sớm nếu không có cải tiến
+                    if no_improvement_count >= max_no_improvement:
+                        logger.info(f"Dừng sớm sau {generation+1} thế hệ do không có cải tiến")
+                        break
+                    
+                    # Tiếp tục với quá trình tiến hóa như bình thường
+                    elites, selected = self._selection(evaluated_population)
+                    next_generation = elites.copy()
+                    
+                    while len(next_generation) < self.population_size:
+                        import random
+                        parent1 = random.choice(selected)
+                        parent2 = random.choice(selected)
+                        child1, child2 = self._crossover(parent1, parent2)
+                        child1 = self._mutation(child1)
+                        child2 = self._mutation(child2)
+                        next_generation.append(child1)
+                        if len(next_generation) < self.population_size:
+                            next_generation.append(child2)
+                    
+                    population = next_generation
+                
+                # Đánh giá lần cuối
+                if not self.cancel_flag:
+                    final_evaluated = self._evaluate_population(population)
+                    final_best = final_evaluated[0]
+                    if final_best[1] > best_fitness:
+                        best_individual = final_best[0].copy()
+                        best_fitness = final_best[1]
+                
+                execution_time = time.time() - start_time
+                logger.info(f"Quá trình tối ưu {('bị hủy' if self.cancel_flag else 'hoàn tất')} sau {execution_time:.2f} giây")
+                
+                if best_individual:
+                    return best_individual, best_fitness
+                else:
+                    default_params = {}
+                    for param, config in self.parameter_space.items():
+                        if config['type'] == 'int':
+                            default_params[param] = (config['min'] + config['max']) // 2
+                        else:
+                            default_params[param] = (config['min'] + config['max']) / 2
+                    return default_params, float('-inf')
             
-            # Hoàn tất
-            self.progress_update.emit(100, "Tối ưu hóa hoàn tất")
-            
-            # Gửi kết quả
-            self.optimization_complete.emit(best_params, best_fitness)
+            try:
+                # Patch phương thức run và gán progress_callback
+                ParameterOptimizer.run = patched_run
+                
+                # Bắt đầu tối ưu hóa
+                self.progress_update.emit(15, "Đang chạy thuật toán di truyền...")
+                
+                # Chạy tối ưu hóa
+                best_params, best_fitness = strategy.optimize_parameters(df, optimization_config)
+                
+                # Đăng ký callback theo dõi tiến trình
+                if hasattr(strategy, 'optimizer') and strategy.optimizer:
+                    strategy.optimizer.progress_callback = progress_callback
+                
+                # Cập nhật biểu đồ hội tụ
+                self.save_convergence_chart(strategy)
+                
+                # Hoàn tất
+                self.progress_update.emit(100, "Tối ưu hóa hoàn tất")
+                
+                # Gửi kết quả
+                self.optimization_complete.emit(best_params, best_fitness)
+                
+            finally:
+                # Khôi phục lại phương thức run ban đầu
+                if original_run:
+                    ParameterOptimizer.run = original_run
+                
+                # Khôi phục parameter_space
+                strategy.parameter_space = getattr(strategy, '_original_parameter_space', {})
             
         except Exception as e:
             logger.error(f"Lỗi trong quá trình tối ưu hóa: {e}")
@@ -477,6 +667,10 @@ class OptimizationWidget(QWidget):
                 "Lỗi tối ưu hóa", 
                 f"Đã xảy ra lỗi trong quá trình tối ưu hóa: {str(e)}"
             )
+            
+            # Reset các nút
+            self.start_button.setEnabled(True)
+            self.stop_button.setEnabled(False)
     
     def save_convergence_chart(self, strategy):
         """Lưu biểu đồ hội tụ từ optimizer"""
@@ -491,6 +685,9 @@ class OptimizationWidget(QWidget):
                 timestamp = time.strftime("%Y%m%d_%H%M%S")
                 chart_path = os.path.join(charts_dir, f"optimization_chart_{timestamp}.png")
                 
+                # Kiểm tra xem quá trình có bị hủy hay không
+                was_cancelled = strategy.optimizer.cancel_flag
+                
                 # Vẽ đồ thị
                 strategy.optimizer.plot_convergence(save_path=chart_path, show=False)
                 
@@ -501,6 +698,18 @@ class OptimizationWidget(QWidget):
                     scaled_pixmap = pixmap.scaled(600, 400, Qt.KeepAspectRatio, Qt.SmoothTransformation)
                     self.chart_label.setPixmap(scaled_pixmap)
                     self.chart_label.setAlignment(Qt.AlignCenter)
+                    
+                    # Hiển thị trạng thái nếu bị hủy
+                    if was_cancelled:
+                        status_text = "(Quá trình tối ưu hóa đã bị dừng)"
+                        status_label = QLabel(status_text)
+                        status_label.setStyleSheet("color: red; font-weight: bold;")
+                        status_label.setAlignment(Qt.AlignCenter)
+                        
+                        # Tìm parent layout của chart_label
+                        parent_layout = self.chart_label.parent().layout()
+                        if parent_layout:
+                            parent_layout.addWidget(status_label)
                 else:
                     self.chart_label.setText("Không thể tải biểu đồ")
         except Exception as e:
@@ -572,16 +781,32 @@ class OptimizationWidget(QWidget):
         
         # Kích hoạt các nút
         self.start_button.setEnabled(True)
+        self.stop_button.setEnabled(False)
         self.apply_button.setEnabled(True)
         self.save_button.setEnabled(True)
         
-        # Hiển thị thông báo
-        QMessageBox.information(
-            self, 
-            "Tối ưu hóa hoàn tất", 
-            f"Quá trình tối ưu hóa đã hoàn tất với kết quả tốt nhất: {best_fitness:.4f}\n\n"
-            "Bạn có thể xem kết quả chi tiết trong tab Kết Quả và áp dụng tham số mới."
-        )
+        # Kiểm tra xem quá trình có bị hủy hay không
+        strategy = self.bot_controller.strategy
+        was_cancelled = False
+        
+        if hasattr(strategy, 'optimizer') and strategy.optimizer is not None:
+            was_cancelled = strategy.optimizer.cancel_flag
+        
+        # Hiển thị thông báo phù hợp
+        if was_cancelled:
+            QMessageBox.information(
+                self, 
+                "Tối ưu hóa bị dừng", 
+                f"Quá trình tối ưu hóa đã bị dừng. Đã lưu kết quả tốt nhất tìm được: {best_fitness:.4f}\n\n"
+                "Bạn có thể xem kết quả chi tiết trong tab Kết Quả và áp dụng tham số nếu muốn."
+            )
+        else:
+            QMessageBox.information(
+                self, 
+                "Tối ưu hóa hoàn tất", 
+                f"Quá trình tối ưu hóa đã hoàn tất với kết quả tốt nhất: {best_fitness:.4f}\n\n"
+                "Bạn có thể xem kết quả chi tiết trong tab Kết Quả và áp dụng tham số mới."
+            )
     
     def apply_optimized_parameters(self):
         """Áp dụng tham số tối ưu vào chiến lược hiện tại"""
