@@ -1,4 +1,4 @@
-# Thư viện cơ bản
+# Core libraries
 numpy==1.23.5
 python-binance>=1.0.15
 PyQt5>=5.15.0
@@ -7,28 +7,28 @@ pandas>=1.1.0
 matplotlib>=3.3.0
 python-dotenv>=0.19.0
 
-# Thư viện hỗ trợ phân tích kỹ thuật
+# Technical analysis
 scikit-learn==1.0.2
 
-# Thư viện cho tính năng phân tích sentiment
+# Sentiment analysis
 nltk>=3.6.0
 tweepy>=4.10.0
 praw>=7.6.0
 requests>=2.27.0
 
-# Các thư viện bổ sung
+# Additional libraries
 python-dateutil>=2.8.2
 websocket-client>=1.3.1
 
-# Tiện ích
-joblib==1.1.0  # Để lưu/tải mô hình
-cryptography==37.0.4  # Để mã hóa thông tin API
-sqlalchemy==1.4.39  # Để tương tác với cơ sở dữ liệu
+# Utilities
+joblib==1.1.0
+cryptography==37.0.4
+sqlalchemy==1.4.39
 
-# Đóng gói
+# Packaging
 pyinstaller>=5.1
 
-# Đảm bảo phiên bản Python
+# Python version check
 # Python>=3.8,<3.10
 colorama
 markdown

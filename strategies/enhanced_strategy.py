@@ -1084,10 +1084,9 @@ class EnhancedStrategy(BaseStrategy):
             self.confirmation_count = 1
             logger.info(f"Đặt lại đếm xác nhận về 1 cho tín hiệu mới: {new_signal}")
         else:
-            # Chỉ reset counter khi thực sự không có tín hiệu
-            if buy_count == 0 and sell_count == 0:
-                self.confirmation_count = 0
-                logger.info("Reset đếm xác nhận về 0 do không có tín hiệu mua/bán")
+            # Reset counter khi tín hiệu là HOLD (không đủ điều kiện MUA/BÁN)
+            self.confirmation_count = 0
+            logger.info(f"Reset đếm xác nhận về 0 do tín hiệu về HOLD (Buy: {buy_count}, Sell: {sell_count})")
             
         # Lưu tín hiệu mới vào lịch sử
         self.previous_signals.append(new_signal)

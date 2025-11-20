@@ -16,6 +16,7 @@ from strategies.strategy_factory import StrategyFactory
 from analysis.advanced_analyzer import AdvancedAnalyzer
 from adaptive.adaptive_integration import AdaptiveIntegration
 from adaptive.timing_optimizer import TimingOptimizer
+
 class BotController:
     def __init__(self):
         # Trạng thái của bot
@@ -224,12 +225,15 @@ class BotController:
                 
                 # Debug: In thông tin về các nến đang nhận được
                 logger.debug(f"WebSocket: Nhận dữ liệu {symbol} | Close: {close} | Is closed: {is_closed}")
-                  # Nếu nến đóng, phân tích và tạo tín hiệu
+                
+                # Nếu nến đóng, phân tích và tạo tín hiệu
                 if is_closed:
                     logger.info(f"Phát hiện nến đóng cho {symbol}: {close} | H: {high} | L: {low}")
                     self._analyze_and_trade(symbol)
         except Exception as e:
             logger.error(f"Lỗi xử lý dữ liệu kline: {e}")
+            import traceback
+            traceback.print_exc()
     
     def _get_mode_indicator(self):
         """Return the appropriate mode indicator for logging"""
@@ -307,7 +311,8 @@ class BotController:
                 # Tự động lưu tín hiệu vào JSON sau mỗi 100 tín hiệu
                 if len(self.recent_signals) % 100 == 0:
                     self.save_signals_to_json()
-                  # Log tín hiệu quan trọng
+                
+                # Log tín hiệu quan trọng
                 if analysis['signal'] in ['BUY', 'SELL']:
                     logger.important(f"📊 PHÁT HIỆN TÍN HIỆU {analysis['signal']} cho {symbol} tại giá {self.market_controller.get_current_price()}")
                     
@@ -438,10 +443,14 @@ class BotController:
                                 logger.important(f"💰 {self._get_mode_indicator()} Đã đóng {closed_count} vị thế cho {symbol} tại giá {self.market_controller.get_current_price()}")
                     except Exception as e:
                         logger.error(f"Lỗi khi đóng vị thế thông minh: {e}")
+                        import traceback
+                        traceback.print_exc()
                 
         except Exception as e:
             logger.error(f"Error in analyze_and_trade: {e}")
-    
+            import traceback
+            traceback.print_exc()
+
     def reinitialize_strategy(self):
         """Khởi tạo lại chiến lược với tham số mới từ Config"""
         try:
@@ -658,7 +667,7 @@ class BotController:
         price = self.market_controller.get_current_price()
         if price and price > 0:
             return float(price)
-            8
+            
         # Nếu vẫn không được, thử lấy từ API trực tiếp
         try:
             symbol = self.settings_controller.get_trading_params().get('symbol', 'BTCUSDT')

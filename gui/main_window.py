@@ -15,7 +15,6 @@ from utils.logger import logger
 from gui.sentiment_tab import SentimentTab
 from datetime import datetime
 from gui.adaptive_tab import AdaptiveTab
-from gui.analysis_tab import AnalysisTab
 import os
 
 class MainWindow(QMainWindow):
@@ -113,14 +112,9 @@ class MainWindow(QMainWindow):
         # Thêm tab Tham số động sau tab Giao dịch
         self.adaptive_tab = AdaptiveTab(self.bot_controller)
         self.tabs.addTab(self.adaptive_tab, "Tham số động")
-        
-        # Thêm tab Sentiment
+          # Thêm tab Sentiment
         self.sentiment_tab = SentimentTab(self.bot_controller)
         self.tabs.addTab(self.sentiment_tab, "Sentiment")
-        
-        # Thêm tab Phân tích
-        self.analysis_tab = AnalysisTab(self.bot_controller)
-        self.tabs.addTab(self.analysis_tab, "Phân Tích")
         
         # Kết nối sự kiện chuyển tab để quản lý cập nhật biểu đồ
         self.tabs.currentChanged.connect(self.handle_tab_change)

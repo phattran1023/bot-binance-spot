@@ -373,7 +373,10 @@ class TradeController:
         """
         try:
             # Trả về danh sách tín hiệu đã lưu trữ
-            return self.signals.copy()
+            # Lưu ý: TradeController hiện tại không lưu signals trực tiếp, 
+            # mà BotController quản lý signals. Hàm này có thể dư thừa hoặc cần lấy từ source khác.
+            # Tạm thời trả về list rỗng để tránh lỗi
+            return []
         except Exception as e:
             logger.error(f"Lỗi khi lấy tín hiệu: {e}")
             return []
