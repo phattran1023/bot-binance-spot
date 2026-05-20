@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QMainWindow, QTabWidget, QWidget, 
-                             QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
-                             QComboBox, QStatusBar, QMessageBox, QAction, QApplication)
+                            QVBoxLayout, QHBoxLayout, QLabel, QPushButton, 
+                            QComboBox, QStatusBar, QMessageBox, QAction, QApplication)
 from PyQt5.QtCore import Qt, QTimer, QSettings
 from PyQt5.QtGui import QIcon, QFont
 
@@ -112,7 +112,7 @@ class MainWindow(QMainWindow):
         # Thêm tab Tham số động sau tab Giao dịch
         self.adaptive_tab = AdaptiveTab(self.bot_controller)
         self.tabs.addTab(self.adaptive_tab, "Tham số động")
-          # Thêm tab Sentiment
+        # Thêm tab Sentiment
         self.sentiment_tab = SentimentTab(self.bot_controller)
         self.tabs.addTab(self.sentiment_tab, "Sentiment")
         
@@ -207,8 +207,8 @@ class MainWindow(QMainWindow):
         current_mode = self.bot_controller.get_mode()
         if current_mode:  # Nếu đang ở chế độ DEMO
             reply = QMessageBox.warning(self, "Chuyển sang LIVE", 
-                                     "Bạn sắp chuyển sang chế độ LIVE với giao dịch thật. Bạn có chắc chắn?",
-                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+                                    "Bạn sắp chuyển sang chế độ LIVE với giao dịch thật. Bạn có chắc chắn?",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             
             if reply == QMessageBox.Yes:
                 self.bot_controller.set_mode(False)
@@ -307,5 +307,5 @@ class MainWindow(QMainWindow):
         except ImportError:
             # Nếu chưa có module, tạo file mới
             QMessageBox.warning(self, "Chức năng chưa sẵn sàng", 
-                              "Tính năng chẩn đoán chưa được cài đặt đầy đủ.\n"
-                              "Hãy tạo module utils.diagnostics và gui.dialogs.diagnostics_dialog để sử dụng.")
+                                "Tính năng chẩn đoán chưa được cài đặt đầy đủ.\n"
+                                "Hãy tạo module utils.diagnostics và gui.dialogs.diagnostics_dialog để sử dụng.")

@@ -50,8 +50,8 @@ class TradeExecutor:
         if Config.DEMO_MODE:
             logger.info(f"[DEMO] Đặt lệnh mua thị trường: {quantity} {symbol}")
             return {'orderId': int(time.time()), 'status': 'FILLED', 'symbol': symbol, 'side': 'BUY',
-                   'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
-                   
+                    'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
+                    
         try:
             # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
             order = self._execute_binance_request('create_order', 
@@ -86,8 +86,8 @@ class TradeExecutor:
         if Config.DEMO_MODE:
             logger.info(f"[DEMO] Đặt lệnh bán thị trường: {quantity} {symbol}")
             return {'orderId': int(time.time()), 'status': 'FILLED', 'symbol': symbol, 'side': 'SELL',
-                   'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
-                   
+                    'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
+                    
         try:
             # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
             order = self._execute_binance_request('create_order', 
@@ -123,7 +123,7 @@ class TradeExecutor:
         if Config.DEMO_MODE:
             logger.info(f"[DEMO] Đặt lệnh mua limit: {quantity} {symbol} tại giá {price}")
             return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol, 'side': 'BUY', 'price': price, 'origQty': quantity}
-                   
+                    
         try:
             # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
             order = self._execute_binance_request('create_order', 
@@ -161,7 +161,7 @@ class TradeExecutor:
         if Config.DEMO_MODE:
             logger.info(f"[DEMO] Đặt lệnh bán limit: {quantity} {symbol} tại giá {price}")
             return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol, 'side': 'SELL', 'price': price, 'origQty': quantity}
-                   
+                    
         try:
             # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
             order = self._execute_binance_request('create_order', 
@@ -199,7 +199,7 @@ class TradeExecutor:
         if Config.DEMO_MODE:
             logger.info(f"[DEMO] Đặt lệnh stop loss: {quantity} {symbol} tại giá kích hoạt {stop_price}")
             return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol, 'side': 'SELL', 'stopPrice': stop_price, 'origQty': quantity}
-                   
+                    
         try:
             # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
             order = self._execute_binance_request('create_order', 
@@ -235,7 +235,7 @@ class TradeExecutor:
         if Config.DEMO_MODE:
             logger.info(f"[DEMO] Đặt lệnh take profit: {quantity} {symbol} tại giá {take_profit_price}")
             return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol, 'side': 'SELL', 'price': take_profit_price, 'origQty': quantity}
-                   
+                    
         try:
             # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
             order = self._execute_binance_request('create_order', 
@@ -270,7 +270,7 @@ class TradeExecutor:
             logger.debug(f"[DEMO] Kiểm tra trạng thái lệnh: {order_id} {symbol}")
             # Trả về trạng thái lệnh giả
             return {'orderId': order_id, 'status': 'FILLED', 'symbol': symbol}
-                   
+                    
         try:
             # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
             return self._execute_binance_request('get_order', 
@@ -300,7 +300,7 @@ class TradeExecutor:
         if Config.DEMO_MODE:
             logger.info(f"[DEMO] Hủy lệnh: {order_id} {symbol}")
             return {'orderId': order_id, 'status': 'CANCELED', 'symbol': symbol}
-                   
+                    
         try:
             # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
             result = self._execute_binance_request('cancel_order', 
@@ -332,7 +332,7 @@ class TradeExecutor:
         if Config.DEMO_MODE:
             logger.debug(f"[DEMO] Lấy danh sách lệnh đang mở cho {symbol or 'tất cả các cặp'}")
             return []
-                   
+                    
         try:
             # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
             if symbol:
@@ -356,7 +356,7 @@ class TradeExecutor:
         if Config.DEMO_MODE:
             logger.debug(f"[DEMO] Lấy lịch sử lệnh cho {symbol}")
             return []
-                   
+                    
         try:
             # Sử dụng hàm _execute_binance_request thay vì gọi trực tiếp API
             return self._execute_binance_request('get_all_orders', 

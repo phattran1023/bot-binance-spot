@@ -116,10 +116,10 @@ class EnhancedStrategy(BaseStrategy):
         
         # Log tham số
         logger.info(f"Khởi tạo Enhanced Strategy với tham số: MA({self.ma_short}/{self.ma_long}/{self.ma_trend}), " +
-                   f"RSI({self.rsi_period}/{self.rsi_overbought}/{self.rsi_oversold}), " +
-                   f"MACD({self.macd_fast}/{self.macd_slow}/{self.macd_signal}), " +
-                   f"BB({self.bb_period}/{self.bb_std}), " +
-                   f"Xác nhận: {self.min_confirmation}, Biến động: {self.min_volatility}%")
+                    f"RSI({self.rsi_period}/{self.rsi_overbought}/{self.rsi_oversold}), " +
+                    f"MACD({self.macd_fast}/{self.macd_slow}/{self.macd_signal}), " +
+                    f"BB({self.bb_period}/{self.bb_std}), " +
+                    f"Xác nhận: {self.min_confirmation}, Biến động: {self.min_volatility}%")
     
     def on_params_updated(self):
         """Được gọi khi tham số được cập nhật"""

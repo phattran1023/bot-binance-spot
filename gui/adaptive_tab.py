@@ -1,8 +1,8 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
-                           QPushButton, QTableWidget, QTableWidgetItem, QGroupBox,
-                           QCheckBox, QTabWidget, QComboBox,
-                           QHeaderView, QFrame,
-                           QFormLayout, QMessageBox, QSpacerItem, QSizePolicy, QSpinBox)
+                            QPushButton, QTableWidget, QTableWidgetItem, QGroupBox,
+                            QCheckBox, QTabWidget, QComboBox,
+                            QHeaderView, QFrame,
+                            QFormLayout, QMessageBox, QSpacerItem, QSizePolicy, QSpinBox)
 from PyQt5.QtCore import Qt, QTimer
 from PyQt5.QtGui import QColor, QBrush
 import pandas as pd

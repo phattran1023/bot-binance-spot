@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, 
-                           QTableWidget, QTableWidgetItem, QPushButton, 
-                           QGroupBox, QHeaderView, QDoubleSpinBox, QFileDialog, QMessageBox, QComboBox, QCheckBox)
+                            QTableWidget, QTableWidgetItem, QPushButton, 
+                            QGroupBox, QHeaderView, QDoubleSpinBox, QFileDialog, QMessageBox, QComboBox, QCheckBox)
 from PyQt5.QtCore import Qt, QTimer, QDateTime
 from PyQt5.QtGui import QColor, QBrush
 from gui.utils import create_label, StyleSheet, add_help_button, format_number
@@ -165,7 +165,7 @@ class ManualTradingWidget(QGroupBox):
                 QMessageBox.warning(self, "Lỗi giao dịch", result.get('error', 'Không thể thực hiện lệnh mua'))
             elif 'price' in result:
                 QMessageBox.information(self, "Giao dịch thành công", 
-                                      f"Đã thực hiện MUA {quantity} tại giá {result.get('price', 'N/A')}")
+                                        f"Đã thực hiện MUA {quantity} tại giá {result.get('price', 'N/A')}")
             else:
                 QMessageBox.warning(self, "Lỗi giao dịch", "Phản hồi không xác định từ hệ thống")
         else:
@@ -182,7 +182,7 @@ class ManualTradingWidget(QGroupBox):
                 QMessageBox.warning(self, "Lỗi giao dịch", result.get('error', 'Không thể thực hiện lệnh bán'))
             elif 'price' in result:
                 QMessageBox.information(self, "Giao dịch thành công", 
-                                      f"Đã thực hiện BÁN {quantity} tại giá {result.get('price', 'N/A')}")
+                                        f"Đã thực hiện BÁN {quantity} tại giá {result.get('price', 'N/A')}")
             else:
                 QMessageBox.warning(self, "Lỗi giao dịch", "Phản hồi không xác định từ hệ thống")
         else:

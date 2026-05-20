@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QVBoxLayout, QHBoxLayout, QGroupBox,
-                           QComboBox, QCheckBox, QFormLayout,
-                           QLabel, QPushButton, QMessageBox)
+                            QComboBox, QCheckBox, QFormLayout,
+                            QLabel, QPushButton, QMessageBox)
 from PyQt5.QtCore import Qt, QTimer
 from datetime import datetime
 from utils.logger import logger

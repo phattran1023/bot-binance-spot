@@ -224,9 +224,9 @@ class TechnicalIndicators:
             
             # Bearish Engulfing
             elif (open_values[i-1] < close_values[i-1] and  # Nến trước xanh
-                  close_values[i] < open_values[i] and      # Nến hiện tại đỏ
-                  open_values[i] >= close_values[i-1] and   # Thân nến hiện tại bao phủ
-                  close_values[i] <= open_values[i-1]):     # thân nến trước
+                close_values[i] < open_values[i] and      # Nến hiện tại đỏ
+                open_values[i] >= close_values[i-1] and   # Thân nến hiện tại bao phủ
+                close_values[i] <= open_values[i-1]):     # thân nến trước
                 result[i] = -100
         
         return result

@@ -402,7 +402,7 @@ class RiskSettingsWidget(QWidget):
             dialog.exec_()
         except Exception as e:
             QMessageBox.warning(self, "Lỗi hiển thị trợ giúp", 
-                             f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
+                            f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
     
     def show_trailing_stop_help(self):
         """Hiển thị trợ giúp chi tiết về Trailing Stop"""
@@ -411,7 +411,7 @@ class RiskSettingsWidget(QWidget):
             dialog.exec_()
         except Exception as e:
             QMessageBox.warning(self, "Lỗi hiển thị trợ giúp", 
-                             f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
+                            f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
     
     def show_liquidity_help(self):
         """Hiển thị trợ giúp về kiểm tra thanh khoản"""
@@ -444,7 +444,7 @@ class RiskSettingsWidget(QWidget):
             msg.exec_()
         except Exception as e:
             QMessageBox.warning(self, "Lỗi hiển thị trợ giúp", 
-                              f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
+                                f"Không thể hiển thị nội dung trợ giúp: {str(e)}")
         
     def load_settings(self):
         """Tải các thiết lập rủi ro từ bot_controller"""

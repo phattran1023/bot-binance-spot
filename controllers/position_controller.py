@@ -246,7 +246,7 @@ class PositionController:
         return self.position_manager.reset_positions()
     
     def update_risk_settings(self, stop_loss_percent=None, take_profit_percent=None, 
-                             use_stop_loss=None, use_take_profit=None, use_trailing_stop=None):
+                            use_stop_loss=None, use_take_profit=None, use_trailing_stop=None):
         """Cập nhật cài đặt quản lý rủi ro cho các vị thế mới"""
         from config.settings import Config
         

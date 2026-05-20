@@ -189,7 +189,7 @@ class AdaptiveIntegration:
         except Exception as e:
             logger.error(f"Lỗi khi lấy dữ liệu lịch sử: {e}")
             return None
-       
+        
     def update_check(self):
         """Kiểm tra và cập nhật chiến lược định kỳ"""
         if not self.enabled or not self.initialized:

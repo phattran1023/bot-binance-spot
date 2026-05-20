@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, QCheckBox,
-                           QPushButton, QSpinBox, QFormLayout, QTableWidget, 
-                           QTableWidgetItem, QHeaderView, QMessageBox, QFrame)
+                            QPushButton, QSpinBox, QFormLayout, QTableWidget, 
+                            QTableWidgetItem, QHeaderView, QMessageBox, QFrame)
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QBrush
 import matplotlib.pyplot as plt
@@ -331,10 +331,10 @@ class TimingTab(BaseTab):
             if result:
                 self.update_timing_visualization()
                 QMessageBox.information(self, "Phân tích thành công", 
-                                       "Đã phân tích và tối ưu hóa thời gian giao dịch thành công.")
+                                        "Đã phân tích và tối ưu hóa thời gian giao dịch thành công.")
             else:
                 QMessageBox.warning(self, "Phân tích thất bại", 
-                                  "Không thể phân tích thời gian. Hãy đảm bảo có ít nhất 20 giao dịch.")
+                                "Không thể phân tích thời gian. Hãy đảm bảo có ít nhất 20 giao dịch.")
                 
         except Exception as e:
             logger.error(f"Lỗi khi phân tích thời gian: {e}")
@@ -378,10 +378,10 @@ class TimingTab(BaseTab):
             if result:
                 self.update_timing_visualization()
                 QMessageBox.information(self, "Phân tích thành công", 
-                                       "Đã phân tích và tối ưu hóa thời gian giao dịch thành công.")
+                                        "Đã phân tích và tối ưu hóa thời gian giao dịch thành công.")
             else:
                 QMessageBox.warning(self, "Phân tích thất bại", 
-                                  "Không thể phân tích thời gian. Hãy đảm bảo có ít nhất 20 giao dịch.")
+                                "Không thể phân tích thời gian. Hãy đảm bảo có ít nhất 20 giao dịch.")
                 
         except Exception as e:
             logger.error(f"Lỗi khi phân tích thời gian: {e}")
@@ -432,7 +432,7 @@ class TimingTab(BaseTab):
         """Hiển thị thông báo không có dữ liệu"""
         ax = self.figure.add_subplot(111)
         ax.text(0.5, 0.5, "Chưa có dữ liệu phân tích thời gian", 
-               horizontalalignment='center', verticalalignment='center')
+                horizontalalignment='center', verticalalignment='center')
         ax.axis('off')
         self.canvas.draw()
         

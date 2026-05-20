@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QComboBox,
-                             QLabel, QGroupBox, QRadioButton, QButtonGroup, QCheckBox,
-                             QPushButton, QSplitter)
+                            QLabel, QGroupBox, QRadioButton, QButtonGroup, QCheckBox,
+                            QPushButton, QSplitter)
 from PyQt5.QtCore import Qt, pyqtSignal, QPointF, QTimer
 from pyqtgraph import PlotWidget, mkPen, mkBrush, InfiniteLine, DateAxisItem, AxisItem
 import pyqtgraph as pg
@@ -215,11 +215,11 @@ class ChartWidget(QGroupBox):
 
                 if len(self.short_mas) > 0:
                     self.short_ma_line.setData(x=x_values[-len(self.short_mas):],
-                                               y=self.short_mas)
+                                                y=self.short_mas)
 
                 if len(self.long_mas) > 0:
                     self.long_ma_line.setData(x=x_values[-len(self.long_mas):],
-                                              y=self.long_mas)
+                                                y=self.long_mas)
 
             if self.chart_mode in ["candle", "both"] and self.ohlc_data:
                 # Vẽ biểu đồ nến
@@ -313,15 +313,15 @@ class SignalMarker(QWidget):
         for i, price in enumerate(buys):
             if price > 0:  # Nếu có tín hiệu mua
                 self.plot_widget.plot([i], [price], pen=None,
-                                      symbol='t', symbolPen=None,
-                                      symbolBrush='g', symbolSize=10)
+                                        symbol='t', symbolPen=None,
+                                        symbolBrush='g', symbolSize=10)
 
         # Vẽ các điểm bán
         for i, price in enumerate(sells):
             if price > 0:  # Nếu có tín hiệu bán
                 self.plot_widget.plot([i], [price], pen=None,
-                                      symbol='t1', symbolPen=None,
-                                      symbolBrush='r', symbolSize=10)
+                                        symbol='t1', symbolPen=None,
+                                        symbolBrush='r', symbolSize=10)
 
         # AutoRange để hiển thị toàn bộ dữ liệu
         self.plot_widget.autoRange()

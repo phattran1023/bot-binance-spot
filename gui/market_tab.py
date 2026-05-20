@@ -1,5 +1,5 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGridLayout,
-                             QGroupBox, QFrame, QScrollArea, QSizePolicy,QPushButton)
+                            QGroupBox, QFrame, QScrollArea, QSizePolicy,QPushButton)
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont, QColor, QPalette
 from gui.utils import StyleSheet, add_help_button

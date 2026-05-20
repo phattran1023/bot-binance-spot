@@ -1,5 +1,5 @@
 from PyQt5.QtWidgets import (QVBoxLayout, QPushButton, QTableWidget, 
-                           QTableWidgetItem, QHeaderView)
+                            QTableWidgetItem, QHeaderView)
 from PyQt5.QtGui import QColor, QBrush
 from utils.logger import logger
 from gui.adaptive.base_tab import BaseTab

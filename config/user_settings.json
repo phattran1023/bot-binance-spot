@@ -23,7 +23,7 @@
     "USE_STOP_LOSS": true,
     "USE_TAKE_PROFIT": true,
     "USE_TRAILING_STOP": true,
-    "MAX_OPEN_TRADES": 5,
-    "MIN_TIME_BETWEEN_POSITIONS": 3,
+    "MAX_OPEN_TRADES": 3,
+    "MIN_TIME_BETWEEN_POSITIONS": 2,
     "DEMO_MODE": true
 }

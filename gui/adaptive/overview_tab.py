@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, 
-                           QLabel, QGroupBox, QTableWidget, 
-                           QTableWidgetItem, QHeaderView)
+                            QLabel, QGroupBox, QTableWidget, 
+                            QTableWidgetItem, QHeaderView)
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QColor, QBrush
 from utils.logger import logger

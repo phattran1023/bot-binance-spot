@@ -323,7 +323,7 @@ class StrategySettingsWidget(QWidget):
                     QMessageBox.information(self, "Thành công", "Thiết lập chiến lược đã được lưu và áp dụng ngay lập tức.")
                 else:
                     QMessageBox.warning(self, "Cảnh báo", 
-                                      "Đã lưu thiết lập nhưng không thể áp dụng ngay lập tức. Hãy khởi động lại bot để áp dụng tham số mới.")
+                                        "Đã lưu thiết lập nhưng không thể áp dụng ngay lập tức. Hãy khởi động lại bot để áp dụng tham số mới.")
             else:
                 QMessageBox.warning(self, "Lỗi", "Không thể lưu thiết lập chiến lược.")
                 

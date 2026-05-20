@@ -1,5 +1,5 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, 
-                           QLabel, QComboBox, QGroupBox, QFormLayout)
+                            QLabel, QComboBox, QGroupBox, QFormLayout)
 from utils.logger import logger
 from gui.adaptive.base_tab import BaseTab
 
@@ -225,6 +225,6 @@ class RegimesTab(BaseTab):
     def clear_param_labels(self):
         """Xóa thông tin tham số khi không có dữ liệu"""
         for label in [self.regime_ma_short, self.regime_ma_long, self.regime_rsi_period,
-                     self.regime_rsi_overbought, self.regime_rsi_oversold,
-                     self.regime_sl, self.regime_tp]:
+                    self.regime_rsi_overbought, self.regime_rsi_oversold,
+                    self.regime_sl, self.regime_tp]:
             label.setText("N/A")

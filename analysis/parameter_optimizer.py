@@ -2,7 +2,7 @@ from utils.logger import logger
 
 class ParameterOptimizer:
     def __init__(self, parameter_space, population_size=50, generations=30, mutation_rate=0.2, 
-                 crossover_rate=0.7, objective='sharpe_ratio', elite_ratio=0.1, parallel_workers=1):
+                crossover_rate=0.7, objective='sharpe_ratio', elite_ratio=0.1, parallel_workers=1):
         """
         Khởi tạo trình tối ưu hóa di truyền
         
@@ -295,7 +295,7 @@ class ParameterOptimizer:
             
             # Log thông tin về thế hệ
             logger.debug(f"Thế hệ {generation+1}/{self.generations} - "
-                      f"Tốt nhất: {current_best_fitness:.4f}, Trung bình: {avg_fitness:.4f}")
+                        f"Tốt nhất: {current_best_fitness:.4f}, Trung bình: {avg_fitness:.4f}")
             
             # Dừng sớm nếu không có cải tiến sau nhiều thế hệ
             if no_improvement_count >= max_no_improvement:

@@ -27,7 +27,7 @@ class BotController:
         self.recent_signals = deque(maxlen=20)  # Lưu 20 tín hiệu gần nhất
         self.ws_client = None
         self.strategy = None
-          # Khởi tạo advanced analyzer
+        # Khởi tạo advanced analyzer
         self.advanced_analyzer = AdvancedAnalyzer()
         
         # Kết nối và khởi tạo các controller con
@@ -41,7 +41,7 @@ class BotController:
         
         # Khởi tạo TimingOptimizer
         self.timing_optimizer = TimingOptimizer(self)
-          # Lưu thời điểm bắt đầu
+        # Lưu thời điểm bắt đầu
         self.start_time = datetime.now()
     
     def connect(self):
@@ -181,8 +181,32 @@ class BotController:
             # Thử phân tích lần đầu để đảm bảo mọi thứ hoạt động
             self._analyze_and_trade(Config.TRADING_SYMBOL)
             
+            self.last_ws_message_time = time.time()
+            
             # Loop chính của bot
             while self.running:
+                # Kiểm tra kết nối websocket (Reconnect nếu mất dữ liệu > 3 phút)
+                if hasattr(self, 'last_ws_message_time') and time.time() - self.last_ws_message_time > 180:
+                    logger.warning("WebSocket không nhận được dữ liệu quá 3 phút, đang thử reconnect...")
+                    if self.ws_client:
+                        try:
+                            self.ws_client.stop_socket()
+                        except:
+                            pass
+                    
+                    # Tạo lại socket mới
+                    self.ws_client = BinanceWebsocket(self.client)
+                    socket_started = self.ws_client.start_kline_socket(
+                        Config.TRADING_SYMBOL,
+                        '1m',
+                        self._process_kline_message
+                    )
+                    if socket_started:
+                        logger.info("Đã reconnect WebSocket thành công.")
+                        self.last_ws_message_time = time.time()
+                    else:
+                        logger.error("Không thể reconnect WebSocket. Sẽ thử lại sau.")
+                
                 # Cập nhật thông tin thị trường và lệnh mở
                 self.market_controller.update_market_data()
                 self.trade_controller.update_open_orders()
@@ -196,8 +220,11 @@ class BotController:
                     logger.info(f"Trạng thái timing optimizer: {should_trade}, Lý do: {reason}")
                     self._last_timing_check = datetime.now()
                 
-                # Ngủ một lúc để tránh quá tải
-                time.sleep(10)
+                # Ngủ một lúc để tránh quá tải (chia nhỏ thành các nhịp 1s để dừng nhanh)
+                for _ in range(10):
+                    if not self.running:
+                        break
+                    time.sleep(1)
         
         except Exception as e:
             logger.error(f"Lỗi trong vòng lặp chính của bot: {e}")
@@ -208,6 +235,8 @@ class BotController:
     def _process_kline_message(self, msg):
         """Xử lý tin nhắn websocket từ Binance"""
         try:
+            import time
+            self.last_ws_message_time = time.time()
             if (msg.get('e') == 'kline'):
                 kline = msg['k']
                 symbol = kline['s']
@@ -279,13 +308,13 @@ class BotController:
                     
                     # Tăng tin cậy khi sentiment phù hợp với tín hiệu
                     if (signal == 'BUY' and sentiment_class == 'positive') or \
-                       (signal == 'SELL' and sentiment_class == 'negative'):
+                        (signal == 'SELL' and sentiment_class == 'negative'):
                         analysis['confidence'] = min(1.0, analysis.get('confidence', 0.5) * 1.2)
                         logger.info(f"Tăng độ tin cậy của tín hiệu {signal} do sentiment phù hợp ({sentiment_class})")
                         
                     # Giảm tin cậy khi sentiment mâu thuẫn với tín hiệu
                     elif (signal == 'BUY' and sentiment_class == 'negative') or \
-                         (signal == 'SELL' and sentiment_class == 'positive'):
+                        (signal == 'SELL' and sentiment_class == 'positive'):
                         analysis['confidence'] = analysis.get('confidence', 0.5) * 0.8
                         logger.warning(f"Giảm độ tin cậy của tín hiệu {signal} do sentiment mâu thuẫn ({sentiment_class})")
                 
@@ -687,15 +716,22 @@ class BotController:
         
     def get_open_positions(self, symbol=None):
         """Lấy danh sách các vị thế đang mở"""
-        return self.position_controller.get_open_positions(symbol)
+        with self.lock:
+            import copy
+            positions = self.position_controller.get_open_positions(symbol)
+            return copy.copy(positions) if positions else []
     
     def get_closed_positions(self, symbol=None):
         """Lấy danh sách các vị thế đã đóng"""
-        return self.position_controller.get_closed_positions(symbol)
+        with self.lock:
+            import copy
+            positions = self.position_controller.get_closed_positions(symbol)
+            return copy.copy(positions) if positions else []
     
     def get_position_data(self):
         """Lấy dữ liệu vị thế cho GUI"""
-        return self.position_controller.get_position_data()
+        with self.lock:
+            return self.position_controller.get_position_data()
     
     # --- Reset methods ---
 
@@ -838,12 +874,19 @@ class BotController:
     def get_user_spot_balances(self):
         """Lấy tất cả số dư spot từ tài khoản Binance"""
         try:
-            if not self.client or not self.client.API_KEY:
+            if not self.client or not getattr(self.client, 'API_KEY', None):
                 logger.warning("Không thể lấy số dư spot: Chưa kết nối API")
                 return []
                 
-            # Lấy thông tin tài khoản từ API
-            account_info = self.client.get_account()
+            # Lấy thông tin tài khoản từ API có xử lý ngoại lệ Rate Limit
+            try:
+                account_info = self.client.get_account()
+            except Exception as api_err:
+                from binance.exceptions import BinanceAPIException
+                if isinstance(api_err, BinanceAPIException) and api_err.status_code in [429, 418]:
+                    logger.warning(f"Lỗi Rate Limit ({api_err.status_code}) khi lấy số dư spot. Tạm ngưng request.")
+                    return []
+                raise api_err
             
             # Lọc các coin có số dư > 0
             balances = [

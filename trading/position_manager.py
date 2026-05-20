@@ -170,7 +170,7 @@ class PositionManager:
     def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=False, fee=0):
         """Tạo vị thế mới"""
         position = Position(symbol, entry_price, quantity, stop_loss=stop_loss, 
-                           take_profit=take_profit, trailing_stop=trailing_stop, fee=fee)
+                            take_profit=take_profit, trailing_stop=trailing_stop, fee=fee)
         self.positions.append(position)
         self.save_positions()
         

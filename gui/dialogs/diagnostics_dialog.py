@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, 
-                           QTableWidget, QTableWidgetItem, QPushButton,
-                           QHeaderView, QTextEdit, QGroupBox, QGridLayout)
+                            QTableWidget, QTableWidgetItem, QPushButton,
+                            QHeaderView, QTextEdit, QGroupBox, QGridLayout)
 from PyQt5.QtGui import QColor, QBrush
 from PyQt5.QtCore import Qt
 import os
