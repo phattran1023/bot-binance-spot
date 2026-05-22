@@ -312,19 +312,22 @@ class RiskSettingsWidget(QWidget):
         
         # Thời gian tối thiểu giữa các vị thế
         time_layout = QHBoxLayout()
-        self.min_time_input = QSpinBox()
-        self.min_time_input.setRange(1, 60)
-        self.min_time_input.setValue(10)
+        from PyQt5.QtWidgets import QDoubleSpinBox
+        self.min_time_input = QDoubleSpinBox()
+        self.min_time_input.setRange(0.5, 60)
+        self.min_time_input.setSingleStep(0.5)
+        self.min_time_input.setDecimals(1)
+        self.min_time_input.setValue(2)
         self.min_time_input.setSuffix(" phút")
         self.min_time_input.setToolTip("Thời gian tối thiểu phải chờ giữa các lần mở vị thế mới")
         time_layout.addWidget(self.min_time_input)
         
-        # Add visual representation of time
+        # Slider: 0.5 phut increments (value 1-120 -> 0.5-60 phut)
         time_slider = QSlider(Qt.Horizontal)
-        time_slider.setRange(1, 60)
-        time_slider.setValue(self.min_time_input.value())
-        time_slider.valueChanged.connect(self.min_time_input.setValue)
-        self.min_time_input.valueChanged.connect(time_slider.setValue)
+        time_slider.setRange(1, 120)
+        time_slider.setValue(int(self.min_time_input.value() * 2))
+        time_slider.valueChanged.connect(lambda v: self.min_time_input.setValue(v / 2.0))
+        self.min_time_input.valueChanged.connect(lambda v: time_slider.setValue(int(v * 2)))
         time_layout.addWidget(time_slider, 1)
         
         limits_layout.addRow("Thời gian giữa các vị thế:", time_layout)

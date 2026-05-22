@@ -55,6 +55,11 @@ class Logger(logging.Logger):
         file_handler.setFormatter(file_formatter)
         
         # Tạo console handler với màu sắc
+        # Reconfigure stdout de ho tro UTF-8 tren Windows
+        try:
+            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+        except Exception:
+            pass
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(logging.INFO)
         console_formatter = ColoredFormatter(log_format, date_format)

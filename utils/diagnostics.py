@@ -34,9 +34,9 @@ class BotDiagnostics:
         # Kiểm tra lịch sử tín hiệu
         self.check_signal_history()
         
-        # Kiểm tra tối ưu hóa thời gian
-        self.check_timing_optimizer()
-        
+        # Kiểm tra vị thế
+        self.check_positions()
+
         # Kiểm tra chiến lược
         self.check_strategy()
         
@@ -128,23 +128,17 @@ class BotDiagnostics:
         except Exception as e:
             self.add_result("Signal History", False, f"Lỗi kiểm tra lịch sử tín hiệu: {str(e)}")
     
-    def check_timing_optimizer(self):
-        """Kiểm tra tối ưu hóa thời gian"""
+    def check_positions(self):
+        """Kiểm tra vị thế hiện tại"""
         try:
-            # Lấy trạng thái should_trade
-            should_trade, reason = self.bot_controller.timing_optimizer.should_trade_now()
-            
-            if should_trade:
-                self.add_result("Timing Optimizer", True, f"Cho phép giao dịch vào thời điểm hiện tại. Lý do: {reason}")
+            positions = self.bot_controller.get_open_positions()
+            if positions:
+                self.add_result("Positions", True, f"Có {len(positions)} vị thế đang mở")
             else:
-                self.add_result("Timing Optimizer", False, f"Không cho phép giao dịch vào thời điểm hiện tại. Lý do: {reason}", is_warning=True)
-            
-            # Kiểm tra last_error của timing_optimizer
-            if hasattr(self.bot_controller.timing_optimizer, 'last_error') and self.bot_controller.timing_optimizer.last_error:
-                self.add_result("Timing Optimizer Error", False, f"Lỗi timing optimizer: {self.bot_controller.timing_optimizer.last_error}")
+                self.add_result("Positions", True, "Không có vị thế nào đang mở")
         except Exception as e:
-            self.add_result("Timing Optimizer", False, f"Lỗi kiểm tra timing optimizer: {str(e)}")
-    
+            self.add_result("Positions", False, f"Lỗi kiểm tra vị thế: {str(e)}")
+
     def check_strategy(self):
         """Kiểm tra chiến lược"""
         try:

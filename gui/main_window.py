@@ -10,7 +10,6 @@ from gui.utils import create_label, StyleSheet
 from gui.positions_tab import PositionsTab
 from gui.dialogs.help_dialog import MainHelpDialog
 from utils.logger import logger
-from gui.adaptive_tab import AdaptiveTab
 from datetime import datetime
 import os
 
@@ -90,7 +89,7 @@ class MainWindow(QMainWindow):
         
         main_layout.addLayout(header_layout)
         
-        # Tạo tabwidget — 3 tab chính
+        # Tạo tabwidget — 3 tab: Giao dịch, Vị thế, Cài đặt
         self.tabs = QTabWidget()
 
         # Tab 1: Giao dịch (Chart + market info + signals)
@@ -101,19 +100,9 @@ class MainWindow(QMainWindow):
         self.positions_tab = PositionsTab(self.bot_controller)
         self.tabs.addTab(self.positions_tab, "Vị thế")
 
-        # Tab 3: Cài đặt (Settings + Adaptive)
-        self.settings_container = QWidget()
-        settings_layout = QVBoxLayout(self.settings_container)
-        settings_layout.setContentsMargins(0, 0, 0, 0)
-
-        self.settings_sub_tabs = QTabWidget()
+        # Tab 3: Cài đặt
         self.settings_tab = SettingsTab(self.bot_controller)
-        self.adaptive_tab = AdaptiveTab(self.bot_controller)
-        self.settings_sub_tabs.addTab(self.settings_tab, "Cơ bản")
-        self.settings_sub_tabs.addTab(self.adaptive_tab, "Tham số động")
-        settings_layout.addWidget(self.settings_sub_tabs)
-
-        self.tabs.addTab(self.settings_container, "Cài đặt")
+        self.tabs.addTab(self.settings_tab, "Cài đặt")
         
         # Kết nối sự kiện chuyển tab để quản lý cập nhật biểu đồ
         self.tabs.currentChanged.connect(self.handle_tab_change)
@@ -246,39 +235,19 @@ class MainWindow(QMainWindow):
         """Chạy công cụ chẩn đoán hệ thống"""
         try:
             from utils.diagnostics import BotDiagnostics
-            from gui.dialogs.diagnostics_dialog import DiagnosticsDialog
-            
-            # Tạo và hiển thị dialog "Đang chạy chẩn đoán"
-            from PyQt5.QtWidgets import QDialog, QVBoxLayout, QLabel, QProgressBar
-            progress_dialog = QDialog(self)
-            progress_dialog.setWindowTitle("Đang chẩn đoán hệ thống")
-            layout = QVBoxLayout(progress_dialog)
-            layout.addWidget(QLabel("Đang chạy chẩn đoán hệ thống. Vui lòng đợi..."))
-            progress = QProgressBar()
-            progress.setRange(0, 0)  # Chế độ hoạt động liên tục
-            layout.addWidget(progress)
-            progress_dialog.setFixedSize(300, 100)
-            progress_dialog.show()
-            
-            # Cập nhật UI
-            QApplication.processEvents()
-            
+
             # Chạy chẩn đoán
             diagnostics = BotDiagnostics(self.bot_controller)
             results = diagnostics.run_diagnostics()
-            
-            # Lưu báo cáo
-            report_file = diagnostics.save_report()
-            
-            # Đóng dialog tiến trình
-            progress_dialog.accept()
-            
-            # Hiển thị kết quả
-            dialog = DiagnosticsDialog(results, report_file, self)
-            dialog.exec_()
-            
+
+            # Hiển thị kết quả đơn giản
+            ok_count = sum(1 for r in results if r.get('passed'))
+            fail_count = len(results) - ok_count
+            QMessageBox.information(self, "Kết quả chẩn đoán",
+                                    f"Đã chạy {len(results)} bài kiểm tra.\n"
+                                    f"Thành công: {ok_count}\n"
+                                    f"Thất bại: {fail_count}")
+
         except ImportError:
-            # Nếu chưa có module, tạo file mới
-            QMessageBox.warning(self, "Chức năng chưa sẵn sàng", 
-                                "Tính năng chẩn đoán chưa được cài đặt đầy đủ.\n"
-                                "Hãy tạo module utils.diagnostics và gui.dialogs.diagnostics_dialog để sử dụng.")
+            QMessageBox.warning(self, "Chức năng chưa sẵn sàng",
+                                "Tính năng chẩn đoán chưa được cài đặt đầy đủ.")

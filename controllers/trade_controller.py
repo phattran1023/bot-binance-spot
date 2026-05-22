@@ -170,23 +170,92 @@ class TradeController:
             logger.error("Không thể lấy giá hiện tại: market_controller chưa được khởi tạo")
             return None
     
-    def _round_quantity(self, quantity, symbol):
-        """Lam tron so luong theo quy tac cua san Binance."""
+    def __init_exchange_cache(self):
+        """Khoi tao cache exchange info"""
+        if not hasattr(self, '_exchange_cache'):
+            self._exchange_cache = {}
+            self._exchange_cache_time = {}
+
+    def _get_symbol_filters(self, symbol):
+        """Lay va cache symbol filters tu Binance exchange info"""
+        self.__init_exchange_cache()
+        now = datetime.now()
+        cache_ttl = 300  # Cache 5 phut
+
+        if symbol in self._exchange_cache and symbol in self._exchange_cache_time:
+            if (now - self._exchange_cache_time[symbol]).seconds < cache_ttl:
+                return self._exchange_cache[symbol]
+
         try:
             info = self.client.get_symbol_info(symbol)
             if info and 'filters' in info:
+                filters = {}
                 for f in info['filters']:
-                    if f['filterType'] == 'LOT_SIZE':
-                        step_size = float(f['stepSize'])
-                        min_qty = float(f['minQty'])
-                        quantity = max(min_qty, quantity)
-                        quantity = round(quantity / step_size) * step_size
-                        # Gioi han so chu so thap phan
-                        precision = len(str(step_size).rstrip('0').split('.')[-1]) if '.' in str(step_size) else 0
-                        return round(quantity, precision)
-            return quantity
-        except Exception:
-            return quantity
+                    filters[f['filterType']] = f
+                self._exchange_cache[symbol] = filters
+                self._exchange_cache_time[symbol] = now
+                return filters
+        except Exception as e:
+            logger.warning(f"Khong the lay symbol info cho {symbol}: {e}")
+        return self._exchange_cache.get(symbol, {})
+
+    def _validate_order(self, quantity, symbol, price=None):
+        """Kiem tra va lam tron order theo filters cua Binance.
+
+        Args:
+            quantity: So luong base asset
+            symbol: Cap giao dich
+            price: Gia (neu la limit order)
+
+        Returns:
+            tuple: (is_valid, adjusted_quantity, error_message)
+        """
+        filters = self._get_symbol_filters(symbol)
+        if not filters:
+            return True, quantity, None  # Khong co filters, cho phep di qua
+
+        adjusted_qty = quantity
+
+        # 1. Kiem tra LOT_SIZE
+        if 'LOT_SIZE' in filters:
+            f = filters['LOT_SIZE']
+            step_size = float(f['stepSize'])
+            min_qty = float(f['minQty'])
+            if adjusted_qty < min_qty:
+                return False, 0, f"So luong toi thieu la {min_qty} {symbol}"
+            adjusted_qty = round(adjusted_qty / step_size) * step_size
+            precision = len(str(step_size).rstrip('0').split('.')[-1]) if '.' in str(step_size) else 0
+            adjusted_qty = round(adjusted_qty, precision)
+
+        # 2. Kiem tra MIN_NOTIONAL
+        if 'MIN_NOTIONAL' in filters and price and price > 0:
+            min_notional = float(filters['MIN_NOTIONAL'].get('minNotional', 10.0))
+            order_value = adjusted_qty * price
+            if order_value < min_notional:
+                return False, 0, f"Gia tri lenh ({order_value:.2f} USDT) < toi thieu ({min_notional} USDT)"
+
+        # 3. Kiem tra MARKET_LOT_SIZE (cho market order)
+        if 'MARKET_LOT_SIZE' in filters and price is None:
+            f = filters['MARKET_LOT_SIZE']
+            min_qty_market = float(f.get('minQty', min_qty if 'LOT_SIZE' in filters else 0))
+            if adjusted_qty < min_qty_market:
+                return False, 0, f"So luong market order toi thieu la {min_qty_market}"
+
+        # 4. Kiem tra PRICE_FILTER (cho limit order)
+        if price and 'PRICE_FILTER' in filters:
+            f = filters['PRICE_FILTER']
+            tick_size = float(f.get('tickSize', 0.00001))
+            min_price = float(f.get('minPrice', 0))
+            max_price = float(f.get('maxPrice', float('inf')))
+            if price < min_price or price > max_price:
+                return False, 0, f"Gia {price} nam ngoai pham vi [{min_price}, {max_price}]"
+
+        return True, adjusted_qty, None
+
+    def _round_quantity(self, quantity, symbol):
+        """Lam tron so luong — goi _validate_order khong co price"""
+        is_valid, adjusted, _ = self._validate_order(quantity, symbol)
+        return adjusted if is_valid and adjusted > 0 else quantity
 
     @api_retry
     def execute_buy(self, quantity):
@@ -222,16 +291,26 @@ class TradeController:
             else:
                 # Chế độ thực - đặt lệnh thực
                 try:
-                    # Làm tròn số lượng để phù hợp với quy tắc của sàn
+                    # Lam tron so luong theo filters cua san
                     quantity = self._round_quantity(quantity, symbol)
-                    
-                    # Kiểm tra xem số lượng đã làm tròn có hợp lệ không
+
+                    # Kiem tra so luong da lam tron hop le
                     if quantity <= 0:
-                        logger.error(f"Số lượng sau khi làm tròn không hợp lệ: {quantity}")
-                        return {'success': False, 'error': 'Số lượng sau khi làm tròn không hợp lệ'}
-                    
-                    # Thực hiện đặt lệnh thị trường
-                    order = self.trade_executor.place_market_buy(symbol, quantity)
+                        logger.error(f"So luong sau lam tron khong hop le: {quantity}")
+                        return {'success': False, 'error': 'So luong sau lam tron khong hop le'}
+
+                    # Kiem tra MIN_NOTIONAL
+                    is_valid, _, err = self._validate_order(quantity, symbol, price)
+                    if not is_valid and err:
+                        logger.error(f"Lenh mua khong hop le: {err}")
+                        return {'success': False, 'error': err}
+
+                    # Thuc hien dat lenh (smart limit hoac market)
+                    if getattr(Config, 'USE_LIMIT_ORDERS', False):
+                        order = self.trade_executor.place_smart_buy(symbol, quantity,
+                            getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
+                    else:
+                        order = self.trade_executor.place_market_buy(symbol, quantity)
                     
                     if order:
                         # Thêm giao dịch vào lịch sử
@@ -277,14 +356,30 @@ class TradeController:
                 logger.info(f"[DEMO] Thực hiện BÁN {quantity} {symbol} tại giá {price}")
                 return {'price': price, 'quantity': quantity, 'trade_id': trade['id'], 'success': True}
             else:
-                # Thực hiện giao dịch thật
-                order = self.trade_executor.place_market_sell(symbol, quantity)
+                # Thuc hien giao dich that
+                quantity = self._round_quantity(quantity, symbol)
+                if quantity <= 0:
+                    logger.error(f"So luong sau lam tron khong hop le: {quantity}")
+                    return {'success': False, 'error': 'So luong sau lam tron khong hop le'}
+
+                # Kiem tra MIN_NOTIONAL truoc khi ban
+                is_valid, _, err = self._validate_order(quantity, symbol, price)
+                if not is_valid and err:
+                    logger.warning(f"Canh bao validate order ban: {err}")
+
+                # Thuc hien dat lenh (smart limit hoac market)
+                if getattr(Config, 'USE_LIMIT_ORDERS', False):
+                    order = self.trade_executor.place_smart_sell(symbol, quantity,
+                        getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
+                else:
+                    order = self.trade_executor.place_market_sell(symbol, quantity)
+
                 if order:
                     executed_price = float(order['fills'][0]['price']) if 'fills' in order and len(order['fills']) > 0 else price
                     trade = self.trade_tracker.add_trade(symbol, 'SELL', quantity, executed_price, order['orderId'])
-                    logger.info(f"[LIVE] Thực hiện BÁN {quantity} {symbol} tại giá {executed_price}")
+                    logger.info(f"[LIVE] Thuc hien BAN {quantity} {symbol} tai gia {executed_price}")
                     return {'price': executed_price, 'quantity': quantity, 'order_id': order['orderId'], 'success': True}
-                return {'success': False, 'error': 'Không thể thực hiện lệnh bán'}
+                return {'success': False, 'error': 'Khong the thuc hien lenh ban'}
         except Exception as e:
             error_msg = str(e)
             logger.error(f"Lỗi thực hiện lệnh bán: {error_msg}")

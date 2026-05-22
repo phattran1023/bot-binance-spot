@@ -464,5 +464,48 @@ class TechnicalIndicators:
         
         # Kiểm tra xem có nằm trong ngưỡng không
         is_near = distance_percent < threshold
-        
+
         return is_near, nearest_level, distance_percent
+
+    @staticmethod
+    def VWAP(high, low, close, volume):
+        """
+        Volume Weighted Average Price (VWAP)
+
+        Args:
+            high (np.array): Gia cao
+            low (np.array): Gia thap
+            close (np.array): Gia dong cua
+            volume (np.array): Khoi luong
+
+        Returns:
+            np.array: VWAP
+        """
+        typical_price = (high + low + close) / 3.0
+        cum_vp = np.cumsum(typical_price * volume)
+        cum_vol = np.cumsum(volume)
+        cum_vol = np.where(cum_vol == 0, 1, cum_vol)
+        return cum_vp / cum_vol
+
+    @staticmethod
+    def OBV(close, volume):
+        """
+        On-Balance Volume (OBV)
+
+        Args:
+            close (np.array): Gia dong cua
+            volume (np.array): Khoi luong
+
+        Returns:
+            np.array: OBV
+        """
+        obv = np.zeros(len(close))
+        obv[0] = volume[0]
+        for i in range(1, len(close)):
+            if close[i] > close[i-1]:
+                obv[i] = obv[i-1] + volume[i]
+            elif close[i] < close[i-1]:
+                obv[i] = obv[i-1] - volume[i]
+            else:
+                obv[i] = obv[i-1]
+        return obv

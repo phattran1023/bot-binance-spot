@@ -401,5 +401,118 @@ class TradeExecutor:
             ticker = self._execute_binance_request('get_symbol_ticker', symbol=symbol)
             return float(ticker['price'])
         except Exception as e:
-            logger.error(f"Lỗi lấy giá hiện tại của {symbol}: {e}")
+            logger.error(f"Loi lay gia hien tai cua {symbol}: {e}")
             return 0
+
+    # ============================================================
+    # SMART ORDER EXECUTOR — Scalping toi uu phi
+    # ============================================================
+
+    @api_retry(retries=1)
+    def place_smart_buy(self, symbol, quantity, timeout_seconds=3):
+        """Dat lenh mua thong minh: thu limit truoc, fallback market.
+
+        - Dat limit buy o gia bid (0.1% duoi gia hien tai)
+        - Cho toi da timeout_seconds giay
+        - Neu khong khop → huy lenh limit, dat market buy
+        - Tiet kiem phi maker (0.02-0.05% vs 0.1% taker)
+        """
+        if Config.DEMO_MODE:
+            logger.info(f"[DEMO] Smart buy: {quantity} {symbol}")
+            return {'orderId': int(time.time()), 'status': 'FILLED', 'symbol': symbol,
+                    'side': 'BUY', 'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
+
+        try:
+            current_price = self.get_current_price(symbol)
+            if current_price <= 0:
+                logger.error(f"Khong lay duoc gia cho {symbol}, dung market buy")
+                return self.place_market_buy(symbol, quantity)
+
+            # Dat limit buy o gia thap hon 0.1%
+            limit_price = round(current_price * 0.999, 8)
+            logger.info(f"Smart buy: limit {quantity} {symbol} @ {limit_price} (market: {current_price})")
+
+            order = self._execute_binance_request('create_order',
+                symbol=symbol,
+                side=Client.SIDE_BUY,
+                type=Client.ORDER_TYPE_LIMIT,
+                timeInForce=Client.TIME_IN_FORCE_GTC,
+                quantity=quantity,
+                price=str(limit_price)
+            )
+
+            # Cho khop lenh
+            time.sleep(timeout_seconds)
+
+            # Kiem tra trang thai
+            status = self.check_order_status(symbol, order['orderId'])
+            if status.get('status') == 'FILLED':
+                logger.info(f"Smart buy FILLED: {quantity} {symbol} @ {limit_price}")
+                self.last_order_time = datetime.now()
+                return order
+
+            # Khong khop → huy va dat market
+            logger.info(f"Smart buy khong khop sau {timeout_seconds}s, chuyen sang market")
+            self.cancel_order(symbol, order['orderId'])
+            return self.place_market_buy(symbol, quantity)
+
+        except Exception as e:
+            logger.error(f"Loi smart buy: {e}, fallback market")
+            try:
+                return self.place_market_buy(symbol, quantity)
+            except Exception:
+                raise
+
+    @api_retry(retries=1)
+    def place_smart_sell(self, symbol, quantity, timeout_seconds=3):
+        """Dat lenh ban thong minh: thu limit truoc, fallback market.
+
+        - Dat limit sell o gia ask (0.1% tren gia hien tai)
+        - Cho toi da timeout_seconds giay
+        - Neu khong khop → huy lenh limit, dat market sell
+        """
+        if Config.DEMO_MODE:
+            logger.info(f"[DEMO] Smart sell: {quantity} {symbol}")
+            return {'orderId': int(time.time()), 'status': 'FILLED', 'symbol': symbol,
+                    'side': 'SELL', 'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
+
+        try:
+            current_price = self.get_current_price(symbol)
+            if current_price <= 0:
+                logger.error(f"Khong lay duoc gia cho {symbol}, dung market sell")
+                return self.place_market_sell(symbol, quantity)
+
+            # Dat limit sell o gia cao hon 0.1%
+            limit_price = round(current_price * 1.001, 8)
+            logger.info(f"Smart sell: limit {quantity} {symbol} @ {limit_price} (market: {current_price})")
+
+            order = self._execute_binance_request('create_order',
+                symbol=symbol,
+                side=Client.SIDE_SELL,
+                type=Client.ORDER_TYPE_LIMIT,
+                timeInForce=Client.TIME_IN_FORCE_GTC,
+                quantity=quantity,
+                price=str(limit_price)
+            )
+
+            # Cho khop lenh
+            time.sleep(timeout_seconds)
+
+            # Kiem tra trang thai
+            status = self.check_order_status(symbol, order['orderId'])
+            if status.get('status') == 'FILLED':
+                logger.info(f"Smart sell FILLED: {quantity} {symbol} @ {limit_price}")
+                self.last_order_time = datetime.now()
+                return order
+
+            # Khong khop → huy va dat market
+            logger.info(f"Smart sell khong khop sau {timeout_seconds}s, chuyen sang market")
+            self.cancel_order(symbol, order['orderId'])
+            return self.place_market_sell(symbol, quantity)
+
+        except Exception as e:
+            logger.error(f"Loi smart sell: {e}, fallback market")
+            try:
+                return self.place_market_sell(symbol, quantity)
+            except Exception:
+                raise

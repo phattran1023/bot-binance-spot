@@ -1,5 +1,5 @@
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from threading import Thread
 from config import Config
 from data.websocket_client import BinanceWebsocket
@@ -11,9 +11,6 @@ from controllers.trade_controller import TradeController
 from controllers.position_controller import PositionController
 from controllers.settings_controller import SettingsController
 from strategies.strategy_factory import StrategyFactory
-from analysis.advanced_analyzer import AdvancedAnalyzer
-from adaptive.adaptive_integration import AdaptiveIntegration
-from adaptive.timing_optimizer import TimingOptimizer
 
 # Import core_controller modules
 from core_controller import BotState, TradingEngine, ConfigManager
@@ -21,9 +18,9 @@ from core_controller import BotState, TradingEngine, ConfigManager
 
 class BotController:
     """
-    Orchestrator chinh cua bot.
-    
-    Da duoc tinh gon bang cach tach cac thanh phan:
+    Orchestrator chinh cua bot — Scalping.
+
+    Da duoc tinh gon cho scalping:
       - BotState: quan ly trang thai
       - TradingEngine: phan tich & thuc thi giao dich
       - ConfigManager: tham so cau hinh
@@ -39,18 +36,12 @@ class BotController:
         self.ws_client = None
         self.strategy = None
 
-        # Khoi tao advanced analyzer
-        self.advanced_analyzer = AdvancedAnalyzer()
-
         # Ket noi va khoi tao cac controller con
         self.connect()
 
-        # Khoi tao module tham so dong
-        self.adaptive_integration = AdaptiveIntegration(self)
-        self.adaptive_integration.initialize()
-
-        # Khoi tao TimingOptimizer
-        self.timing_optimizer = TimingOptimizer(self)
+        # Khoi tao DailyLossTracker
+        from core_controller.daily_tracker import DailyLossTracker
+        self.daily_tracker = DailyLossTracker()
 
         # Khoi tao TradingEngine (delegate cho logic giao dich)
         self.trading_engine = TradingEngine(self)
@@ -86,6 +77,10 @@ class BotController:
             self.position_controller.set_trade_executor(self.trade_controller.trade_executor)
             self.position_controller.market_controller = self.market_controller
 
+            # Thiet lap daily_tracker cho PositionManager
+            if hasattr(self, 'daily_tracker'):
+                self.position_controller._manager.daily_tracker = self.daily_tracker
+
             # Khoi tao chien luoc
             self.strategy = StrategyFactory.create_strategy(
                 'enhanced',
@@ -119,7 +114,6 @@ class BotController:
         self.thread = Thread(target=self._run_bot, daemon=True)
         self.thread.start()
 
-        self.timing_optimizer.update_timing_analysis()
         logger.info(f"Bot da khoi dong o che do {'DEMO' if Config.DEMO_MODE else 'LIVE'}")
         return True
 
@@ -167,9 +161,6 @@ class BotController:
 
             logger.info(f'WebSocket da duoc khoi dong cho {Config.TRADING_SYMBOL}')
 
-            if not self.adaptive_integration.initialized:
-                self.adaptive_integration.initialize()
-
             # Phan tich lan dau
             self.trading_engine.analyze_and_trade(Config.TRADING_SYMBOL)
             self.state.update_ws_message_time()
@@ -195,16 +186,6 @@ class BotController:
                 # Cap nhat thi truong & lenh mo
                 self.market_controller.update_market_data()
                 self.trade_controller.update_open_orders()
-
-                # Cap nhat thich ung dinh ky
-                self.adaptive_integration.update_check()
-
-                # Kiem timing optimizer dinh ky
-                if not hasattr(self, '_last_timing_check') or \
-                   datetime.now() - self._last_timing_check > timedelta(minutes=10):
-                    should_trade, reason = self.timing_optimizer.should_trade_now()
-                    logger.info(f'Timing: {should_trade}, Ly do: {reason}')
-                    self._last_timing_check = datetime.now()
 
                 # Nghi 1s x 10 (de co the stop nhanh)
                 for _ in range(10):
@@ -374,52 +355,6 @@ class BotController:
             self.reset_positions(),
             self.reset_signals(),
         ])
-
-    # ===========================
-    # ADAPTIVE
-    # ===========================
-
-    def get_adaptive_status(self):
-        if not hasattr(self, 'adaptive_integration') or not self.adaptive_integration:
-            return {'enabled': False, 'initialized': False, 'current_regime': None,
-                    'message': 'Chua duoc khoi tao', 'available_regimes': []}
-        if not self.adaptive_integration.initialized:
-            return {'enabled': False, 'initialized': False, 'current_regime': None,
-                    'message': 'Chua duoc khoi tao', 'available_regimes': []}
-
-        all_regimes = self.adaptive_integration.get_all_regimes() if hasattr(
-            self.adaptive_integration, 'get_all_regimes') else []
-        available = [r['regime_name'] for r in all_regimes if 'regime_name' in r]
-        if not available:
-            available = ['Tang gia on dinh', 'Tang gia bien dong cao',
-                         'Giam gia on dinh', 'Giam gia bien dong cao',
-                         'Sideway bien dong thap', 'Sideway bien dong cao']
-
-        return {
-            'enabled': self.adaptive_integration.enabled,
-            'initialized': self.adaptive_integration.initialized,
-            'current_regime': self.adaptive_integration.get_current_regime(),
-            'market_conditions': self.adaptive_integration.get_market_conditions(),
-            'available_regimes': available,
-            'regimes_data': all_regimes,
-        }
-
-    def set_adaptive_mode(self, enabled=True, update_interval_minutes=None):
-        if not hasattr(self, 'adaptive_integration') or not self.adaptive_integration:
-            return False
-        if update_interval_minutes is not None and hasattr(self.adaptive_integration, 'set_update_interval'):
-            self.adaptive_integration.set_update_interval(update_interval_minutes)
-        return self.adaptive_integration.set_enabled(enabled)
-
-    def detect_market_regime(self, force_update=False):
-        if not hasattr(self, 'adaptive_integration') or not self.adaptive_integration:
-            return {'success': False, 'message': 'Chua duoc khoi tao'}
-        return self.adaptive_integration.manual_detect_regime(force_update)
-
-    def get_regime_history(self):
-        if not hasattr(self, 'adaptive_integration') or not self.adaptive_integration:
-            return []
-        return self.adaptive_integration.get_regime_change_history()
 
     # ===========================
     # KHAC

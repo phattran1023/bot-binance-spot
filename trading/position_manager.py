@@ -166,7 +166,15 @@ class PositionManager:
         self.win_count = 0
         self.loss_count = 0
         self.total_pnl = 0.0
-    
+        self.daily_tracker = None  # Se duoc set tu BotController
+
+    def _sell_order(self, symbol, quantity):
+        """Dat lenh ban — smart limit hoac market tuy theo config"""
+        if getattr(Config, 'USE_LIMIT_ORDERS', False) and hasattr(self.trade_executor, 'place_smart_sell'):
+            return self.trade_executor.place_smart_sell(symbol, quantity,
+                getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
+        return self.trade_executor.place_market_sell(symbol, quantity)
+
     def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=False, fee=0):
         """Tạo vị thế mới"""
         position = Position(symbol, entry_price, quantity, stop_loss=stop_loss, 
@@ -221,7 +229,7 @@ class PositionManager:
                         f"[LIVE] Ban {position.quantity} {position.symbol} "
                         f"(position {position_id}, reason={reason or close_type})"
                     )
-                    sell_order = self.trade_executor.place_market_sell(
+                    sell_order = self._sell_order(
                         position.symbol, position.quantity
                     )
                     if not sell_order:
@@ -277,9 +285,13 @@ class PositionManager:
                     emoji = "🔴"
                     logger.important(f"{emoji} Closed position with LOSS: {profit_loss:.5f} USDT ({profit_percent:.2f}%)")
                     
-                # Lưu thay đổi
+                # Ghi nhan vao daily loss tracker
+                if self.daily_tracker:
+                    self.daily_tracker.record_trade(profit_loss)
+
+                # Luu thay doi
                 self.save_positions()
-                
+
                 # Return position details
                 return position_dict
         except Exception as e:
@@ -295,7 +307,7 @@ class PositionManager:
                 if not Config.DEMO_MODE and self.trade_executor:
                     # Thực hiện lệnh bán trên Binance trước khi đóng vị thế trong hệ thống
                     logger.info(f"[LIVE] Đang thực hiện lệnh bán trên Binance cho vị thế {position.position_id}: {symbol}, số lượng {position.quantity}")
-                    sell_order = self.trade_executor.place_market_sell(symbol, position.quantity)
+                    sell_order = self._sell_order(symbol, position.quantity)
                     
                     if not sell_order:
                         logger.error(f"[LIVE] Không thể thực hiện lệnh bán trên Binance cho vị thế {position.position_id}")
@@ -388,7 +400,7 @@ class PositionManager:
             if not Config.DEMO_MODE and self.trade_executor:
                 # Thực hiện lệnh bán trên Binance trước khi đóng vị thế trong hệ thống
                 logger.info(f"[LIVE] Đang thực hiện lệnh bán tự động ({position.exit_reason}) trên Binance cho vị thế {position.position_id}: {position.symbol}, số lượng {position.quantity}")
-                sell_order = self.trade_executor.place_market_sell(position.symbol, position.quantity)
+                sell_order = self._sell_order(position.symbol, position.quantity)
                 
                 if not sell_order:
                     logger.error(f"[LIVE] Không thể thực hiện lệnh bán tự động trên Binance cho vị thế {position.position_id}")
@@ -439,40 +451,42 @@ class PositionManager:
         return sum(p.pnl for p in open_positions)
     
     def calculate_position_size(self, symbol, risk_percent, account_balance=None, current_price=None):
-        """Tính toán kích thước vị thế (số lượng base asset) dựa trên rủi ro
+        """Tinh kich thuoc vi the cho scalping — toi uu cho tai khoan nho.
 
         Args:
-            symbol: Cặp giao dịch (ví dụ: BTCUSDT)
-            risk_percent: Phần trăm rủi ro cho giao dịch này
-            account_balance: Số dư tài khoản (nếu None, dùng mặc định)
-            current_price: Giá hiện tại để quy đổi USDT -> base asset quantity
+            symbol: Cap giao dich (vi du: BTCUSDT)
+            risk_percent: Phan tram rui ro cho giao dich nay
+            account_balance: So du tai khoan USDT (neu None, dung 1000)
+            current_price: Gia hien tai
 
         Returns:
-            float: Số lượng base asset cần mua
+            float: So luong base asset can mua
         """
-        if account_balance is None:
+        if account_balance is None or account_balance <= 0:
             account_balance = 1000.0
 
-        risk_amount = account_balance * risk_percent / 100
+        # Voi tai khoan nho: dung toi da 90% balance, khong vuot qua risk
+        max_trade_value = account_balance * 0.9
 
-        stop_loss_pct = getattr(Config, 'STOP_LOSS_PERCENT', 0.02)
+        stop_loss_pct = getattr(Config, 'STOP_LOSS_PERCENT', 0.005)
         if stop_loss_pct <= 0:
-            stop_loss_pct = 0.02
+            stop_loss_pct = 0.005
 
-        # Giá trị vị thế tính bằng USDT
+        risk_amount = account_balance * risk_percent / 100.0
         position_value_usdt = risk_amount / stop_loss_pct
 
-        # Quy đổi sang số lượng base asset
+        # Gioi han vi the khong vuot qua 90% balance
+        position_value_usdt = min(position_value_usdt, max_trade_value)
+
         if current_price and current_price > 0:
             position_size = position_value_usdt / current_price
         else:
-            # Fallback: ước lượng giá ~100 USDT
-            position_size = position_value_usdt / 100
+            position_size = position_value_usdt / 100.0
 
-        # Làm tròn phù hợp với crypto (6 chữ số thập phân)
         position_size = round(position_size, 6)
 
-        logger.debug(f"Position size: {position_size} (value={position_value_usdt:.2f} USDT, risk={risk_percent}%, balance={account_balance}, sl={stop_loss_pct:.2%})")
+        logger.debug(f"Position size: {position_size} (value={position_value_usdt:.2f} USDT, "
+                     f"risk={risk_percent}%, balance={account_balance:.2f}, sl={stop_loss_pct:.2%})")
         return position_size
     
     def save_positions(self):

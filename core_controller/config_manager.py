@@ -33,17 +33,6 @@ class ConfigManager:
         }
 
     @staticmethod
-    def get_multi_timeframe_params():
-        """Lay tham so multi-timeframe tu Config"""
-        return {
-            'multi_timeframe_enabled': Config.MULTI_TIMEFRAME_ENABLED,
-            'multi_timeframe_frames': Config.MULTI_TIMEFRAME_FRAMES,
-            'multi_timeframe_weights': Config.MULTI_TIMEFRAME_WEIGHTS,
-            'multi_timeframe_consensus_threshold': Config.MULTI_TIMEFRAME_CONSENSUS_THRESHOLD,
-            'multi_timeframe_conflict_tolerance': Config.MULTI_TIMEFRAME_CONFLICT_TOLERANCE,
-        }
-
-    @staticmethod
     def update_and_save(key, value):
         """Cap nhat Config va luu vao file user_settings.json"""
         Config.update_config(key, value)
@@ -79,10 +68,9 @@ class ConfigManager:
             return False
 
     @staticmethod
-    def get_advanced_analysis_params():
-        """Lay tham so cho AdvancedAnalyzer"""
+    def get_scalping_params():
+        """Lay tham so cho scalping"""
         return {
             'volatility_timeframe': Config.VOLATILITY_TIMEFRAME,
             'min_volatility': Config.MIN_VOLATILITY,
-            'adaptive_enabled': Config.ADAPTIVE_PARAMETERS_ENABLED,
         }

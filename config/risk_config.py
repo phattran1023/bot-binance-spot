@@ -17,6 +17,11 @@ class RiskConfig(BaseConfig):
     DRAWDOWN_CALCULATION_DAYS = 30
     DRAWDOWN_RESET_ON_DEPOSIT = True
 
+    # Scalping Risk Management
+    MAX_DAILY_LOSS_PERCENT = 5.0       # Dung neu lo 5% trong ngay
+    MAX_CONSECUTIVE_LOSSES = 3         # Dung neu thua 3 lenh lien tiep
+    PAUSE_AFTER_MAX_LOSS_MINUTES = 30  # Tam dung 30 phut
+
     # Liquidity settings
     MIN_LIQUIDITY_SCORE = 40
     CHECK_LIQUIDITY = True

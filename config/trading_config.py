@@ -6,6 +6,7 @@ from config.base_config import BaseConfig
 class TradingConfig(BaseConfig):
     # Trading Parameters
     TRADING_SYMBOL = 'DOGEUSDT'
+    SCALPING_SYMBOLS = ['DOGEUSDT', '1000PEPEUSDT', 'FLOKIUSDT']  # Gia thap, volume cao
     QUANTITY = 100
 
     # Mode settings
@@ -14,9 +15,13 @@ class TradingConfig(BaseConfig):
     # Advanced trading settings - Scalping mode
     USE_STOP_LOSS = True
     USE_TAKE_PROFIT = True
-    MAX_OPEN_TRADES = 5             # Nhiều lệnh cùng lúc hơn (từ 3)
-    MIN_TIME_BETWEEN_POSITIONS = 0.5  # Chỉ 30s giữa các lệnh (từ 2 phút)
+    MAX_OPEN_TRADES = 5             # Nhieu lenh cung luc
+    MIN_TIME_BETWEEN_POSITIONS = 0.5  # 30s giua cac lenh
     MIN_VOLUME_24H = 1000000
+
+    # Smart Order Execution
+    USE_LIMIT_ORDERS = True
+    LIMIT_ORDER_TIMEOUT_SECONDS = 3
 
     # Volatility settings
     VOLATILITY_TIMEFRAME = 30

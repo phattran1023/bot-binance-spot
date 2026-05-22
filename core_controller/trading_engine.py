@@ -87,29 +87,21 @@ class TradingEngine:
                 )
                 return
 
-            # Kiem thoi diem giao dich
-            should_trade, reason = self.bot.timing_optimizer.should_trade_now()
-            if not should_trade:
-                logger.warning(f"Bo qua giao dich: {reason}")
-                return
+            # Kiem daily loss / consecutive loss
+            if hasattr(self.bot, 'daily_tracker'):
+                allowed, reason = self.bot.daily_tracker.is_trading_allowed()
+                if not allowed:
+                    logger.warning(f"Dung giao dich: {reason}")
+                    return
+                # Cap nhat balance vao tracker
+                balance = self.bot.trade_controller.get_usdt_balance()
+                self.bot.daily_tracker.set_balance(balance)
 
-            # Phan tich sentiment
-            sentiment_data = None
-            if hasattr(self.bot, 'sentiment_analyzer') and self.bot.sentiment_analyzer:
-                sentiment_data = self.bot.sentiment_analyzer.get_symbol_sentiment(symbol, lookback_hours=12)
-
-            # Phan tich chien luoc
-            if self.bot.adaptive_integration.initialized:
-                strategy = self.bot.adaptive_integration.adaptive_manager.get_current_strategy()
-                analysis = strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE, sentiment_data)
-            else:
-                analysis = self.bot.strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE, sentiment_data)
+            # Phan tich chien luoc scalping
+            analysis = self.bot.strategy.analyze(symbol, Client.KLINE_INTERVAL_1MINUTE)
 
             if not analysis:
                 return
-
-            # Dieu chinh tin cay dua tren sentiment
-            analysis = self._adjust_confidence_with_sentiment(analysis, sentiment_data)
 
             # Luu tin hieu
             self._save_signal(symbol, analysis)
@@ -123,27 +115,6 @@ class TradingEngine:
             logger.error(f"Loi trong analyze_and_trade: {e}")
             import traceback
             traceback.print_exc()
-
-    def _adjust_confidence_with_sentiment(self, analysis, sentiment_data):
-        """Dieu chinh tin cay dua tren sentiment"""
-        if not sentiment_data or sentiment_data.get('magnitude', 0) <= 0.3:
-            return analysis
-
-        sentiment_class = sentiment_data.get('classification')
-        signal = analysis.get('signal')
-
-        if signal == 'BUY' and sentiment_class == 'positive':
-            analysis['confidence'] = min(1.0, analysis.get('confidence', 0.5) * 1.2)
-            logger.info(f"Tang tin cay {signal} do sentiment phu hop")
-        elif signal == 'SELL' and sentiment_class == 'negative':
-            analysis['confidence'] = min(1.0, analysis.get('confidence', 0.5) * 1.2)
-            logger.info(f"Tang tin cay {signal} do sentiment phu hop")
-        elif (signal == 'BUY' and sentiment_class == 'negative') or \
-             (signal == 'SELL' and sentiment_class == 'positive'):
-            analysis['confidence'] = analysis.get('confidence', 0.5) * 0.8
-            logger.warning(f"Giam tin cay {signal} do sentiment mau thuan")
-
-        return analysis
 
     def _save_signal(self, symbol, analysis):
         """Luu tin hieu vao bot state"""
@@ -245,20 +216,10 @@ class TradingEngine:
             fee_amount = sum(float(fill.get('commission', 0)) for fill in order.get('fills', []))
             actual_qty = sum(float(fill.get('qty', 0)) for fill in order.get('fills', []))
 
-            # Lay tham so SL/TP — uu tien adaptive regime params
+            # Lay tham so SL/TP tu Config
             stop_loss_pct = Config.STOP_LOSS_PERCENT
             take_profit_pct = Config.TAKE_PROFIT_PERCENT
             use_trailing = Config.USE_TRAILING_STOP
-
-            if self.bot.adaptive_integration.initialized:
-                mgr = self.bot.adaptive_integration.adaptive_manager
-                regime_id = mgr.current_regime
-                if regime_id is not None:
-                    risk = mgr.regime_detector.regime_params.get(regime_id, {}).get('risk', {})
-                    if risk.get('stop_loss_percent'):
-                        stop_loss_pct = risk['stop_loss_percent']
-                    if risk.get('take_profit_percent'):
-                        take_profit_pct = risk['take_profit_percent']
 
             stop_loss_price = round(entry_price * (1 - stop_loss_pct), 8)
             take_profit_price = round(entry_price * (1 + take_profit_pct), 8)
@@ -379,25 +340,22 @@ class TradingEngine:
     # --- Position sizing ---
 
     def calculate_position_size_with_timing(self, symbol, risk_percent):
-        """Tinh kich thuoc vi the voi dieu chinh thoi diem"""
+        """Tinh kich thuoc vi the cho scalping"""
         try:
             current_price = self.bot.market_controller.get_current_price()
+            # Lay balance thuc tu TradeController
+            balance = self.bot.trade_controller.get_usdt_balance()
+            if balance <= 0:
+                balance = 1000.0  # fallback DEMO
+
             base_size = self.bot.position_controller.calculate_position_size(
-                symbol, risk_percent, current_price=current_price
+                symbol, risk_percent, account_balance=balance, current_price=current_price
             )
             if base_size is None or base_size <= 0:
                 base_size = 0.001
                 logger.warning(f"Su dung kich thuoc mac dinh: {base_size}")
 
-            factor = self.bot.timing_optimizer.get_position_size_factor()
-            if factor is None:
-                factor = 1.0
-
-            adjusted_size = base_size * factor
-            if adjusted_size <= 0:
-                adjusted_size = 0.001
-
-            return {'base_size': base_size, 'adjusted_size': adjusted_size, 'factor': factor}
+            return {'base_size': base_size, 'adjusted_size': base_size, 'factor': 1.0}
         except Exception as e:
             logger.error(f"Loi tinh kich thuoc vi the: {e}")
             return {'base_size': 0.001, 'adjusted_size': 0.001, 'factor': 1.0}
@@ -450,13 +408,6 @@ class TradingEngine:
 
     def process_signals(self):
         """Xu ly cac tin hieu giao dich (cho GUI manual trigger)"""
-        should_trade, reason = self.bot.timing_optimizer.should_trade_now()
-        if not should_trade:
-            logger.warning(f"Bo qua tin hieu: {reason}")
-            return
-
         pos_info = self.calculate_position_size_with_timing(
             Config.TRADING_SYMBOL, Config.RISK_PERCENT_PER_TRADE
         )
-        if pos_info['factor'] != 1.0:
-            logger.info(f"Dieu chinh vi the: {pos_info['factor']:.2f}x")
