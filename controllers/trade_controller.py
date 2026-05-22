@@ -170,6 +170,24 @@ class TradeController:
             logger.error("Không thể lấy giá hiện tại: market_controller chưa được khởi tạo")
             return None
     
+    def _round_quantity(self, quantity, symbol):
+        """Lam tron so luong theo quy tac cua san Binance."""
+        try:
+            info = self.client.get_symbol_info(symbol)
+            if info and 'filters' in info:
+                for f in info['filters']:
+                    if f['filterType'] == 'LOT_SIZE':
+                        step_size = float(f['stepSize'])
+                        min_qty = float(f['minQty'])
+                        quantity = max(min_qty, quantity)
+                        quantity = round(quantity / step_size) * step_size
+                        # Gioi han so chu so thap phan
+                        precision = len(str(step_size).rstrip('0').split('.')[-1]) if '.' in str(step_size) else 0
+                        return round(quantity, precision)
+            return quantity
+        except Exception:
+            return quantity
+
     @api_retry
     def execute_buy(self, quantity):
         """Thực hiện lệnh mua với số lượng chỉ định"""
@@ -298,7 +316,7 @@ class TradeController:
             def get_trade_time(trade):
                 if hasattr(trade, 'exit_time') and trade.exit_time:
                     return trade.exit_time
-                return trade.entry_time if hasattr(trade, 'entry_time') else datetime.datetime.now()
+                return trade.entry_time if hasattr(trade, 'entry_time') else datetime.now()
                 
             sorted_trades = sorted(all_trades, key=get_trade_time, reverse=True)
             

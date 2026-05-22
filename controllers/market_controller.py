@@ -85,10 +85,10 @@ class MarketController:
                 # Xác định tín hiệu
                 signal = "NEUTRAL"
                 if last_short_ma > last_long_ma:
-                    if last_short_ma > last_short_ma * 1.001:  # Tín hiệu mạnh
+                    if last_short_ma > last_long_ma * 1.001:  # Tin hieu manh
                         signal = "BUY"
                 elif last_short_ma < last_long_ma:
-                    if last_short_ma < last_short_ma * 0.999:  # Tín hiệu mạnh
+                    if last_short_ma < last_long_ma * 0.999:  # Tin hieu manh
                         signal = "SELL"
                 
                 # Xác định xu hướng

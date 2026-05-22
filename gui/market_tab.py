@@ -3,8 +3,10 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGridLay
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont, QColor, QPalette
 from gui.utils import StyleSheet, add_help_button
+from utils.logger import logger
 import pyqtgraph as pg
 import numpy as np
+from datetime import datetime, timedelta
 
 class MarketTab(QWidget):
     def __init__(self, bot_controller):
@@ -23,7 +25,7 @@ class MarketTab(QWidget):
     def initUI(self):
         # Sử dụng QVBoxLayout làm layout chính
         main_layout = QVBoxLayout(self)
-        main_layout.setSpacing(20)
+        main_layout.setSpacing(15)
         
         # ===== PHẦN 1: HEADER =====
         header_layout = QHBoxLayout()
@@ -36,20 +38,48 @@ class MarketTab(QWidget):
         # Thêm nút trợ giúp
         add_help_button(self, header_layout, "tabs.market")
         
+        # Thêm label chế độ scalping
+        self.scalp_mode_label = QLabel("⚡ SCALPING")
+        self.scalp_mode_label.setStyleSheet("""
+        background-color: #ff9800;
+        color: white;
+        font-weight: bold;
+        font-size: 11px;
+        padding: 4px 10px;
+        border-radius: 4px;
+        """)
+        header_layout.addWidget(self.scalp_mode_label)
+        
+        # Thêm label chế độ bot
+        self.bot_status_label = QLabel("🔴 DỪNG")
+        self.bot_status_label.setStyleSheet("""
+        background-color: #f44336;
+        color: white;
+        font-weight: bold;
+        font-size: 11px;
+        padding: 4px 10px;
+        border-radius: 4px;
+        """)
+        header_layout.addWidget(self.bot_status_label)
+        
         header_layout.addStretch()
         main_layout.addLayout(header_layout)
         
-        # ===== PHẦN 2: THÔNG TIN GIÁ CẢ CHÍNH =====
+        # ===== PHẦN 2: BẢNG THỐNG KÊ HIỆU SUẤT =====
+        perf_widget = self._create_performance_dashboard()
+        main_layout.addWidget(perf_widget)
+        
+        # ===== PHẦN 3: THÔNG TIN GIÁ CẢ CHÍNH =====
         # Tạo widget hiển thị giá hiện tại nổi bật
         price_widget = self._create_price_widget()
         main_layout.addWidget(price_widget)
         
-        # ===== PHẦN 3: THÔNG TIN CHI TIẾT =====
+        # ===== PHẦN 4: THÔNG TIN CHI TIẾT =====
         # Phần bên trái: Thông tin chi tiết
         details_widget = self._create_details_widget()
         main_layout.addWidget(details_widget)
         
-        # ===== PHẦN 4: THÔNG TIN THANH KHOẢN & PHÂN TÍCH =====
+        # ===== PHẦN 5: THÔNG TIN THANH KHOẢN & PHÂN TÍCH =====
         secondary_layout = QHBoxLayout()
         
         # Widget thanh khoản
@@ -64,6 +94,64 @@ class MarketTab(QWidget):
         
         # Thêm stretch để đảm bảo các widget ở phía trên
         main_layout.addStretch()
+        
+    def _create_performance_dashboard(self):
+        """Tạo dashboard hiệu suất giao dịch (scalping stats)"""
+        perf_group = QGroupBox("Hiệu suất giao dịch")
+        perf_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        
+        layout = QHBoxLayout(perf_group)
+        
+        # Tổng số giao dịch
+        self.total_trades_label = QLabel("0")
+        self.total_trades_label.setStyleSheet("font-size: 18px; font-weight: bold;")
+        total_layout = QVBoxLayout()
+        total_layout.addWidget(QLabel("Tổng GD"))
+        total_layout.addWidget(self.total_trades_label)
+        layout.addLayout(total_layout)
+        
+        # Win
+        self.win_trades_label = QLabel("0")
+        self.win_trades_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #27ae60;")
+        win_layout = QVBoxLayout()
+        win_layout.addWidget(QLabel("Thắng"))
+        win_layout.addWidget(self.win_trades_label)
+        layout.addLayout(win_layout)
+        
+        # Loss
+        self.loss_trades_label = QLabel("0")
+        self.loss_trades_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #e74c3c;")
+        loss_layout = QVBoxLayout()
+        loss_layout.addWidget(QLabel("Thua"))
+        loss_layout.addWidget(self.loss_trades_label)
+        layout.addLayout(loss_layout)
+        
+        # Win rate
+        self.winrate_label = QLabel("0%")
+        self.winrate_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #2980b9;")
+        wr_layout = QVBoxLayout()
+        wr_layout.addWidget(QLabel("Tỉ lệ thắng"))
+        wr_layout.addWidget(self.winrate_label)
+        layout.addLayout(wr_layout)
+        
+        # Net P&L
+        self.netpnl_label = QLabel("$0.00")
+        self.netpnl_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #7f8c8d;")
+        pnl_layout = QVBoxLayout()
+        pnl_layout.addWidget(QLabel("Lãi/Lỗ"))
+        pnl_layout.addWidget(self.netpnl_label)
+        layout.addLayout(pnl_layout)
+        
+        # Số dư
+        self.balance_label = QLabel("$0.00")
+        self.balance_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #8e44ad;")
+        bal_layout = QVBoxLayout()
+        bal_layout.addWidget(QLabel("Số dư"))
+        bal_layout.addWidget(self.balance_label)
+        layout.addLayout(bal_layout)
+        
+        layout.addStretch()
+        return perf_group
     
     def _create_price_widget(self):
         """Tạo widget hiển thị giá hiện tại nổi bật với các chỉ báo trực quan"""
@@ -296,10 +384,71 @@ class MarketTab(QWidget):
     def update_data(self):
         """Cập nhật dữ liệu thị trường từ bot_controller"""
         try:
+            # === Cập nhật hiệu suất giao dịch ===
+            try:
+                pos_mgr = self.bot_controller.position_controller.position_manager
+                total_trades = pos_mgr.trade_count
+                wins = pos_mgr.win_count
+                losses = pos_mgr.loss_count
+                total_pnl = pos_mgr.total_pnl
+                
+                self.total_trades_label.setText(str(total_trades))
+                self.win_trades_label.setText(str(wins))
+                self.loss_trades_label.setText(str(losses))
+                
+                if total_trades > 0:
+                    winrate = (wins / total_trades) * 100
+                    self.winrate_label.setText(f"{winrate:.1f}%")
+                else:
+                    self.winrate_label.setText("0%")
+                
+                # Màu P&L
+                if total_pnl > 0:
+                    self.netpnl_label.setText(f"+${total_pnl:.2f}")
+                    self.netpnl_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #27ae60;")
+                elif total_pnl < 0:
+                    self.netpnl_label.setText(f"-${abs(total_pnl):.2f}")
+                    self.netpnl_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #e74c3c;")
+                else:
+                    self.netpnl_label.setText(f"$0.00")
+                    self.netpnl_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #7f8c8d;")
+                
+                # Số dư
+                usdt_balance = self.bot_controller.get_usdt_balance()
+                self.balance_label.setText(f"${usdt_balance:.2f}")
+            except Exception as e:
+                logger.error(f"Lỗi cập nhật dashboard: {e}")
+            
+            # === Cập nhật trạng thái bot ===
+            try:
+                from core_controller import BotState
+                bot_running = self.bot_controller.state.is_running()
+                if bot_running:
+                    self.bot_status_label.setText("🟢 CHẠY")
+                    self.bot_status_label.setStyleSheet("""
+                        background-color: #27ae60;
+                        color: white;
+                        font-weight: bold;
+                        font-size: 11px;
+                        padding: 4px 10px;
+                        border-radius: 4px;
+                    """)
+                else:
+                    self.bot_status_label.setText("🔴 DỪNG")
+                    self.bot_status_label.setStyleSheet("""
+                        background-color: #f44336;
+                        color: white;
+                        font-weight: bold;
+                        font-size: 11px;
+                        padding: 4px 10px;
+                        border-radius: 4px;
+                    """)
+            except Exception as e:
+                pass
+            
             # Lấy dữ liệu từ bot_controller
             market_data = self.bot_controller.get_market_data()
             analysis_data = self.bot_controller.get_analysis_data()
-            # Không cần lấy chart_data nữa vì đã xóa biểu đồ
             
             # Kiểm tra dữ liệu thị trường
             if market_data:

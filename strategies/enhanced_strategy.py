@@ -1,3 +1,5 @@
+import threading
+
 from strategies.base_strategy import BaseStrategy
 import pandas as pd
 import numpy as np
@@ -19,6 +21,9 @@ class EnhancedStrategy(BaseStrategy):
     """
     
     def __init__(self, market_data, trade_executor, **kwargs):
+        # [THREAD-SAFETY] Lock cho shared state doc/ghi tu nhieu thread
+        self._lock = threading.Lock()
+
         # Khởi tạo các thuộc tính trước khi gọi super().__init__
         self.signal = "HOLD"
         self.previous_signals = []
@@ -413,9 +418,10 @@ class EnhancedStrategy(BaseStrategy):
             # Kiểm tra các tín hiệu bán
             sell_signals = self._check_sell_signals(df.iloc[:i+1], current, previous)
             
-            # Lọc tín hiệu
-            filtered_buy_signals = [s for s in buy_signals if s != "Volume Spike"]
-            filtered_sell_signals = [s for s in sell_signals if s != "Volume Spike"]
+            # Lọc tín hiệu yếu — Volume Spike duoc giu lai
+            weak_signals = {"Above Trend MA", "Below Trend MA"}
+            filtered_buy_signals = [s for s in buy_signals if s not in weak_signals]
+            filtered_sell_signals = [s for s in sell_signals if s not in weak_signals]
             
             buy_count = len(filtered_buy_signals)
             sell_count = len(filtered_sell_signals)
@@ -442,9 +448,11 @@ class EnhancedStrategy(BaseStrategy):
                     })
             else:  # Đang có vị thế
                 if (position == "LONG" and signal == "SELL"):
-                    # Tính toán lợi nhuận
                     exit_price = current['close']
-                    profit_pct = (exit_price - entry_price) / entry_price * 100
+                    # Trading costs: 0.1% fee + ~0.02% half-spread each side
+                    effective_entry = entry_price * 1.0012
+                    effective_exit = exit_price * 0.9988
+                    profit_pct = (effective_exit - effective_entry) / effective_entry * 100
                     duration = i - entry_index
                     
                     # Đóng vị thế
@@ -465,7 +473,9 @@ class EnhancedStrategy(BaseStrategy):
         if position is not None:
             last_row = df.iloc[-1]
             exit_price = last_row['close']
-            profit_pct = (exit_price - entry_price) / entry_price * 100
+            effective_entry = entry_price * 1.0012
+            effective_exit = exit_price * 0.9988
+            profit_pct = (effective_exit - effective_entry) / effective_entry * 100
             duration = len(df) - 1 - entry_index
             
             trades.append({
@@ -555,7 +565,7 @@ class EnhancedStrategy(BaseStrategy):
         
         # Tính drawdown tối đa
         # Tính toán và theo dõi giá trị vốn theo thời gian
-        initial_capital = 10000  # Giả định vốn ban đầu là $10,000
+        initial_capital = getattr(Config, 'INITIAL_BALANCE', 10000)
         capital = initial_capital
         peak_capital = initial_capital
         drawdowns = []
@@ -688,20 +698,15 @@ class EnhancedStrategy(BaseStrategy):
                         'using_mtf': True
                     }
                     
-                    # Cập nhật self.signal để phản ánh kết quả từ phân tích đa khung thời gian
-                    self.signal = mtf_signal
-                    
-                    # Cần thiết lập confirmation_count để bot biết nếu đã đủ xác nhận
-                    if mtf_signal != "HOLD":
-                        # Đặt confirmation_count để phản ánh sự đồng thuận từ đa khung thời gian
-                        # Nếu đồng thuận cao, coi như đã đủ xác nhận
-                        if consensus > 0.8:  # 80% đồng thuận
-                            self.confirmation_count = self.min_confirmation
-                        else:
-                            # Tỷ lệ confirmation dựa trên mức đồng thuận
-                            self.confirmation_count = max(1, int(consensus * self.min_confirmation * 1.5))
-                    
-                    self.last_analysis = mtf_analysis_result
+                                    # [THREAD-SAFETY] Ghi shared state duoi lock
+                    with self._lock:
+                        self.signal = mtf_signal
+                        if mtf_signal != "HOLD":
+                            if consensus > 0.8:
+                                self.confirmation_count = self.min_confirmation
+                            else:
+                                self.confirmation_count = max(1, int(consensus * self.min_confirmation * 1.5))
+                        self.last_analysis = mtf_analysis_result
                     return mtf_analysis_result
                 else:
                     logger.info(
@@ -927,14 +932,18 @@ class EnhancedStrategy(BaseStrategy):
                         confidence_multiplier = 0.8
             
             # Áp dụng điều chỉnh độ tin cậy
-            analysis_result['confidence'] = min(1.0, analysis_result.get('confidence', 1.0) * confidence_multiplier)
+            base_confidence = analysis_result.get('confidence', 0.5)
+            analysis_result['confidence'] = round(base_confidence * confidence_multiplier, 2)
             
-            # Lưu kết quả phân tích
-            self.last_analysis = analysis_result
-            
+            # [THREAD-SAFETY] Ghi shared state duoi lock
+            with self._lock:
+                self.last_analysis = analysis_result
+                saved_signal = self.signal
+                saved_conf = self.confirmation_count
+
             # Thêm thông tin debug
-            if self.signal != "HOLD":
-                logger.info(f"EnhancedStrategy signal: {self.signal} | Confirmations: {self.confirmation_count}/{self.min_confirmation}")
+            if saved_signal != "HOLD":
+                logger.info(f"EnhancedStrategy signal: {saved_signal} | Confirmations: {saved_conf}/{self.min_confirmation}")
                 logger.info(f"Buy signals: {len(buy_signals)}, Sell signals: {len(sell_signals)}")
                 if len(buy_signals) > 0:
                     logger.info(f"Buy signal details: {', '.join(buy_signals)}")
@@ -1024,31 +1033,40 @@ class EnhancedStrategy(BaseStrategy):
     def _make_trading_decision(self, buy_signals, sell_signals, df, current):
         """Quyết định tín hiệu giao dịch dựa trên các tín hiệu và điều kiện xác nhận"""
         # Lưu tín hiệu trước đó
-        previous_signal = self.signal
+        with self._lock:
+            previous_signal = self.signal
         
-        # Loại bỏ các tín hiệu không ổn định
-        filtered_buy_signals = [s for s in buy_signals if s != "Volume Spike"]
-        filtered_sell_signals = [s for s in sell_signals if s != "Volume Spike"]
-        
-        # Đếm số lượng tín hiệu mua và bán sau khi lọc
-        buy_count = len(filtered_buy_signals) 
+        # Lọc tín hiệu yếu — Volume Spike được giữ lại vì volume là xác nhận quan trọng
+        weak_signals = {"Above Trend MA", "Below Trend MA"}
+        filtered_buy_signals = [s for s in buy_signals if s not in weak_signals]
+        filtered_sell_signals = [s for s in sell_signals if s not in weak_signals]
+
+        buy_count = len(filtered_buy_signals)
         sell_count = len(filtered_sell_signals)
 
-        # Yêu cầu tối thiểu cho cả tín hiệu mua và bán
-        min_buy_count = 2   # Yêu cầu ít nhất 2 tín hiệu mua
-        min_sell_count = 2  # Yêu cầu ít nhất 2 tín hiệu bán
-        
-        # Log chi tiết về số lượng tín hiệu
+        # Volume confirmation: bat buoc volume > 1.3x trung binh
+        volume_trend = current.get('volume_trend', 0)
+        volume_ok = volume_trend > 1.3
+
+        # Spread proxy: bo qua khi bien dong > 3% (spread qua rong cho scalping)
+        current_vol = current.get('volatility', 0)
+        spread_ok = current_vol < 3.0
+
+        min_buy_count = 1
+        min_sell_count = 1
+
         if filtered_buy_signals:
-            logger.info(f"Số lượng tín hiệu MUA: {buy_count}")
+            logger.info(f"Số lượng tín hiệu MUA: {buy_count} | Volume: {volume_trend:.1f}x | Vol: {current_vol:.2f}%")
         if filtered_sell_signals:
-            logger.info(f"Số lượng tín hiệu BÁN: {sell_count}")
-        
-        # Xác định tín hiệu mới với yêu cầu cao hơn
+            logger.info(f"Số lượng tín hiệu BÁN: {sell_count} | Volume: {volume_trend:.1f}x | Vol: {current_vol:.2f}%")
+
         new_signal = "HOLD"
-        
-        # Quy tắc ra quyết định mới:
-        if buy_count >= min_buy_count and buy_count > sell_count:
+
+        if not volume_ok:
+            logger.info(f"Volume qua thap ({volume_trend:.1f}x < 1.3x), giu HOLD")
+        elif not spread_ok:
+            logger.info(f"Bien dong qua cao ({current_vol:.2f}% > 3%), spread co the rong, giu HOLD")
+        elif buy_count >= min_buy_count and buy_count > sell_count:
             new_signal = "BUY"
             logger.info(f"Xác nhận tín hiệu MUA với {buy_count} tín hiệu")
         elif sell_count >= min_sell_count and sell_count > buy_count:
@@ -1076,35 +1094,32 @@ class EnhancedStrategy(BaseStrategy):
         
         logger.debug(f"Tín hiệu trước: {self.last_signal_type}, Tín hiệu mới: {new_signal}, Nhất quán: {signal_consistent}")
         
-        # Cập nhật biến đếm xác nhận dựa trên tính nhất quán của tín hiệu
-        if signal_consistent and new_signal != "HOLD":
-            self.confirmation_count += 1
-            logger.info(f"Tăng xác nhận liên tiếp lên {self.confirmation_count}/{self.min_confirmation} cho {new_signal}")
-        elif new_signal != "HOLD":
-            self.confirmation_count = 1
-            logger.info(f"Đặt lại đếm xác nhận về 1 cho tín hiệu mới: {new_signal}")
-        else:
-            # Reset counter khi tín hiệu là HOLD (không đủ điều kiện MUA/BÁN)
-            self.confirmation_count = 0
-            logger.info(f"Reset đếm xác nhận về 0 do tín hiệu về HOLD (Buy: {buy_count}, Sell: {sell_count})")
-            
-        # Lưu tín hiệu mới vào lịch sử
-        self.previous_signals.append(new_signal)
-        if len(self.previous_signals) > 5:
-            self.previous_signals.pop(0)
-        
-        # Lưu danh sách tín hiệu chi tiết từ lần phân tích này để so sánh ở lần tiếp theo
-        self.last_buy_signals = filtered_buy_signals.copy()
-        self.last_sell_signals = filtered_sell_signals.copy()
-        self.last_signal_type = new_signal
-        
-        # Chỉ phát tín hiệu khi đã có đủ xác nhận liên tiếp
-        if self.confirmation_count >= self.min_confirmation:
-            self.signal = new_signal
-            logger.info(f"Đã đủ xác nhận liên tiếp ({self.confirmation_count}/{self.min_confirmation}), phát tín hiệu {new_signal}")
-        else:
-            logger.info(f"Chưa đủ xác nhận liên tiếp ({self.confirmation_count}/{self.min_confirmation}), giữ tín hiệu HOLD")
-            self.signal = "HOLD"
+                # [THREAD-SAFETY] Ghi shared state duoi lock
+        with self._lock:
+            if signal_consistent and new_signal != "HOLD":
+                self.confirmation_count += 1
+                logger.info(f"Tang xac nhan lien tiep len {self.confirmation_count}/{self.min_confirmation} cho {new_signal}")
+            elif new_signal != "HOLD":
+                self.confirmation_count = 1
+                logger.info(f"Dat lai dem xac nhan ve 1 cho tin hieu moi: {new_signal}")
+            else:
+                self.confirmation_count = 0
+                logger.info(f"Reset dem xac nhan ve 0 do tin hieu ve HOLD (Buy: {buy_count}, Sell: {sell_count})")
+
+            self.previous_signals.append(new_signal)
+            if len(self.previous_signals) > 5:
+                self.previous_signals.pop(0)
+
+            self.last_buy_signals = list(filtered_buy_signals)
+            self.last_sell_signals = list(filtered_sell_signals)
+            self.last_signal_type = new_signal
+
+            if self.confirmation_count >= self.min_confirmation:
+                self.signal = new_signal
+                logger.info(f"Da du xac nhan ({self.confirmation_count}/{self.min_confirmation}), phat tin hieu {new_signal}")
+            else:
+                logger.info(f"Chua du xac nhan ({self.confirmation_count}/{self.min_confirmation}), giu HOLD")
+                self.signal = "HOLD"
     
     def _add_candlestick_patterns(self, df):
         """Thêm nhận diện mẫu nến Nhật vào DataFrame"""
@@ -1137,5 +1152,14 @@ class EnhancedStrategy(BaseStrategy):
         df['bearish_engulfing'] = np.where(df['bearish_engulfing'] < 0, 1, 0)
     
     def get_signal(self):
-        """Trả về tín hiệu giao dịch hiện tại"""
-        return self.signal
+        """Trả về tín hiệu giao dịch hiện tại (thread-safe)"""
+        with self._lock:
+            return self.signal
+
+    def get_confirmation_count(self):
+            with self._lock:
+                return self.confirmation_count
+
+    def get_last_analysis(self):
+                with self._lock:
+                    return self.last_analysis

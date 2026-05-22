@@ -113,15 +113,9 @@ class TradeTracker:
     def reset_performance_stats(self):
         """Đặt lại tất cả các thống kê hiệu suất về 0"""
         with self.lock:
-            # Giữ lại các giao dịch đang mở, reset các giao dịch đã đóng
-            # Lưu ý: TradeTracker hiện tại chỉ lưu log trade, không có trạng thái OPEN/CLOSE rõ ràng như Position
-            # Nên ở đây ta sẽ xóa hết hoặc cần logic phức tạp hơn để map với Position
-            # Tạm thời giữ nguyên logic cũ nhưng thêm lock
-            self.trades = [trade for trade in self.trades if trade.get('status') == 'OPEN']
-            
-            # Lưu lại trạng thái mới
+            # Xoa toan bo giao dich, giu lai file trong
+            self.trades = []
             self.save_trades()
-            
             logger.info("Đã reset tất cả thống kê giao dịch")
         
     def simulate_account_balance(self, initial_balance=None):

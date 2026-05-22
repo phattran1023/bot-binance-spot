@@ -180,7 +180,7 @@ class PositionManager:
     
     def close_position(self, position_id, current_price, reason="", close_type="Normal"):
         """Close a position by ID and calculate profit/loss
-        
+
         Parameters:
         -----------
         position_id : str
@@ -191,7 +191,7 @@ class PositionManager:
             The reason for closing the position
         close_type : str, optional
             Type of closure: "Normal", "Stop Loss", "Take Profit", etc.
-            
+
         Returns:
         --------
         dict
@@ -202,25 +202,42 @@ class PositionManager:
             if not position_id or not isinstance(position_id, str):
                 logger.error(f"Invalid position_id: {position_id}")
                 return None
-                
+
             if not current_price or not isinstance(current_price, (int, float)) or current_price <= 0:
                 logger.error(f"Invalid current_price: {current_price}")
                 return None
-            
+
             with self.lock:
                 # Tìm vị thế theo position_id
                 position = self.get_position_by_id(position_id)
-                
+
                 if not position:
                     logger.warning(f"Position {position_id} not found - cannot close")
                     return None
-                
+
+                # Thuc thi lenh ban that tren Binance TRUOC khi dong vi the
+                if not Config.DEMO_MODE and self.trade_executor:
+                    logger.info(
+                        f"[LIVE] Ban {position.quantity} {position.symbol} "
+                        f"(position {position_id}, reason={reason or close_type})"
+                    )
+                    sell_order = self.trade_executor.place_market_sell(
+                        position.symbol, position.quantity
+                    )
+                    if not sell_order:
+                        logger.error(f"[LIVE] Khong the ban {position.symbol} cho position {position_id}")
+                        return None
+                    if 'fills' in sell_order and len(sell_order['fills']) > 0:
+                        actual_price = float(sell_order['fills'][0]['price'])
+                        current_price = actual_price
+                        logger.info(f"[LIVE] Da ban thuc te tai gia {actual_price}")
+
                 # Set closed price and time
                 position.exit_price = current_price
                 position.exit_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
                 position.exit_reason = reason or position.exit_reason or close_type
                 position.status = "CLOSED"
-                
+
                 # Calculate profit/loss
                 profit_loss = (current_price - position.entry_price) * position.quantity - (position.fee or 0)
                 
@@ -297,9 +314,62 @@ class PositionManager:
         if closed_count > 0:
             self.save_positions()
             logger.info(f"Đã đóng {closed_count} vị thế cho {symbol}")
-        
+
         return closed_count
-    
+
+    def smart_close_positions(self, symbol, current_price, sell_strength=5.0, sell_confidence=0.5):
+        """Đóng vị thế thông minh dựa trên độ mạnh tín hiệu bán
+
+        Args:
+            symbol: Cặp giao dịch
+            current_price: Giá hiện tại
+            sell_strength: Độ mạnh tín hiệu (0-10), càng cao càng đóng nhiều
+            sell_confidence: Độ tin cậy (0-1)
+
+        Returns:
+            int: Số vị thế đã đóng
+        """
+        with self.lock:
+            open_positions = self.get_open_positions(symbol)
+            if not open_positions:
+                return 0
+
+            positions_to_close = []
+
+            for position in open_positions:
+                pnl_pct = (current_price / position.entry_price - 1) * 100
+
+                if sell_strength >= 8.0:
+                    # Tín hiệu rất mạnh: đóng tất cả
+                    positions_to_close.append(position)
+                elif sell_strength >= 6.0:
+                    # Tín hiệu trung bình: đóng nếu không lỗ quá 0.3%
+                    if pnl_pct >= -0.3:
+                        positions_to_close.append(position)
+                elif sell_strength >= 4.0:
+                    # Tín hiệu yếu: chỉ đóng vị thế có lời > 0.5%
+                    if pnl_pct >= 0.5:
+                        positions_to_close.append(position)
+                else:
+                    # Tín hiệu rất yếu: chỉ đóng vị thế lời cao > 1%
+                    if pnl_pct >= 1.0:
+                        positions_to_close.append(position)
+
+            closed_count = 0
+            for position in positions_to_close:
+                result = self.close_position(
+                    position.position_id, current_price,
+                    reason=f"SMART_CLOSE (strength={sell_strength:.1f})",
+                    close_type="Signal"
+                )
+                if result:
+                    closed_count += 1
+
+            if closed_count > 0:
+                logger.info(f"Smart close: đã đóng {closed_count}/{len(open_positions)} vị thế {symbol} (strength={sell_strength:.1f})")
+
+            return closed_count
+
     def update_positions(self, symbol, current_price):
         """Cập nhật trạng thái các vị thế của một symbol"""
         positions_to_close = []
@@ -368,19 +438,42 @@ class PositionManager:
         open_positions = self.get_open_positions(symbol)
         return sum(p.pnl for p in open_positions)
     
-    def calculate_position_size(self, symbol, risk_percent, account_balance=1000):
-        """Tính toán kích thước vị thế dựa trên rủi ro"""
-        # Giả định 1000 USDT nếu chưa có balance
+    def calculate_position_size(self, symbol, risk_percent, account_balance=None, current_price=None):
+        """Tính toán kích thước vị thế (số lượng base asset) dựa trên rủi ro
+
+        Args:
+            symbol: Cặp giao dịch (ví dụ: BTCUSDT)
+            risk_percent: Phần trăm rủi ro cho giao dịch này
+            account_balance: Số dư tài khoản (nếu None, dùng mặc định)
+            current_price: Giá hiện tại để quy đổi USDT -> base asset quantity
+
+        Returns:
+            float: Số lượng base asset cần mua
+        """
+        if account_balance is None:
+            account_balance = 1000.0
+
         risk_amount = account_balance * risk_percent / 100
-        
-        # Giả định khoảng cách stop loss 2%
-        stop_loss_distance = 0.02
-        
-        # Tính position size
-        position_size = risk_amount / stop_loss_distance
-        
-        # Làm tròn xuống để đảm bảo không vượt rủi ro
-        return round(position_size, 2)
+
+        stop_loss_pct = getattr(Config, 'STOP_LOSS_PERCENT', 0.02)
+        if stop_loss_pct <= 0:
+            stop_loss_pct = 0.02
+
+        # Giá trị vị thế tính bằng USDT
+        position_value_usdt = risk_amount / stop_loss_pct
+
+        # Quy đổi sang số lượng base asset
+        if current_price and current_price > 0:
+            position_size = position_value_usdt / current_price
+        else:
+            # Fallback: ước lượng giá ~100 USDT
+            position_size = position_value_usdt / 100
+
+        # Làm tròn phù hợp với crypto (6 chữ số thập phân)
+        position_size = round(position_size, 6)
+
+        logger.debug(f"Position size: {position_size} (value={position_value_usdt:.2f} USDT, risk={risk_percent}%, balance={account_balance}, sl={stop_loss_pct:.2%})")
+        return position_size
     
     def save_positions(self):
         """Lưu danh sách vị thế vào file"""

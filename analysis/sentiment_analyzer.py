@@ -1,12 +1,28 @@
-import nltk
-from nltk.sentiment.vader import SentimentIntensityAnalyzer
-import tweepy
-import praw
 import requests
 from datetime import datetime, timedelta
 import pandas as pd
 from utils.logger import logger
 from config.settings import Config
+
+try:
+    import nltk
+    from nltk.sentiment.vader import SentimentIntensityAnalyzer
+    NLTK_AVAILABLE = True
+except ImportError:
+    NLTK_AVAILABLE = False
+    logger.warning("nltk khong duoc cai dat. Phan tich sentiment se bi gioi han.")
+
+try:
+    import tweepy
+    TWEEPY_AVAILABLE = True
+except ImportError:
+    TWEEPY_AVAILABLE = False
+
+try:
+    import praw
+    PRAW_AVAILABLE = True
+except ImportError:
+    PRAW_AVAILABLE = False
 
 class SentimentAnalyzer:
     """Phân tích cảm xúc thị trường từ nhiều nguồn dữ liệu"""

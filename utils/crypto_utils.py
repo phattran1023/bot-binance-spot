@@ -30,18 +30,23 @@ class CryptoUtils:
                 key = CryptoUtils.generate_key()
         
         if CRYPTOGRAPHY_AVAILABLE:
+            if isinstance(key, str):
+                key = key.encode()
             f = Fernet(key)
             return f.encrypt(data.encode()).decode()
         else:
             # Mã hóa đơn giản (không an toàn) nếu không có cryptography
             import base64
-            encrypted = base64.b64encode((data + key.decode()[:5]).encode()).decode()
+            key_str = key.decode() if isinstance(key, bytes) else key
+            encrypted = base64.b64encode((data + key_str[:5]).encode()).decode()
             return f"__BASE64__{encrypted}"
-    
+
     @staticmethod
     def decrypt_data(encrypted_data, key):
         """Giải mã dữ liệu với khóa"""
         if CRYPTOGRAPHY_AVAILABLE:
+            if isinstance(key, str):
+                key = key.encode()
             f = Fernet(key)
             return f.decrypt(encrypted_data.encode()).decode()
         else:

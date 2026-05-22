@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Get-ChildItem -Depth 1 D:\\\\MyProjects\\\\BotTrading | Where-Object { $_.PSIsContainer } | Select-Object Name | Format-Table -AutoSize)",
+      "PowerShell(git *)",
+      "PowerShell(Get-Command *)",
+      "Bash(python *)"
+    ]
+  }
+}
