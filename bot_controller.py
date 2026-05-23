@@ -2,7 +2,7 @@ import time
 from datetime import datetime
 from threading import Thread
 from config import Config
-from data.websocket_client import BinanceWebsocket
+from data.websocket_client import BinanceWebsocket, UserDataStreamClient
 from utils.logger import logger
 
 # Import cac controller con
@@ -34,6 +34,7 @@ class BotController:
         self.client = None
         self.thread = None
         self.ws_client = None
+        self.user_data_ws = None
         self.strategy = None
 
         # Ket noi va khoi tao cac controller con
@@ -54,19 +55,42 @@ class BotController:
     # ===========================
 
     def connect(self):
-        """Ket noi toi Binance API"""
+        """Ket noi toi Binance API (mainnet hoac testnet)"""
         from binance.client import Client as BinanceClient
         try:
-            if not Config.API_KEY or len(Config.API_KEY) < 10 or not Config.API_SECRET:
-                logger.warning('API key hoac secret khong hop le. Chuyen sang che do DEMO.')
-                self.client = BinanceClient('', '')
-                Config.DEMO_MODE = True
+            trading_mode = getattr(Config, 'TRADING_MODE', 'spot')
+            is_demo = Config.DEMO_MODE
+
+            # --- Chon API keys va URL ---
+            if is_demo:
+                api_key = Config.TESTNET_API_KEY
+                api_secret = Config.TESTNET_API_SECRET
+                if not api_key or len(api_key) < 10 or not api_secret:
+                    logger.warning('DEMO/Testnet: thieu TESTNET API key. Kiem tra BINANCE_TESTNET_API_KEY trong .env')
+                    logger.warning('Bot se chay voi client rong — du lieu thi truong nhung KHONG giao dich.')
+                    self.client = BinanceClient('', '')
+                else:
+                    self.client = BinanceClient(api_key, api_secret)
+                    if trading_mode == 'futures':
+                        self.client.FUTURES_URL = Config.TESTNET_FUTURES_URL
+                    logger.info(f'Ket noi Testnet Futures: {Config.TESTNET_FUTURES_URL}')
             else:
-                self.client = BinanceClient(Config.API_KEY, Config.API_SECRET)
-                from gui.utils import sync_binance_time
+                api_key = Config.API_KEY
+                api_secret = Config.API_SECRET
+                if not api_key or len(api_key) < 10 or not api_secret:
+                    logger.warning('API key hoac secret khong hop le. Chuyen sang che do TESTNET.')
+                    self.client = BinanceClient('', '')
+                    Config.DEMO_MODE = True
+                else:
+                    self.client = BinanceClient(api_key, api_secret)
+
+            # Dong bo thoi gian
+            from gui.utils import sync_binance_time
+            if self.client.API_KEY:
                 if not sync_binance_time(self.client):
                     logger.warning('Khong the dong bo thoi gian voi may chu Binance.')
-                logger.info('Ket noi thanh cong voi Binance API')
+                else:
+                    logger.info('Da dong bo thoi gian voi may chu Binance.')
 
             # Khoi tao cac controller con
             self.market_controller = MarketController(self.client)
@@ -89,13 +113,16 @@ class BotController:
                 **ConfigManager.get_strategy_params_dict()
             )
 
-            # Thiet lap futures neu dang o che do futures
-            trading_mode = getattr(Config, 'TRADING_MODE', 'spot')
-            if trading_mode == 'futures' and not Config.DEMO_MODE:
+            # Thiet lap futures (ca DEMO/testnet lan LIVE)
+            if trading_mode == 'futures' and self.client.API_KEY:
                 self.trade_controller.setup_futures()
                 logger.info(f'Futures mode: leverage={getattr(Config, "LEVERAGE", 5)}x, margin={getattr(Config, "MARGIN_TYPE", "ISOLATED")}')
 
-            logger.info(f'Bot san sang — {trading_mode.upper()} | {"DEMO" if Config.DEMO_MODE else "LIVE"}')
+            # Dong bo vi the voi Binance (ca DEMO/testnet lan LIVE)
+            self.sync_binance_positions()
+
+            mode_label = 'TESTNET' if is_demo else 'LIVE'
+            logger.info(f'Bot san sang — {trading_mode.upper()} | {mode_label}')
             return True
         except Exception as e:
             logger.error(f'Loi ket noi den Binance: {e}')
@@ -116,14 +143,14 @@ class BotController:
         self.state.stop()
         if self.thread and self.thread.is_alive():
             self.thread.join(timeout=2.0)
-        self._stop_websocket()
+        self._stop_all_streams()
 
         self.state.start()
         self.thread = Thread(target=self._run_bot, daemon=True)
         self.thread.start()
 
         trading_mode = getattr(Config, 'TRADING_MODE', 'spot')
-        logger.info(f"Bot da khoi dong o che do {'DEMO' if Config.DEMO_MODE else 'LIVE'} ({trading_mode})")
+        logger.info(f"Bot da khoi dong o che do {'TESTNET' if Config.DEMO_MODE else 'LIVE'} ({trading_mode})")
         return True
 
     def stop(self):
@@ -134,19 +161,71 @@ class BotController:
         self.state.stop()
         if self.thread and self.thread.is_alive():
             self.thread.join(timeout=2.0)
-        self._stop_websocket()
+        self._stop_all_streams()
 
         logger.info('Bot da dung lai')
         return True
 
     def _stop_websocket(self):
-        """Dong WebSocket neu dang mo"""
+        """Dong Market WebSocket neu dang mo"""
         if self.ws_client:
             try:
                 self.ws_client.stop_socket()
             except Exception:
                 pass
             self.ws_client = None
+
+    def _stop_all_streams(self):
+        """Dong tat ca WebSocket connection (market + user data)."""
+        self._stop_websocket()
+        self._stop_user_data_stream()
+
+    def _start_user_data_stream(self):
+        """Khoi dong User Data Stream WebSocket.
+
+        Dang ky callback cho 6 event types quan trong.
+        Tra ve True neu ket noi thanh cong.
+        """
+        try:
+            if not self.client or not self.client.API_KEY:
+                return False
+
+            self.user_data_ws = UserDataStreamClient(self.client)
+            self.user_data_ws.register_callbacks({
+                'ACCOUNT_UPDATE': self.trading_engine.process_userdata_message,
+                'ORDER_TRADE_UPDATE': self.trading_engine.process_userdata_message,
+                'TRADE_LITE': self.trading_engine.process_userdata_message,
+                'MARGIN_CALL': self.trading_engine.process_userdata_message,
+                'ACCOUNT_CONFIG_UPDATE': self.trading_engine.process_userdata_message,
+                'on_listen_key_expired': self._on_listen_key_expired,
+            })
+
+            if self.user_data_ws.start():
+                self.state.update_user_data_time()
+                logger.info("User Data Stream da ket noi thanh cong")
+                return True
+
+            logger.warning("User Data Stream ket noi that bai — dung REST fallback")
+            self.user_data_ws = None
+            return False
+        except Exception as e:
+            logger.error(f"Loi khoi dong User Data Stream: {e}")
+            self.user_data_ws = None
+            return False
+
+    def _stop_user_data_stream(self):
+        """Dung User Data Stream WebSocket."""
+        if self.user_data_ws:
+            try:
+                self.user_data_ws.stop()
+            except Exception as e:
+                logger.debug(f"Loi dung User Data Stream: {e}")
+            self.user_data_ws = None
+
+    def _on_listen_key_expired(self, data):
+        """Callback khi listenKey het han — user_data_ws tu dong restart."""
+        logger.warning("listenKey het han — User Data Stream se tu reconnect")
+        self.state.update_user_data_time()
 
     # ===========================
     # VONG LAP CHINH
@@ -212,6 +291,7 @@ class BotController:
         """Ham chinh cua bot, chay trong thread rieng"""
         try:
             self._stop_websocket()
+            self._stop_user_data_stream()
 
             # Khoi tao websocket
             self.ws_client = BinanceWebsocket(self.client)
@@ -226,17 +306,23 @@ class BotController:
             else:
                 logger.info(f'WebSocket da duoc khoi dong cho {Config.TRADING_SYMBOL}')
 
+            # Khoi dong User Data Stream (private WS)
+            has_user_data = self._start_user_data_stream()
+            if not has_user_data:
+                logger.warning('User Data Stream khong kich hoat, dung REST polling cho user data')
+
             # Phan tich lan dau
             self.trading_engine.analyze_and_trade(Config.TRADING_SYMBOL)
             self.state.update_ws_message_time()
 
             last_rest_poll = time.time()
+            last_open_orders_poll = time.time()
             ws_reconnect_attempts = 0
             MAX_WS_RECONNECT = 5  # Sau 5 lan reconnect that bai, chi dung REST
 
             # Loop chinh
             while self.state.is_running():
-                # Kiem tra WS stale > 3 phut
+                # Kiem tra Market WS stale > 3 phut
                 if self.state.is_ws_stale(180):
                     logger.warning('WebSocket mat du lieu > 3 phut, dang reconnect...')
                     self._stop_websocket()
@@ -263,14 +349,29 @@ class BotController:
                         )
                         ws_failed = True
 
+                # Kiem tra User Data Stream stale > 5 phut
+                if has_user_data and self.state.is_user_data_stale(300):
+                    logger.warning('User Data Stream mat du lieu > 5 phut, dang reconnect...')
+                    self._stop_user_data_stream()
+                    has_user_data = self._start_user_data_stream()
+                    if has_user_data:
+                        logger.info('User Data Stream da reconnect thanh cong')
+                    else:
+                        logger.warning('User Data Stream reconnect that bai, dung REST fallback')
+
                 # REST polling fallback: cu 30s goi 1 lan khi WS khong hoat dong
                 if ws_failed and time.time() - last_rest_poll > 30:
                     self._poll_klines_rest()
                     last_rest_poll = time.time()
 
-                # Cap nhat thi truong & lenh mo
+                # Cap nhat thi truong
                 self.market_controller.update_market_data()
-                self.trade_controller.update_open_orders()
+
+                # Poll open orders: 60s khi co user data WS, 10s khi khong
+                orders_interval = 60 if has_user_data else 10
+                if time.time() - last_open_orders_poll > orders_interval:
+                    self.trade_controller.update_open_orders()
+                    last_open_orders_poll = time.time()
 
                 # Nghi 1s x 10 (de co the stop nhanh)
                 for _ in range(10):
@@ -394,6 +495,13 @@ class BotController:
     def get_futures_positions(self, symbol=None):
         """Lay vi the futures dang mo"""
         return self.trade_controller.get_futures_positions(symbol)
+
+    def sync_binance_positions(self):
+        """Dong bo vi the local voi Binance API (testnet hoac mainnet)."""
+        logger.info("Bat dau dong bo vi the voi Binance...")
+        result = self.position_controller.sync_binance_positions()
+        logger.info(f"Sync Binance hoan tat: {result}")
+        return result
 
     def get_current_price(self):
         """Lay gia hien tai"""

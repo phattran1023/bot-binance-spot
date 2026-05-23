@@ -38,6 +38,9 @@ class PositionController:
     def close_profitable_positions(self, min_profit_percent=0.3):
         return self._manager.close_profitable_positions(min_profit_percent)
 
+    def emergency_close_all_positions(self):
+        return self._manager.emergency_close_all_positions()
+
     def update_positions(self, symbol, current_price):
         return self._manager.update_positions(symbol, current_price)
 
@@ -69,6 +72,45 @@ class PositionController:
 
     def clear_closed_positions(self):
         return self._manager.clear_closed_positions()
+
+    def place_sl_tp_orders(self, position):
+        """Dat lenh SL/TP that len Binance sau khi mo vi the."""
+        return self._manager._place_sl_tp_orders(position)
+
+    def cancel_sl_tp_orders(self, position):
+        """Huy lenh SL/TP tren Binance."""
+        return self._manager._cancel_sl_tp_orders(position)
+
+    def sync_binance_positions(self, binance_positions=None):
+        """Dong bo vi the local voi Binance (testnet hoac mainnet).
+
+        Args:
+            binance_positions: list[dict] tu Binance API. Neu None, tu fetch tu Binance.
+        Returns:
+            dict: {'created': int, 'closed': int, 'updated': int}
+        """
+        if binance_positions is None:
+            if self.client is None:
+                logger.error("Sync Binance: client chua duoc khoi tao.")
+                return {'created': 0, 'closed': 0, 'updated': 0}
+
+            # Fetch truc tiep tu Binance client de phan biet API error vs empty
+            try:
+                raw = self.client.futures_position_information()
+                binance_positions = [p for p in raw if float(p.get('positionAmt', 0)) != 0]
+                logger.info(f"Sync Binance: fetch thanh cong, co {len(binance_positions)} vi the dang mo.")
+            except Exception as e:
+                logger.error(f"Sync Binance: LOI khi fetch tu Binance API — {e}. Bo qua dong bo.")
+                return {'created': 0, 'closed': 0, 'updated': 0}
+
+        result = self._manager.sync_with_binance(binance_positions)
+        return result
+
+    def update_from_account_update(self, positions_data):
+        """Cap nhat position tu ACCOUNT_UPDATE event P[] array.
+        Chi cap nhat position da ton tai, KHONG tao moi (tranh duplicate).
+        """
+        return self._manager.update_from_account_update(positions_data)
 
     def reset_positions(self):
         return self._manager.reset_positions()

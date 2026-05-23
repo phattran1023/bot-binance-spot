@@ -2,6 +2,7 @@ import json
 import os
 import uuid
 from datetime import datetime
+from binance.client import Client
 from utils.logger import logger
 from config.settings import Config
 
@@ -23,6 +24,11 @@ class Position:
         self.take_profit = take_profit
         self.trailing_stop = trailing_stop
         self.trailing_stop_price = stop_loss if trailing_stop else None
+        self.trailing_stop_updated = False  # Flag de dong bo trailing stop len Binance
+
+        # Binance SL/TP order IDs
+        self.sl_order_id = None
+        self.tp_order_id = None
 
         # Thong tin theo doi
         self.entry_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
@@ -53,7 +59,7 @@ class Position:
         else:
             raw_pnl = (self.entry_price - current_price) * self.quantity
 
-        self.pnl = round(raw_pnl - self.fee, 8)
+        self.pnl = round(raw_pnl, 8)
         self.pnl_percent = round((self.pnl / self.value) * 100, 4) if self.value > 0 else 0.0
 
         # Trailing stop
@@ -64,12 +70,14 @@ class Position:
                 new_stop = current_price * (1 - trailing_offset)
                 if new_stop > self.trailing_stop_price:
                     self.trailing_stop_price = round(new_stop, 8)
+                    self.trailing_stop_updated = True
                     logger.info(f"Trailing stop duoc cap nhat LONG {self.position_id}: {self.trailing_stop_price:.8f}")
 
             elif self.is_short and current_price < self.entry_price:
                 new_stop = current_price * (1 + trailing_offset)
                 if new_stop < self.trailing_stop_price:
                     self.trailing_stop_price = round(new_stop, 8)
+                    self.trailing_stop_updated = True
                     logger.info(f"Trailing stop duoc cap nhat SHORT {self.position_id}: {self.trailing_stop_price:.8f}")
 
         return self._check_close_conditions()
@@ -135,6 +143,8 @@ class Position:
             'take_profit': self.take_profit,
             'trailing_stop': self.trailing_stop,
             'trailing_stop_price': self.trailing_stop_price,
+            'sl_order_id': self.sl_order_id,
+            'tp_order_id': self.tp_order_id,
             'entry_time': self.entry_time,
             'exit_time': self.exit_time,
             'exit_price': self.exit_price,
@@ -144,6 +154,56 @@ class Position:
             'exit_reason': self.exit_reason,
             'fee': self.fee,
         }
+
+    def update_from_binance(self, data):
+        """Cap nhat vi the tu du lieu tra ve cua Binance API (futures_position_information)"""
+        amt = float(data['positionAmt'])
+        self.direction = 'LONG' if amt > 0 else 'SHORT'
+        self.quantity = abs(amt)
+        self.entry_price = float(data['entryPrice'])
+        self.current_price = float(data['markPrice'])
+        self.pnl = float(data['unRealizedProfit'])
+        self.value = self.entry_price * self.quantity
+        self.pnl_percent = (self.pnl / self.value * 100) if self.value > 0 else 0.0
+
+    def update_from_account_update(self, p_data):
+        """Cap nhat position tu ACCOUNT_UPDATE event P[] data.
+        Fields: s, pa (posAmt), ep (entryPx), up (unrealizedPnL),
+                mt (marginType), ps (positionSide), iw (isolatedWallet)
+        """
+        amt = float(p_data.get('pa', 0))
+        self.direction = 'LONG' if amt > 0 else 'SHORT'
+        self.quantity = abs(amt)
+        self.entry_price = float(p_data.get('ep', self.entry_price))
+        self.pnl = float(p_data.get('up', self.pnl))
+        self.value = self.entry_price * self.quantity
+        self.pnl_percent = (self.pnl / self.value * 100) if self.value > 0 else 0.0
+        # markPrice not included in ACCOUNT_UPDATE P[]
+        # breakeven: p_data.get('bep')
+
+    @staticmethod
+    def from_binance(data, position_id=None):
+        """Tao Position moi tu du lieu Binance API.
+        Dung khi dong bo: Binance co vi the nhung local chua co."""
+        amt = float(data['positionAmt'])
+        direction = 'LONG' if amt > 0 else 'SHORT'
+        entry_price = float(data['entryPrice'])
+        quantity = abs(amt)
+        mark_price = float(data['markPrice'])
+        unrealized_pnl = float(data['unRealizedProfit'])
+
+        pos = Position(
+            symbol=data['symbol'],
+            entry_price=entry_price,
+            quantity=quantity,
+            position_id=position_id or str(uuid.uuid4())[:8],
+            direction=direction,
+        )
+        pos.current_price = mark_price
+        pos.pnl = unrealized_pnl
+        pos.value = entry_price * quantity
+        pos.pnl_percent = (unrealized_pnl / pos.value * 100) if pos.value > 0 else 0.0
+        return pos
 
     @staticmethod
     def from_dict(data):
@@ -160,6 +220,8 @@ class Position:
             direction=data.get('direction', 'LONG'),
         )
         position.trailing_stop_price = data.get('trailing_stop_price')
+        position.sl_order_id = data.get('sl_order_id')
+        position.tp_order_id = data.get('tp_order_id')
         position.entry_time = data.get('entry_time')
         position.exit_time = data.get('exit_time')
         position.exit_price = data.get('exit_price')
@@ -207,6 +269,83 @@ class PositionManager:
         """Dat lenh ban — giu backward compatibility (close LONG). Dung _close_order cho code moi."""
         return self._close_order(symbol, quantity, 'LONG')
 
+    def _place_sl_tp_orders(self, position):
+        """Dat lenh SL/TP that len Binance sau khi mo vi the."""
+        if not self.trade_executor:
+            return
+        if not Config.USE_STOP_LOSS and not Config.USE_TAKE_PROFIT:
+            return
+        try:
+            is_long = position.direction == 'LONG'
+            close_side = Client.SIDE_SELL if is_long else Client.SIDE_BUY
+
+            if Config.USE_TAKE_PROFIT and position.take_profit:
+                tp_order = self.trade_executor.place_take_profit(
+                    position.symbol, position.quantity, position.take_profit, side=close_side
+                )
+                position.tp_order_id = str(tp_order['orderId'])
+                logger.info(f"Da dat TP len Binance: {position.symbol} {position.direction} "
+                           f"@ {position.take_profit} (ID: {position.tp_order_id})")
+
+            if Config.USE_STOP_LOSS and position.stop_loss:
+                sl_order = self.trade_executor.place_stop_loss(
+                    position.symbol, position.quantity, position.stop_loss, side=close_side
+                )
+                position.sl_order_id = str(sl_order['orderId'])
+                logger.info(f"Da dat SL len Binance: {position.symbol} {position.direction} "
+                           f"@ {position.stop_loss} (ID: {position.sl_order_id})")
+
+            self.save_positions()
+        except Exception as e:
+            logger.error(f"Loi dat SL/TP len Binance cho {position.position_id}: {e}")
+
+    def _cancel_sl_tp_orders(self, position):
+        """Huy lenh SL/TP tren Binance truoc khi dong vi the."""
+        if not self.trade_executor:
+            return
+        for order_id, label in [(position.sl_order_id, 'SL'), (position.tp_order_id, 'TP')]:
+            if not order_id:
+                continue
+            try:
+                self.trade_executor.cancel_order(position.symbol, order_id)
+                logger.info(f"Da huy {label} order {order_id} cho {position.symbol}")
+            except Exception as e:
+                logger.debug(f"Khong the huy {label} order {order_id} (co the da khop): {e}")
+        position.sl_order_id = None
+        position.tp_order_id = None
+
+    def _update_trailing_sl_order(self, position):
+        """Cap nhat lenh SL tren Binance khi trailing stop thay doi.
+        Huy SL cu, dat SL moi voi gia trailing moi."""
+        if not self.trade_executor:
+            return
+        if not position.sl_order_id:
+            return
+        if not position.trailing_stop_updated:
+            return
+        try:
+            is_long = position.direction == 'LONG'
+            close_side = Client.SIDE_SELL if is_long else Client.SIDE_BUY
+
+            # Huy lenh SL cu
+            try:
+                self.trade_executor.cancel_order(position.symbol, position.sl_order_id)
+            except Exception as e:
+                logger.debug(f"Khong the huy SL cu {position.sl_order_id}: {e}")
+
+            # Dat lenh SL moi voi gia trailing
+            sl_order = self.trade_executor.place_stop_loss(
+                position.symbol, position.quantity,
+                position.trailing_stop_price, side=close_side
+            )
+            position.sl_order_id = str(sl_order['orderId'])
+            position.trailing_stop_updated = False
+            logger.info(f"Trailing SL da cap nhat len Binance: {position.symbol} {position.direction} "
+                       f"@ {position.trailing_stop_price:.8f} (ID: {position.sl_order_id})")
+            self.save_positions()
+        except Exception as e:
+            logger.error(f"Loi cap nhat trailing SL len Binance: {e}")
+
     def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=False, fee=0, direction='LONG'):
         """Tao vi the moi"""
         position = Position(symbol, entry_price, quantity, stop_loss=stop_loss,
@@ -237,8 +376,11 @@ class PositionManager:
 
                 direction = getattr(position, 'direction', 'LONG')
 
+                # Huy SL/TP orders tren Binance truoc khi dong vi the
+                self._cancel_sl_tp_orders(position)
+
                 # Thuc thi lenh dong tren Binance TRUOC khi dong vi the
-                if not Config.DEMO_MODE and self.trade_executor:
+                if self.trade_executor:
                     logger.info(
                         f"[LIVE] Dong {direction} {position.quantity} {position.symbol} "
                         f"(position {position_id}, reason={reason or close_type})"
@@ -300,28 +442,22 @@ class PositionManager:
     
     def close_all_positions(self, symbol, exit_price, reason="SIGNAL"):
         """Dong tat ca vi the mo cua mot symbol"""
-        closed_count = 0
-        for position in self.positions:
-            if position.symbol == symbol and position.status == "OPEN":
-                direction = getattr(position, 'direction', 'LONG')
-                if not Config.DEMO_MODE and self.trade_executor:
-                    logger.info(f"[LIVE] Dong {direction} {position.quantity} {symbol} (vi the {position.position_id})")
-                    close_order = self._close_order(symbol, position.quantity, direction)
-                    if not close_order:
-                        logger.error(f"[LIVE] Khong the dong vi the {position.position_id}")
-                        continue
-                    if 'fills' in close_order and len(close_order['fills']) > 0:
-                        exit_price = float(close_order['fills'][0]['price'])
-                        logger.info(f"[LIVE] Da dong thuc te voi gia {exit_price}")
+        with self.lock:
+            closed_count = 0
+            open_positions = self.get_open_positions(symbol)
 
-                position.close(exit_price, reason)
-                closed_count += 1
+            for position in open_positions:
+                result = self.close_position(
+                    position.position_id, exit_price,
+                    reason=reason, close_type="Signal"
+                )
+                if result:
+                    closed_count += 1
 
-        if closed_count > 0:
-            self.save_positions()
-            logger.info(f"Da dong {closed_count} vi the cho {symbol}")
+            if closed_count > 0:
+                logger.info(f"Da dong {closed_count} vi the cho {symbol}")
 
-        return closed_count
+            return closed_count
 
     def smart_close_positions(self, symbol, current_price, sell_strength=5.0, sell_confidence=0.5):
         """Dong vi the thong minh dua tren do manh tin hieu ban
@@ -376,36 +512,102 @@ class PositionManager:
 
             return closed_count
 
-    def update_positions(self, symbol, current_price):
-        """Cap nhat trang thai cac vi the cua mot symbol"""
-        positions_to_close = []
+    def close_profitable_positions(self, min_profit_percent=0.3):
+        """Dong cac vi the co loi >= min_profit_percent %"""
+        with self.lock:
+            open_positions = self.get_open_positions()
+            if not open_positions:
+                return 0
 
-        for position in self.positions:
-            if position.symbol == symbol and position.status == "OPEN":
-                should_close = position.update(current_price)
-                if should_close:
+            positions_to_close = []
+            for position in open_positions:
+                if position.pnl_percent >= min_profit_percent:
                     positions_to_close.append(position)
 
-        closed_count = 0
-        for position in positions_to_close:
-            direction = getattr(position, 'direction', 'LONG')
-            if not Config.DEMO_MODE and self.trade_executor:
-                logger.info(f"[LIVE] Dong tu dong {direction} ({position.exit_reason}) vi the {position.position_id}: {position.symbol}, sl={position.quantity}")
-                close_order = self._close_order(position.symbol, position.quantity, direction)
-                if not close_order:
-                    logger.error(f"[LIVE] Khong the dong tu dong vi the {position.position_id}")
-                    continue
-                if 'fills' in close_order and len(close_order['fills']) > 0:
-                    current_price = float(close_order['fills'][0]['price'])
-                    logger.info(f"[LIVE] Da dong tu dong voi gia {current_price}")
+            closed_count = 0
+            for position in positions_to_close:
+                result = self.close_position(
+                    position.position_id, position.current_price,
+                    reason=f"CLOSE_PROFITABLE (>{min_profit_percent}%)",
+                    close_type="Signal"
+                )
+                if result:
+                    closed_count += 1
 
-            position.close(current_price, position.exit_reason)
-            closed_count += 1
+            if closed_count > 0:
+                logger.important(f"Dong vi the co loi: {closed_count} vi the (threshold={min_profit_percent}%)")
+            return closed_count
 
-        if closed_count > 0:
-            self.save_positions()
+    def emergency_close_all_positions(self):
+        """Dong TAT CA vi the dang mo — khan cap.
+        Tra ve dict voi ket qua chi tiet."""
+        with self.lock:
+            open_positions = self.get_open_positions()
+            total = len(open_positions)
+            if total == 0:
+                return {
+                    'success': True,
+                    'total_positions': 0,
+                    'closed_count': 0,
+                    'failed_count': 0,
+                    'positions_failed': [],
+                }
 
-        return closed_count
+            closed_count = 0
+            failed = []
+            for position in open_positions:
+                try:
+                    result = self.close_position(
+                        position.position_id, position.current_price,
+                        reason="EMERGENCY_CLOSE",
+                        close_type="Signal"
+                    )
+                    if result:
+                        closed_count += 1
+                    else:
+                        failed.append(position.position_id)
+                except Exception as e:
+                    logger.error(f"Loi dong khan cap {position.position_id}: {e}")
+                    failed.append(position.position_id)
+
+            return {
+                'success': len(failed) == 0,
+                'total_positions': total,
+                'closed_count': closed_count,
+                'failed_count': len(failed),
+                'positions_failed': failed,
+            }
+
+    def update_positions(self, symbol, current_price):
+        """Cap nhat trang thai cac vi the cua mot symbol.
+        Goi tu WebSocket thread — can lock de tranh race condition."""
+        with self.lock:
+            positions_to_close = []
+            positions_trailing_updated = []
+
+            for position in self.positions:
+                if position.symbol == symbol and position.status == "OPEN":
+                    should_close = position.update(current_price)
+                    if should_close:
+                        positions_to_close.append(position)
+                    elif position.trailing_stop_updated:
+                        positions_trailing_updated.append(position)
+
+            closed_count = 0
+            for position in positions_to_close:
+                exit_reason = position.exit_reason or "AUTO"
+                result = self.close_position(
+                    position.position_id, position.current_price,
+                    reason=exit_reason, close_type="Signal"
+                )
+                if result:
+                    closed_count += 1
+
+            # Cap nhat trailing stop len Binance cho vi the khong can dong
+            for position in positions_trailing_updated:
+                self._update_trailing_sl_order(position)
+
+            return closed_count
     
     def get_open_positions(self, symbol=None):
         """Lấy danh sách các vị thế đang mở"""
@@ -502,6 +704,143 @@ class PositionManager:
             logger.error(f"Lỗi khi tải vị thế: {e}")
             self.positions = []
     
+    def sync_with_binance(self, binance_positions):
+        """Dong bo vi the local voi Binance.
+
+        - Vi the co tren Binance nhung thieu o local -> tao moi.
+        - Vi the co o local nhung khong con tren Binance -> dong lai (da bi dong ben ngoai).
+        - Vi the co o ca 2 -> cap nhat entry, quantity, PnL tu Binance.
+
+        Args:
+            binance_positions: list[dict] tu Binance API futures_position_information
+        Returns:
+            dict: {'created': int, 'closed': int, 'updated': int}
+        """
+        with self.lock:
+            created = 0
+            updated = 0
+            closed = 0
+
+            # Build map: (symbol, direction) -> binance position data
+            binance_map = {}
+            for bp in binance_positions:
+                amt = float(bp.get('positionAmt', 0))
+                if amt == 0:
+                    continue
+                direction = 'LONG' if amt > 0 else 'SHORT'
+                key = (bp['symbol'], direction)
+                binance_map[key] = bp
+
+            binance_keys = set(binance_map.keys())
+
+            # Step 1: Update/create from Binance
+            for key, bp in binance_map.items():
+                symbol, direction = key
+                # Find matching local OPEN position
+                match = None
+                for p in self.positions:
+                    if p.status == 'OPEN' and p.symbol == symbol and p.direction == direction:
+                        match = p
+                        break
+
+                if match:
+                    match.update_from_binance(bp)
+                    updated += 1
+                    logger.info(f"Sync: cap nhat vi the {match.position_id} ({symbol} {direction}) tu Binance")
+                else:
+                    new_pos = Position.from_binance(bp)
+                    self.positions.append(new_pos)
+                    created += 1
+                    logger.important(f"Sync: tao vi the moi {new_pos.position_id} ({symbol} {direction}) tu Binance")
+
+            # Step 2: Close local positions no longer on Binance
+            for p in self.positions[:]:
+                if p.status != 'OPEN':
+                    continue
+                key = (p.symbol, p.direction)
+                if key not in binance_keys:
+                    # Huy SL/TP orders con sot (vi the da bi dong boi Binance SL/TP)
+                    self._cancel_sl_tp_orders(p)
+
+                    # Try to get mark price from any binance position of same symbol
+                    fallback_price = p.current_price
+                    for bp in binance_positions:
+                        if bp['symbol'] == p.symbol:
+                            fallback_price = float(bp.get('markPrice', fallback_price))
+                            break
+
+                    p.exit_price = fallback_price
+                    p.exit_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+                    p.exit_reason = 'BINANCE_SYNC_CLOSED'
+                    p.status = 'CLOSED'
+
+                    if p.direction == 'SHORT':
+                        p.pnl = (p.entry_price - fallback_price) * p.quantity - (p.fee or 0)
+                    else:
+                        p.pnl = (fallback_price - p.entry_price) * p.quantity - (p.fee or 0)
+                    p.pnl_percent = (p.pnl / p.value * 100) if p.value > 0 else 0
+
+                    self.closed_positions[p.position_id] = p.to_dict()
+                    self.trade_count += 1
+                    self.total_pnl += p.pnl
+                    if p.pnl > 0:
+                        self.win_count += 1
+                    else:
+                        self.loss_count += 1
+
+                    closed += 1
+                    logger.important(f"Sync: dong vi the {p.position_id} ({p.symbol} {p.direction}) — khong con tren Binance (gia {fallback_price})")
+
+            if created or closed or updated:
+                self.save_positions()
+
+            if created or closed or updated:
+                logger.important(
+                    f"Sync Binance hoan tat: tao={created}, cap nhat={updated}, dong={closed}"
+                )
+            return {'created': created, 'closed': closed, 'updated': updated}
+
+    def update_from_account_update(self, positions_data):
+        """Cap nhat vi the local tu ACCOUNT_UPDATE P[] array.
+
+        Chi cap nhat position da ton tai (match theo symbol + direction).
+        KHONG tao position moi — viec tao position do ORDER_TRADE_UPDATE dam nhiem.
+        P[] chi chua nhung position CO THAY DOI (khong phai toan bo).
+
+        Args:
+            positions_data: list[dict] tu ACCOUNT_UPDATE a.P[]
+        Returns:
+            int: so position da cap nhat
+        """
+        updated = 0
+        with self.lock:
+            for p_data in positions_data:
+                symbol = p_data.get('s', '')
+                amt = float(p_data.get('pa', 0))
+                if amt == 0:
+                    continue  # Closed position — handled by ORDER_TRADE_UPDATE
+                direction = 'LONG' if amt > 0 else 'SHORT'
+
+                match = None
+                for pos in self.positions:
+                    if (pos.status == 'OPEN' and pos.symbol == symbol
+                            and pos.direction == direction):
+                        match = pos
+                        break
+
+                if match:
+                    match.update_from_account_update(p_data)
+                    updated += 1
+                    logger.debug(
+                        f"ACCOUNT_UPDATE: updated {match.position_id} "
+                        f"({symbol} {direction}) entry={match.entry_price} "
+                        f"qty={match.quantity}"
+                    )
+
+            if updated:
+                self.save_positions()
+        return updated
+
     def clear_closed_positions(self):
         """Xóa tất cả vị thế đã đóng khỏi danh sách"""
         with self.lock:

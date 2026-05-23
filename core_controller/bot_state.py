@@ -36,6 +36,9 @@ class BotState:
         self.last_ws_message_time = 0
         self.ws_reconnect_count = 0
 
+        # User Data Stream
+        self.last_user_data_time = 0
+
         # Thoi gian khoi tao
         self.start_time = datetime.now()
 
@@ -81,6 +84,21 @@ class BotState:
     def increment_ws_reconnect(self):
         """Tang bo dem reconnect"""
         self.ws_reconnect_count += 1
+
+    # --- User Data Stream state ---
+
+    def update_user_data_time(self):
+        """Cap nhat thoi gian nhan User Data Stream event gan nhat"""
+        self.last_user_data_time = time.time()
+
+    def is_user_data_stale(self, timeout=300):
+        """Kiem tra User Data Stream co bi tre khong (mac dinh 5ph).
+        Khac voi is_ws_stale: user data WS nen nhan event lien tuc,
+        neu chua tung nhan event nao thi coi nhu stale.
+        """
+        if self.last_user_data_time == 0:
+            return True
+        return time.time() - self.last_user_data_time > timeout
 
     # --- Signals ---
 

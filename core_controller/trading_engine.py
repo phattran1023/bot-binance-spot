@@ -35,7 +35,7 @@ class TradingEngine:
 
     def _get_mode_indicator(self):
         """Return mode indicator for logging"""
-        return '[DEMO]' if Config.DEMO_MODE else '[LIVE]'
+        return '[TESTNET]' if Config.DEMO_MODE else '[LIVE]'
 
     # --- Kline processing ---
 
@@ -107,7 +107,7 @@ class TradingEngine:
             self._save_signal(symbol, analysis)
 
             # Thuc thi giao dich neu co tin hieu (ca DEMO lan LIVE)
-            # TradeExecutor da ho tro DEMO mode, tra ve lenh gia lap
+            # TradeExecutor da ho tro TESTNET mode, goi lenh that den testnet
             if analysis['signal'] in ('BUY', 'SELL'):
                 self._execute_trade_signal(symbol, analysis)
 
@@ -166,9 +166,15 @@ class TradingEngine:
         try:
             signal = analysis['signal']
 
+            # Kiem tra gia hien tai hop le truoc khi giao dich
+            current_price = self.bot.market_controller.get_current_price()
+            if not current_price or current_price <= 0:
+                logger.warning(f"Bo qua tin hieu {signal} - Chua co gia hop le (gia={current_price})")
+                return
+
             if signal == 'BUY':
                 if self._is_futures():
-                    # Futures: uu tien dong SHORT truoc, sau do mo LONG
+                    # Futures: dong SHORT (neu co), SAU DO mo LONG
                     short_positions = self.bot.position_controller.get_open_positions(symbol)
                     short_positions = [p for p in short_positions if getattr(p, 'direction', 'LONG') == 'SHORT']
                     if short_positions:
@@ -177,20 +183,18 @@ class TradingEngine:
                             sell_strength=9.0, sell_confidence=1.0
                         )
                         logger.info(f"BUY signal: dong {closed} SHORT vi the")
-                    else:
-                        self._execute_buy_signal(symbol, analysis, direction='LONG')
+                    self._execute_buy_signal(symbol, analysis, direction='LONG')
                 else:
                     self._execute_buy_signal(symbol, analysis)
 
             elif signal == 'SELL':
                 if self._is_futures():
-                    # Futures: uu tien dong LONG truoc, sau do mo SHORT
+                    # Futures: dong LONG (neu co), SAU DO mo SHORT
                     long_positions = self.bot.position_controller.get_open_positions(symbol)
                     long_positions = [p for p in long_positions if getattr(p, 'direction', 'LONG') == 'LONG']
                     if long_positions:
                         self._execute_sell_signal(symbol, analysis)
-                    else:
-                        self._execute_sell_signal(symbol, analysis, open_short=True)
+                    self._execute_sell_signal(symbol, analysis, open_short=True)
                 else:
                     self._execute_sell_signal(symbol, analysis)
 
@@ -225,8 +229,8 @@ class TradingEngine:
 
         if pos_info['factor'] != 1.0:
             logger.info(
-                f"Dieu chinh vi the: {pos_info['base_size']:.4f} -> "
-                f"{position_size:.4f} (he so: {pos_info['factor']:.2f})"
+                f"Futures {pos_info['factor']}x: size={position_size:.4f}, "
+                f"margin={pos_info.get('margin', 0):.2f} USDT"
             )
 
         if Config.CHECK_LIQUIDITY:
@@ -237,11 +241,18 @@ class TradingEngine:
         if not position_size:
             return
 
-        order = self.bot.trade_controller.trade_executor.place_market_buy(symbol, position_size)
-        if order:
+        # Lam tron quantity theo step size cua san
+        position_size = self.bot.trade_controller._round_quantity(position_size, symbol)
+
+        if direction == 'SHORT':
+            order = self.bot.trade_controller.trade_executor.place_market_sell(symbol, position_size)
+        else:
+            order = self.bot.trade_controller.trade_executor.place_market_buy(symbol, position_size)
+
+        if order and 'orderId' in order and order.get('fills'):
             entry_price = float(order['fills'][0]['price'])
-            fee_amount = sum(float(fill.get('commission', 0)) for fill in order.get('fills', []))
-            actual_qty = sum(float(fill.get('qty', 0)) for fill in order.get('fills', []))
+            fee_amount = sum(float(fill.get('commission', 0)) for fill in order['fills'])
+            actual_qty = sum(float(fill.get('qty', 0)) for fill in order['fills'])
 
             stop_loss_pct = Config.STOP_LOSS_PERCENT
             take_profit_pct = Config.TAKE_PROFIT_PERCENT
@@ -266,6 +277,9 @@ class TradingEngine:
                 fee=fee_amount,
                 direction=direction
             )
+
+            # Dat lenh SL/TP that len Binance
+            self.bot.position_controller.place_sl_tp_orders(position)
 
             self.bot.trade_controller.trade_tracker.add_trade(
                 symbol, side, actual_qty, entry_price,
@@ -328,8 +342,8 @@ class TradingEngine:
 
                 if pos_info['factor'] != 1.0:
                     logger.info(
-                        f"Dieu chinh vi the: {pos_info['base_size']:.6f} -> "
-                        f"{quantity:.6f} (he so: {pos_info['factor']:.2f}x)"
+                        f"Futures {pos_info['factor']}x: size={quantity:.6f}, "
+                        f"margin={pos_info.get('margin', 0):.2f} USDT"
                     )
 
             result = self.bot.trade_controller.execute_buy(quantity)
@@ -338,6 +352,7 @@ class TradingEngine:
                 entry_price = result.get('price', 0)
                 if entry_price <= 0:
                     entry_price = self.bot.market_controller.get_current_price()
+                actual_qty = result.get('quantity', quantity)
 
                 stop_loss_pct = Config.STOP_LOSS_PERCENT
                 take_profit_pct = Config.TAKE_PROFIT_PERCENT
@@ -350,8 +365,8 @@ class TradingEngine:
                     stop_loss_price = round(entry_price * (1 - stop_loss_pct), 8)
                     take_profit_price = round(entry_price * (1 + take_profit_pct), 8)
 
-                self.bot.position_controller.create_position(
-                    symbol, entry_price, quantity,
+                position = self.bot.position_controller.create_position(
+                    symbol, entry_price, actual_qty,
                     stop_loss=stop_loss_price,
                     take_profit=take_profit_price,
                     trailing_stop=use_trailing,
@@ -359,8 +374,11 @@ class TradingEngine:
                     direction=direction
                 )
 
+                # Dat lenh SL/TP that len Binance
+                self.bot.position_controller.place_sl_tp_orders(position)
+
                 logger.info(
-                    f"{self._get_mode_indicator()} [{direction}] Mua thu cong {quantity} "
+                    f"{self._get_mode_indicator()} [{direction}] Mua thu cong {actual_qty} "
                     f"{symbol} tai gia {entry_price}, "
                     f"SL: {stop_loss_price}, TP: {take_profit_price}"
                 )
@@ -403,11 +421,12 @@ class TradingEngine:
                 base_size = 0.001
                 logger.warning(f"Su dung kich thuoc mac dinh: {base_size}")
 
-            # Futures: leverage khuych dai vi the
+            # Futures: giu nguyen size, leverage chi giam margin (Binance xu ly)
             if self._is_futures():
                 leverage = getattr(Config, 'LEVERAGE', 5)
-                adjusted = base_size * leverage
-                return {'base_size': base_size, 'adjusted_size': adjusted, 'factor': float(leverage)}
+                # Khong nhan size voi leverage — base_size da la so luong dung
+                return {'base_size': base_size, 'adjusted_size': base_size,
+                        'factor': float(leverage), 'margin': base_size * current_price / leverage}
 
             return {'base_size': base_size, 'adjusted_size': base_size, 'factor': 1.0}
         except Exception as e:
@@ -457,6 +476,237 @@ class TradingEngine:
         except Exception as e:
             logger.error(f"Loi khi tai tin hieu: {e}")
             return None
+
+    # ============================================================
+    # USER DATA STREAM EVENT HANDLERS
+    # Doc: docs/binance_user_data_streams.md
+    # ============================================================
+
+    def process_userdata_message(self, msg):
+        """Single entry point for all User Data Stream events.
+        Dispatches by e field to specific handlers.
+        Called from UserDataStreamClient WS thread.
+        """
+        event_type = msg.get('e', '')
+        try:
+            if event_type == 'ACCOUNT_UPDATE':
+                self._handle_account_update(msg)
+            elif event_type == 'ORDER_TRADE_UPDATE':
+                self._handle_order_trade_update(msg)
+            elif event_type == 'TRADE_LITE':
+                self._handle_trade_lite(msg)
+            elif event_type == 'MARGIN_CALL':
+                self._handle_margin_call(msg)
+            elif event_type == 'ACCOUNT_CONFIG_UPDATE':
+                self._handle_account_config_update(msg)
+            elif event_type in ('ALGO_UPDATE', 'CONDITIONAL_ORDER_TRIGGER_REJECT',
+                                'STRATEGY_UPDATE', 'GRID_UPDATE'):
+                logger.debug(f"UserData event: {event_type}")
+            else:
+                logger.debug(f"UserData event khong xu ly: {event_type}")
+        except Exception as e:
+            logger.error(f"Loi xu ly userdata event {event_type}: {e}")
+
+    def _handle_account_update(self, msg):
+        """ACCOUNT_UPDATE: balance + position changes from exchange.
+
+        msg.a.B[]: balance changes [{a, wb, cw, bc}]
+        msg.a.P[]: position changes [{s, pa, ep, up, mt, ps, iw}]
+        msg.a.m:   reason (ORDER, FUNDING_FEE, MARGIN_TRANSFER, ...)
+        """
+        update_data = msg.get('a', {})
+        reason = update_data.get('m', '')
+
+        # Update balance
+        balances = update_data.get('B', [])
+        for bal in balances:
+            if bal.get('a') == 'USDT':
+                wallet_balance = float(bal.get('wb', 0))
+                if hasattr(self.bot, 'daily_tracker') and self.bot.daily_tracker:
+                    self.bot.daily_tracker.set_balance(wallet_balance)
+
+        # Update positions
+        positions = update_data.get('P', [])
+        if positions:
+            self.bot.position_controller.update_from_account_update(positions)
+
+        if self._msg_count_debug(reason):
+            logger.debug(
+                f"ACCOUNT_UPDATE reason={reason}: "
+                f"{len(positions)}P, {len(balances)}B"
+            )
+
+    def _handle_order_trade_update(self, msg):
+        """ORDER_TRADE_UPDATE: order lifecycle from exchange.
+
+        o.x (execType): NEW, TRADE, CANCELED, EXPIRED, CALCULATED
+        o.X (status):   NEW, PARTIALLY_FILLED, FILLED, CANCELED, EXPIRED
+        o.ot:           order type (STOP_MARKET = SL, TAKE_PROFIT_MARKET = TP)
+        o.i:            orderId (match with sl_order_id/tp_order_id in Position)
+        """
+        order = msg.get('o', {})
+        exec_type = order.get('x', '')
+        order_status = order.get('X', '')
+        symbol = order.get('s', '')
+        side = order.get('S', '')
+        order_id = order.get('i', 0)
+        order_type = order.get('o', '')
+        orig_type = order.get('ot', order_type)
+        client_order_id = order.get('c', '')
+        orig_qty = float(order.get('q', 0))
+        cum_filled = float(order.get('z', 0))
+        avg_price = float(order.get('ap', 0))
+        last_filled_qty = float(order.get('l', 0))
+        last_filled_px = float(order.get('L', 0))
+        realized_pnl = float(order.get('rp', '0') or '0')
+
+        # Detect liquidation
+        is_liquidation = any(
+            prefix in client_order_id
+            for prefix in ('autoclose-', 'adl_autoclose', 'settlement_autoclose-')
+        )
+
+        if exec_type == 'NEW':
+            logger.info(f"ORDER NEW: {side} {symbol} #{order_id} qty={orig_qty}")
+
+        elif exec_type == 'TRADE' and order_status == 'FILLED':
+            if is_liquidation:
+                logger.warning(
+                    f"LIQUIDATION: {symbol} qty={cum_filled} px={avg_price}"
+                )
+
+            fill_price = last_filled_px or avg_price
+            self._on_order_filled(
+                symbol, side, order_id, order_type, orig_type,
+                cum_filled, fill_price, realized_pnl
+            )
+
+        elif exec_type == 'TRADE' and order_status == 'PARTIALLY_FILLED':
+            logger.info(
+                f"ORDER PARTIAL: {side} {symbol} #{order_id} "
+                f"filled={last_filled_qty}@{last_filled_px}"
+            )
+
+        elif exec_type in ('CANCELED', 'EXPIRED'):
+            logger.info(f"ORDER {exec_type}: {side} {symbol} #{order_id}")
+
+    def _on_order_filled(self, symbol, side, order_id, order_type, orig_type,
+                         filled_qty, fill_price, realized_pnl):
+        """Process a FILLED order from ORDER_TRADE_UPDATE.
+
+        Priority:
+        1. SL/TP fill -> close matching position
+        2. BUY fill  -> create LONG position (if not already created by REST flow)
+        3. SELL fill -> close LONG position
+        """
+        try:
+            # Check SL/TP fill by matching order_id against known SL/TP orders
+            pos_mgr = self.bot.position_controller._manager
+            with pos_mgr.lock:
+                for pos in pos_mgr.get_open_positions(symbol):
+                    if str(order_id) == str(getattr(pos, 'sl_order_id', None)):
+                        logger.important(
+                            f"SL FILLED: {symbol} #{order_id} @ {fill_price}"
+                        )
+                        pos_mgr.close_position(
+                            pos.position_id, fill_price,
+                            reason='SL', close_type='SL'
+                        )
+                        self.bot.state.update_user_data_time()
+                        return
+                    if str(order_id) == str(getattr(pos, 'tp_order_id', None)):
+                        logger.important(
+                            f"TP FILLED: {symbol} #{order_id} @ {fill_price}"
+                        )
+                        pos_mgr.close_position(
+                            pos.position_id, fill_price,
+                            reason='TP', close_type='TP'
+                        )
+                        self.bot.state.update_user_data_time()
+                        return
+
+            # Not a known SL/TP order — handle as entry/exit fill
+            if side == 'BUY':
+                # Check if position already created by REST flow
+                for pos in pos_mgr.get_open_positions(symbol):
+                    if getattr(pos, 'direction', 'LONG') == 'LONG':
+                        return  # Already exists, ACCOUNT_UPDATE will reconcile
+
+                # Create position from WS event
+                pos = pos_mgr.create_position(
+                    symbol, fill_price, filled_qty, direction='LONG'
+                )
+                pos_mgr.place_sl_tp_orders(pos)
+                self.bot.trade_controller.trade_tracker.add_trade(
+                    symbol, 'BUY', filled_qty, fill_price, str(order_id)
+                )
+                logger.info(
+                    f"WS fill: LONG {pos.position_id} "
+                    f"({filled_qty} {symbol} @ {fill_price})"
+                )
+
+            elif side == 'SELL':
+                long_positions = [
+                    p for p in pos_mgr.get_open_positions(symbol)
+                    if getattr(p, 'direction', 'LONG') == 'LONG'
+                ]
+                if long_positions:
+                    pos = long_positions[-1]
+                    pos_mgr.close_position(
+                        pos.position_id, fill_price,
+                        reason='ORDER_FILLED', close_type='Signal'
+                    )
+                    logger.info(
+                        f"WS fill: Closed LONG {pos.position_id} @ {fill_price}"
+                    )
+
+        except Exception as e:
+            logger.error(f"Loi xu ly order fill: {e}")
+
+    def _handle_trade_lite(self, msg):
+        """TRADE_LITE: fills-only stream (lower latency than ORDER_TRADE_UPDATE).
+        Same fill handling as ORDER_TRADE_UPDATE FILLED path.
+        """
+        symbol = msg.get('s', '')
+        side = msg.get('S', '')
+        order_id = msg.get('i', 0)
+        filled_qty = float(msg.get('l', 0))
+        fill_price = float(msg.get('L', 0))
+
+        self._on_order_filled(
+            symbol, side, order_id, '', '',
+            filled_qty, fill_price, 0
+        )
+
+    def _handle_margin_call(self, msg):
+        """MARGIN_CALL: position risk ratio too high — emergency warning."""
+        cross_wallet = msg.get('cw', 0)
+        positions = msg.get('p', [])
+        logger.warning(f"MARGIN_CALL: crossWallet={cross_wallet}")
+        for p in positions:
+            logger.warning(
+                f"  {p.get('s')} {p.get('ps')} amt={p.get('pa')} "
+                f"markPx={p.get('mp')} unrealPnL={p.get('up')} "
+                f"maintMargin={p.get('mm')}"
+            )
+
+    def _handle_account_config_update(self, msg):
+        """ACCOUNT_CONFIG_UPDATE: leverage or multi-assets mode changed."""
+        if 'ac' in msg:
+            ac = msg['ac']
+            logger.info(
+                f"ACCOUNT_CONFIG: {ac.get('s')} leverage -> {ac.get('l')}x"
+            )
+        elif 'ai' in msg:
+            ai = msg['ai']
+            logger.info(
+                f"ACCOUNT_CONFIG: multi-assets margin -> {ai.get('j')}"
+            )
+
+    @staticmethod
+    def _msg_count_debug(reason):
+        """Log first few ACCOUNT_UPDATE events for each reason type."""
+        return True  # Always log for now; can be throttled later
 
     # --- Process signals (cho GUI) ---
 
