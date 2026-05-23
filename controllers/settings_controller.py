@@ -30,14 +30,21 @@ class SettingsController:
         return True
     
     def test_connection(self):
-        """Test kết nối tới Binance API"""
+        """Test kết nối tới Binance API (testnet hoac mainnet)"""
         try:
-            client = Client(Config.API_KEY, Config.API_SECRET)
+            from binance.client import Client as BinanceClient
+            if Config.DEMO_MODE:
+                client = BinanceClient(Config.TESTNET_API_KEY, Config.TESTNET_API_SECRET)
+                if hasattr(Config, 'TESTNET_FUTURES_URL'):
+                    client.FUTURES_URL = Config.TESTNET_FUTURES_URL
+            else:
+                client = BinanceClient(Config.API_KEY, Config.API_SECRET)
             server_time = client.get_server_time()
-            logger.info(f"Kết nối thành công với Binance API! Server time: {server_time}")
+            mode = 'TESTNET' if Config.DEMO_MODE else 'LIVE'
+            logger.info(f"Ket noi thanh cong voi Binance API ({mode})! Server time: {server_time}")
             return True
         except Exception as e:
-            logger.error(f"Lỗi kết nối tới Binance: {e}")
+            logger.error(f"Loi ket noi toi Binance: {e}")
             return False
     
     def get_trading_params(self):
@@ -130,11 +137,11 @@ class SettingsController:
         return True
     
     def get_mode(self):
-        """Lấy chế độ (DEMO/LIVE)"""
+        """Lấy chế độ (TESTNET/LIVE)"""
         return Config.DEMO_MODE
-    
+
     def set_mode(self, is_demo):
-        """Đặt chế độ (DEMO/LIVE)"""
+        """Đặt chế độ (TESTNET/LIVE)"""
         Config.DEMO_MODE = is_demo
         self._save_config_to_file()
         return True

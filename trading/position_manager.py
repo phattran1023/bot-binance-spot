@@ -30,6 +30,11 @@ class Position:
         self.sl_order_id = None
         self.tp_order_id = None
 
+        # Break-even + Partial TP flags
+        self._breakeven_activated = False
+        self._partial_tp_hit = False
+        self._partial_tp_quantity = 0.0  # Số lượng đã chốt partial TP
+
         # Thong tin theo doi
         self.entry_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         self.exit_time = None
@@ -43,6 +48,17 @@ class Position:
         self.exit_reason = None
 
     @property
+    def margin(self):
+        """Gia tri margin thuc te (notional / don bay).
+        Binance tinh PnL% tren margin, khong phai notional value."""
+        if getattr(Config, 'TRADING_MODE', 'spot') != 'futures':
+            return self.value
+        leverage = getattr(Config, 'LEVERAGE', 5)
+        if leverage <= 0:
+            return self.value
+        return self.value / leverage
+
+    @property
     def is_long(self):
         return self.direction == 'LONG'
 
@@ -50,37 +66,88 @@ class Position:
     def is_short(self):
         return self.direction == 'SHORT'
 
-    def update(self, current_price):
-        """Cap nhat trang thai vi the voi gia hien tai"""
+    def update(self, current_price, round_price_fn=None):
+        """Cap nhat trang thai vi the voi gia hien tai.
+        Tra ve dict: {'should_close': bool, 'breakeven_triggered': bool, 'partial_tp_triggered': bool}
+        """
         self.current_price = current_price
 
         if self.is_long:
             raw_pnl = (current_price - self.entry_price) * self.quantity
+            profit_pct = (current_price / self.entry_price - 1) if self.entry_price > 0 else 0
         else:
             raw_pnl = (self.entry_price - current_price) * self.quantity
+            profit_pct = (self.entry_price / current_price - 1) if current_price > 0 else 0
 
         self.pnl = round(raw_pnl, 8)
-        self.pnl_percent = round((self.pnl / self.value) * 100, 4) if self.value > 0 else 0.0
+        self.pnl_percent = round((self.pnl / self.margin) * 100, 4) if self.margin > 0 else 0.0
 
-        # Trailing stop
+        result = {'should_close': False, 'breakeven_triggered': False, 'partial_tp_triggered': False}
+        rp = round_price_fn or (lambda p: round(p, 8))
+
+        # --- Break-even Stop ---
+        activation_pct = getattr(Config, 'BREAKEVEN_ACTIVATION_PCT', 0.015)
+        offset_pct = getattr(Config, 'BREAKEVEN_OFFSET_PCT', 0.0005)
+
+        if not self._breakeven_activated and profit_pct >= activation_pct:
+            self._breakeven_activated = True
+            if self.is_long:
+                self.stop_loss = rp(self.entry_price * (1 + offset_pct))
+            else:
+                self.stop_loss = rp(self.entry_price * (1 - offset_pct))
+            self.trailing_stop_price = self.stop_loss
+            self.trailing_stop_updated = True
+            result['breakeven_triggered'] = True
+            logger.important(
+                f"Break-even kich hoat {self.direction} {self.position_id}: "
+                f"SL -> {self.stop_loss:.8f} (loi {profit_pct*100:.2f}%)"
+            )
+
+        # --- Partial Take Profit ---
+        if (not self._partial_tp_hit and getattr(Config, 'PARTIAL_TP_ENABLED', False)
+                and self.take_profit is not None):
+            tp1_pct = getattr(Config, 'PARTIAL_TP_PERCENT', 0.025)
+            if self.is_long:
+                tp1_price = self.entry_price * (1 + tp1_pct)
+                if current_price >= tp1_price:
+                    self._partial_tp_hit = True
+                    self._partial_tp_quantity = self.quantity * getattr(Config, 'PARTIAL_TP_RATIO', 0.5)
+                    result['partial_tp_triggered'] = True
+                    logger.important(
+                        f"Partial TP kich hoat {self.direction} {self.position_id}: "
+                        f"chot {self._partial_tp_quantity} @ {current_price:.8f}"
+                    )
+            else:
+                tp1_price = self.entry_price * (1 - tp1_pct)
+                if current_price <= tp1_price:
+                    self._partial_tp_hit = True
+                    self._partial_tp_quantity = self.quantity * getattr(Config, 'PARTIAL_TP_RATIO', 0.5)
+                    result['partial_tp_triggered'] = True
+                    logger.important(
+                        f"Partial TP kich hoat {self.direction} {self.position_id}: "
+                        f"chot {self._partial_tp_quantity} @ {current_price:.8f}"
+                    )
+
+        # --- Trailing Stop ---
         if self.trailing_stop and self.trailing_stop_price is not None:
             trailing_offset = getattr(Config, 'TRAILING_STOP_OFFSET', 0.003)
 
             if self.is_long and current_price > self.entry_price:
                 new_stop = current_price * (1 - trailing_offset)
                 if new_stop > self.trailing_stop_price:
-                    self.trailing_stop_price = round(new_stop, 8)
+                    self.trailing_stop_price = rp(new_stop)
                     self.trailing_stop_updated = True
-                    logger.info(f"Trailing stop duoc cap nhat LONG {self.position_id}: {self.trailing_stop_price:.8f}")
+                    logger.info(f"Trailing stop cap nhat LONG {self.position_id}: {self.trailing_stop_price:.8f}")
 
             elif self.is_short and current_price < self.entry_price:
                 new_stop = current_price * (1 + trailing_offset)
                 if new_stop < self.trailing_stop_price:
-                    self.trailing_stop_price = round(new_stop, 8)
+                    self.trailing_stop_price = rp(new_stop)
                     self.trailing_stop_updated = True
-                    logger.info(f"Trailing stop duoc cap nhat SHORT {self.position_id}: {self.trailing_stop_price:.8f}")
+                    logger.info(f"Trailing stop cap nhat SHORT {self.position_id}: {self.trailing_stop_price:.8f}")
 
-        return self._check_close_conditions()
+        result['should_close'] = self._check_close_conditions()
+        return result
 
     def _check_close_conditions(self):
         """Kiem tra cac dieu kien de dong vi the"""
@@ -123,7 +190,7 @@ class Position:
             self.pnl = (exit_price - self.entry_price) * self.quantity - self.fee
         else:
             self.pnl = (self.entry_price - exit_price) * self.quantity - self.fee
-        self.pnl_percent = (self.pnl / self.value) * 100 if self.value > 0 else 0
+        self.pnl_percent = (self.pnl / self.margin) * 100 if self.margin > 0 else 0
 
         if not self.exit_reason:
             self.exit_reason = reason
@@ -153,6 +220,9 @@ class Position:
             'pnl_percent': self.pnl_percent,
             'exit_reason': self.exit_reason,
             'fee': self.fee,
+            '_breakeven_activated': self._breakeven_activated,
+            '_partial_tp_hit': self._partial_tp_hit,
+            '_partial_tp_quantity': self._partial_tp_quantity,
         }
 
     def update_from_binance(self, data):
@@ -164,7 +234,7 @@ class Position:
         self.current_price = float(data['markPrice'])
         self.pnl = float(data['unRealizedProfit'])
         self.value = self.entry_price * self.quantity
-        self.pnl_percent = (self.pnl / self.value * 100) if self.value > 0 else 0.0
+        self.pnl_percent = (self.pnl / self.margin * 100) if self.margin > 0 else 0.0
 
     def update_from_account_update(self, p_data):
         """Cap nhat position tu ACCOUNT_UPDATE event P[] data.
@@ -177,7 +247,7 @@ class Position:
         self.entry_price = float(p_data.get('ep', self.entry_price))
         self.pnl = float(p_data.get('up', self.pnl))
         self.value = self.entry_price * self.quantity
-        self.pnl_percent = (self.pnl / self.value * 100) if self.value > 0 else 0.0
+        self.pnl_percent = (self.pnl / self.margin * 100) if self.margin > 0 else 0.0
         # markPrice not included in ACCOUNT_UPDATE P[]
         # breakeven: p_data.get('bep')
 
@@ -202,7 +272,30 @@ class Position:
         pos.current_price = mark_price
         pos.pnl = unrealized_pnl
         pos.value = entry_price * quantity
-        pos.pnl_percent = (unrealized_pnl / pos.value * 100) if pos.value > 0 else 0.0
+        pos.pnl_percent = (unrealized_pnl / pos.margin * 100) if pos.margin > 0 else 0.0
+        return pos
+
+    @staticmethod
+    def from_account_update(p_data, position_id=None):
+        """Tao Position moi tu ACCOUNT_UPDATE P[] data.
+        Dung khi WS ACCOUNT_UPDATE gui position chua co trong local state."""
+        amt = float(p_data.get('pa', 0))
+        direction = 'LONG' if amt > 0 else 'SHORT'
+        entry_price = float(p_data.get('ep', 0))
+        quantity = abs(amt)
+        unrealized_pnl = float(p_data.get('up', 0))
+
+        pos = Position(
+            symbol=p_data.get('s', ''),
+            entry_price=entry_price,
+            quantity=quantity,
+            position_id=position_id or str(uuid.uuid4())[:8],
+            direction=direction,
+        )
+        pos.current_price = entry_price  # ACCOUNT_UPDATE khong co markPrice, tam dung entryPrice
+        pos.pnl = unrealized_pnl
+        pos.value = entry_price * quantity
+        pos.pnl_percent = (unrealized_pnl / pos.margin * 100) if pos.margin > 0 else 0.0
         return pos
 
     @staticmethod
@@ -229,6 +322,9 @@ class Position:
         position.pnl = data.get('pnl', 0.0)
         position.pnl_percent = data.get('pnl_percent', 0.0)
         position.exit_reason = data.get('exit_reason')
+        position._breakeven_activated = data.get('_breakeven_activated', False)
+        position._partial_tp_hit = data.get('_partial_tp_hit', False)
+        position._partial_tp_quantity = data.get('_partial_tp_quantity', 0.0)
         return position
 
 
@@ -244,6 +340,7 @@ class PositionManager:
         # Khởi tạo thêm các biến tracking
         self.closed_positions = {}
         self.last_position_time = {}
+        self._exchange_cache = {}  # Cache symbol info (tickSize, stepSize, etc.)
         self.trade_count = 0
         self.win_count = 0
         self.loss_count = 0
@@ -251,23 +348,87 @@ class PositionManager:
         self.daily_tracker = None  # Se duoc set tu BotController
 
     def _close_order(self, symbol, quantity, direction='LONG'):
-        """Dat lenh dong vi the — sell (LONG) hoac buy (SHORT)"""
+        """Dat lenh dong vi the — sell (LONG) hoac buy (SHORT).
+        Trong hedge mode, positionSide=LONG de close LONG, positionSide=SHORT de close SHORT.
+        """
         if direction == 'SHORT':
-            # Close SHORT = BUY
+            # Close SHORT = BUY + positionSide=SHORT
             if getattr(Config, 'USE_LIMIT_ORDERS', False) and hasattr(self.trade_executor, 'place_smart_buy'):
                 return self.trade_executor.place_smart_buy(symbol, quantity,
-                    getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
-            return self.trade_executor.place_market_buy(symbol, quantity)
+                    getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3),
+                    position_side='SHORT')
+            return self.trade_executor.place_market_buy(symbol, quantity, position_side='SHORT')
         else:
-            # Close LONG = SELL
+            # Close LONG = SELL + positionSide=LONG
             if getattr(Config, 'USE_LIMIT_ORDERS', False) and hasattr(self.trade_executor, 'place_smart_sell'):
                 return self.trade_executor.place_smart_sell(symbol, quantity,
-                    getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
-            return self.trade_executor.place_market_sell(symbol, quantity)
+                    getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3),
+                    position_side='LONG')
+            return self.trade_executor.place_market_sell(symbol, quantity, position_side='LONG')
 
     def _sell_order(self, symbol, quantity):
         """Dat lenh ban — giu backward compatibility (close LONG). Dung _close_order cho code moi."""
         return self._close_order(symbol, quantity, 'LONG')
+
+    def _round_price(self, symbol, price):
+        """Lam tron gia theo tickSize cua symbol tren Binance."""
+        tick_size = self._get_tick_size(symbol)
+        if tick_size <= 0:
+            return round(price, 8)
+        precision = 0
+        ts = tick_size
+        while ts < 1:
+            precision += 1
+            ts *= 10
+        return round(round(price / tick_size) * tick_size, precision)
+
+    def _get_tick_size(self, symbol):
+        """Lay tickSize tu exchange info (co cache)."""
+        if symbol in self._exchange_cache:
+            return self._exchange_cache[symbol]
+
+        tick_size = 0.0001  # Default an toan (4 decimals)
+        if self.trade_executor and self.trade_executor.client:
+            try:
+                if self.trade_executor.is_futures():
+                    info = self.trade_executor.get_futures_exchange_info()
+                    for s in info.get('symbols', []):
+                        if s.get('symbol') == symbol:
+                            for f in s.get('filters', []):
+                                if f.get('filterType') == 'PRICE_FILTER':
+                                    tick_size = float(f.get('tickSize', tick_size))
+                                    break
+                            # Cache step size too
+                            for f in s.get('filters', []):
+                                if f.get('filterType') == 'LOT_SIZE':
+                                    self._exchange_cache[symbol + '_step'] = float(f.get('stepSize', 0.001))
+                                    break
+                            break
+            except Exception as e:
+                logger.warning(f"Khong the lay tickSize cho {symbol}: {e}")
+        self._exchange_cache[symbol] = tick_size
+        return tick_size
+
+    def _set_default_sl_tp(self, position, entry_price):
+        """Tinh SL/TP mac dinh theo config cho vi the."""
+        sl_pct = getattr(Config, 'STOP_LOSS_PERCENT', 0.005)
+        tp_pct = getattr(Config, 'TAKE_PROFIT_PERCENT', 0.015)
+        symbol = position.symbol
+
+        if position.direction == 'SHORT':
+            if Config.USE_STOP_LOSS:
+                position.stop_loss = self._round_price(symbol, entry_price * (1 + sl_pct))
+            if Config.USE_TAKE_PROFIT:
+                position.take_profit = self._round_price(symbol, entry_price * (1 - tp_pct))
+        else:
+            if Config.USE_STOP_LOSS:
+                position.stop_loss = self._round_price(symbol, entry_price * (1 - sl_pct))
+            if Config.USE_TAKE_PROFIT:
+                position.take_profit = self._round_price(symbol, entry_price * (1 + tp_pct))
+
+        position.trailing_stop = getattr(Config, 'USE_TRAILING_STOP', False)
+        if position.trailing_stop and position.stop_loss:
+            position.trailing_stop_price = position.stop_loss
 
     def _place_sl_tp_orders(self, position):
         """Dat lenh SL/TP that len Binance sau khi mo vi the."""
@@ -278,10 +439,12 @@ class PositionManager:
         try:
             is_long = position.direction == 'LONG'
             close_side = Client.SIDE_SELL if is_long else Client.SIDE_BUY
+            pos_side = position.direction  # LONG or SHORT — de dong dung vi the trong hedge mode
 
             if Config.USE_TAKE_PROFIT and position.take_profit:
                 tp_order = self.trade_executor.place_take_profit(
-                    position.symbol, position.quantity, position.take_profit, side=close_side
+                    position.symbol, position.quantity, position.take_profit,
+                    side=close_side, position_side=pos_side
                 )
                 position.tp_order_id = str(tp_order['orderId'])
                 logger.info(f"Da dat TP len Binance: {position.symbol} {position.direction} "
@@ -289,7 +452,8 @@ class PositionManager:
 
             if Config.USE_STOP_LOSS and position.stop_loss:
                 sl_order = self.trade_executor.place_stop_loss(
-                    position.symbol, position.quantity, position.stop_loss, side=close_side
+                    position.symbol, position.quantity, position.stop_loss,
+                    side=close_side, position_side=pos_side
                 )
                 position.sl_order_id = str(sl_order['orderId'])
                 logger.info(f"Da dat SL len Binance: {position.symbol} {position.direction} "
@@ -326,6 +490,7 @@ class PositionManager:
         try:
             is_long = position.direction == 'LONG'
             close_side = Client.SIDE_SELL if is_long else Client.SIDE_BUY
+            pos_side = position.direction  # LONG or SHORT
 
             # Huy lenh SL cu
             try:
@@ -336,7 +501,8 @@ class PositionManager:
             # Dat lenh SL moi voi gia trailing
             sl_order = self.trade_executor.place_stop_loss(
                 position.symbol, position.quantity,
-                position.trailing_stop_price, side=close_side
+                position.trailing_stop_price, side=close_side,
+                position_side=pos_side
             )
             position.sl_order_id = str(sl_order['orderId'])
             position.trailing_stop_updated = False
@@ -580,18 +746,35 @@ class PositionManager:
 
     def update_positions(self, symbol, current_price):
         """Cap nhat trang thai cac vi the cua mot symbol.
-        Goi tu WebSocket thread — can lock de tranh race condition."""
+        Goi tu WebSocket thread — can lock de tranh race condition.
+        Xu ly: close, break-even, partial TP, trailing stop."""
         with self.lock:
             positions_to_close = []
             positions_trailing_updated = []
 
             for position in self.positions:
                 if position.symbol == symbol and position.status == "OPEN":
-                    should_close = position.update(current_price)
-                    if should_close:
+                    result = position.update(current_price,
+                                            round_price_fn=lambda p: self._round_price(symbol, p))
+                    if result['should_close']:
                         positions_to_close.append(position)
-                    elif position.trailing_stop_updated:
-                        positions_trailing_updated.append(position)
+                    else:
+                        # Break-even: huy SL cu, dat SL moi tai entry
+                        if result['breakeven_triggered']:
+                            self._cancel_sl_tp_orders(position)
+                            self._place_sl_tp_orders(position)
+                            logger.info(
+                                f"Break-even: da cap nhat SL len Binance cho "
+                                f"{position.position_id} ({position.direction})"
+                            )
+
+                        # Partial TP: chot 1 phan, giu phan con lai
+                        if result['partial_tp_triggered']:
+                            self._execute_partial_tp(position)
+
+                        # Trailing stop update
+                        if position.trailing_stop_updated:
+                            positions_trailing_updated.append(position)
 
             closed_count = 0
             for position in positions_to_close:
@@ -603,11 +786,46 @@ class PositionManager:
                 if result:
                     closed_count += 1
 
-            # Cap nhat trailing stop len Binance cho vi the khong can dong
+            # Cap nhat trailing stop len Binance
             for position in positions_trailing_updated:
                 self._update_trailing_sl_order(position)
 
             return closed_count
+
+    def _execute_partial_tp(self, position):
+        """Thuc hien partial take profit: chot 1 phan vi the, giu phan con lai."""
+        try:
+            close_qty = position._partial_tp_quantity
+            remaining_qty = position.quantity - close_qty
+
+            logger.important(
+                f"Partial TP {position.direction} {position.position_id}: "
+                f"chot {close_qty}, giu lai {remaining_qty} chay trailing"
+            )
+
+            # Dat lenh dong 1 phan
+            direction = getattr(position, 'direction', 'LONG')
+            close_order = self._close_order(position.symbol, close_qty, direction)
+            if not close_order:
+                logger.error(f"Partial TP: khong the dong {close_qty} cho {position.position_id}")
+                return
+
+            # Cap nhat position voi so luong con lai
+            position.quantity = remaining_qty
+            position.value = position.entry_price * remaining_qty
+            position.take_profit = None  # Bo TP, chi con trailing stop
+
+            # Huy SL/TP cu, dat SL moi cho so luong da giam
+            self._cancel_sl_tp_orders(position)
+            self._place_sl_tp_orders(position)
+
+            self.save_positions()
+            logger.important(
+                f"Partial TP hoan tat {position.position_id}: "
+                f"con lai {remaining_qty} {position.direction}"
+            )
+        except Exception as e:
+            logger.error(f"Loi partial TP cho {position.position_id}: {e}")
     
     def get_open_positions(self, symbol=None):
         """Lấy danh sách các vị thế đang mở"""
@@ -616,10 +834,17 @@ class PositionManager:
         return [p for p in self.positions if p.status == "OPEN"]
     
     def get_closed_positions(self, symbol=None):
-        """Lấy danh sách các vị thế đã đóng"""
+        """Lấy danh sách các vị thế đã đóng.
+        Gom tu 2 nguon: self.positions (status=CLOSED, do sync_with_binance dong)
+        va self.closed_positions dict (do close_position dong)."""
+        result = [p for p in self.positions if p.status == "CLOSED"]
+        # Them tu closed_positions dict (luu truoi dang dict, can convert ve Position)
+        for pid, pdict in self.closed_positions.items():
+            if pid not in {p.position_id for p in result}:
+                result.append(Position.from_dict(pdict))
         if symbol:
-            return [p for p in self.positions if p.status == "CLOSED" and p.symbol == symbol]
-        return [p for p in self.positions if p.status == "CLOSED"]
+            return [p for p in result if p.symbol == symbol]
+        return result
     
     def get_position_by_id(self, position_id):
         """Lấy vị thế theo ID"""
@@ -629,9 +854,14 @@ class PositionManager:
         return None
     
     def get_total_value(self, symbol=None):
-        """Lấy tổng giá trị các vị thế đang mở"""
+        """Lấy tổng giá trị danh nghĩa các vị thế đang mở (khop Binance Size)."""
         open_positions = self.get_open_positions(symbol)
         return sum(p.value for p in open_positions)
+
+    def get_total_margin(self, symbol=None):
+        """Lấy tổng margin su dung (da tinh den don bay)."""
+        open_positions = self.get_open_positions(symbol)
+        return sum(p.margin for p in open_positions)
     
     def get_total_pnl(self, symbol=None):
         """Lấy tổng lãi/lỗ các vị thế đang mở"""
@@ -749,9 +979,14 @@ class PositionManager:
                     logger.info(f"Sync: cap nhat vi the {match.position_id} ({symbol} {direction}) tu Binance")
                 else:
                     new_pos = Position.from_binance(bp)
+                    # Tinh SL/TP mac dinh theo config
+                    entry_price = float(bp['entryPrice'])
+                    self._set_default_sl_tp(new_pos, entry_price)
                     self.positions.append(new_pos)
                     created += 1
                     logger.important(f"Sync: tao vi the moi {new_pos.position_id} ({symbol} {direction}) tu Binance")
+                    # Dat SL/TP len Binance
+                    self._place_sl_tp_orders(new_pos)
 
             # Step 2: Close local positions no longer on Binance
             for p in self.positions[:]:
@@ -778,7 +1013,7 @@ class PositionManager:
                         p.pnl = (p.entry_price - fallback_price) * p.quantity - (p.fee or 0)
                     else:
                         p.pnl = (fallback_price - p.entry_price) * p.quantity - (p.fee or 0)
-                    p.pnl_percent = (p.pnl / p.value * 100) if p.value > 0 else 0
+                    p.pnl_percent = (p.pnl / p.margin * 100) if p.margin > 0 else 0
 
                     self.closed_positions[p.position_id] = p.to_dict()
                     self.trade_count += 1
@@ -803,16 +1038,17 @@ class PositionManager:
     def update_from_account_update(self, positions_data):
         """Cap nhat vi the local tu ACCOUNT_UPDATE P[] array.
 
-        Chi cap nhat position da ton tai (match theo symbol + direction).
-        KHONG tao position moi — viec tao position do ORDER_TRADE_UPDATE dam nhiem.
+        - Position da co local → cap nhat.
+        - Position chua co local → tao moi (phuc hoi tu WS khi sync ban dau that bai).
         P[] chi chua nhung position CO THAY DOI (khong phai toan bo).
 
         Args:
             positions_data: list[dict] tu ACCOUNT_UPDATE a.P[]
         Returns:
-            int: so position da cap nhat
+            dict: {'updated': int, 'created': int}
         """
         updated = 0
+        created = 0
         with self.lock:
             for p_data in positions_data:
                 symbol = p_data.get('s', '')
@@ -836,10 +1072,19 @@ class PositionManager:
                         f"({symbol} {direction}) entry={match.entry_price} "
                         f"qty={match.quantity}"
                     )
+                else:
+                    new_pos = Position.from_account_update(p_data)
+                    self.positions.append(new_pos)
+                    created += 1
+                    logger.important(
+                        f"ACCOUNT_UPDATE: tao moi {new_pos.position_id} "
+                        f"({symbol} {direction}) entry={new_pos.entry_price} "
+                        f"qty={new_pos.quantity}"
+                    )
 
-            if updated:
+            if updated or created:
                 self.save_positions()
-        return updated
+        return {'updated': updated, 'created': created}
 
     def clear_closed_positions(self):
         """Xóa tất cả vị thế đã đóng khỏi danh sách"""

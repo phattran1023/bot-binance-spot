@@ -25,6 +25,11 @@ class ApiConfig(BaseConfig):
     FUTURES_PRIVATE_WS_BASE = 'wss://fstream.binance.com/private'
     LISTENKEY_KEEPALIVE_MINUTES = 45  # Renew before 60min expiry
 
+    # Position mode — auto-detected at startup
+    # ONEWAY: 1 vi the/symbol, khong can positionSide
+    # HEDGE:  LONG + SHORT cung luc, bat buoc positionSide
+    POSITION_MODE = 'ONEWAY'
+
     # API retry settings
     API_MAX_RETRIES = 3
     API_BASE_DELAY = 1.0

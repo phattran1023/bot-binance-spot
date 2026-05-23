@@ -58,23 +58,20 @@ class TradingParamsWidget(QWidget):
             # Lấy số dư USDT từ bot controller
             usdt_balance = self.bot_controller.get_usdt_balance()
             
-            # Kiểm tra xem bot có đang ở chế độ DEMO không
+            # Định dạng số dư với 2 số thập phân
             mode_info = self.bot_controller.get_mode()
-            # Nếu mode_info là dictionary, lấy giá trị is_demo
+            balance_text = f"{usdt_balance:.2f} USDT"
+            self.balance_label.setText(balance_text)
+
+            # Hien thi mau cam cho TESTNET
             if isinstance(mode_info, dict):
                 is_demo = mode_info.get('is_demo', True)
             else:
-                # Nếu mode_info là boolean, sử dụng trực tiếp
                 is_demo = mode_info
-            
             if is_demo:
-                # Nếu ở chế độ DEMO, hiển thị thông báo
-                self.balance_label.setText("Chế độ DEMO")
                 self.balance_label.setStyleSheet("font-weight: bold; color: orange;")
             else:
-                # Định dạng số dư với 2 số thập phân
-                balance_text = f"{usdt_balance:.2f} USDT"
-                self.balance_label.setText(balance_text)
+                self.balance_label.setStyleSheet("")
                 self.balance_label.setStyleSheet("font-weight: bold; color: #4CAF50;")
                 
             return True

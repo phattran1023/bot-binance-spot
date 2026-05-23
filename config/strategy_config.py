@@ -31,3 +31,7 @@ class StrategyConfig(BaseConfig):
     ENHANCED_BB_STD = 2.0
     ENHANCED_MIN_CONFIRMATION = 1  # Chỉ cần 1 lần confirm đã vào lệnh (từ 2)
     ENHANCED_MIN_VOLATILITY = 0.01
+
+    # Multi-Timeframe Confirmation
+    USE_MTF_CONFIRMATION = True
+    MTF_TIMEFRAME = '5m'  # Khung lon hon de xac nhan trend

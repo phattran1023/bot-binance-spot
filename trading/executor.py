@@ -31,6 +31,14 @@ class TradeExecutor:
         if TradeExecutor.is_futures():
             return f'futures_{spot_name}'
         return spot_name
+
+    @staticmethod
+    def _is_hedge():
+        """True neu futures dang o hedge mode (can positionSide)."""
+        return (
+            TradeExecutor.is_futures()
+            and getattr(Config, 'POSITION_MODE', 'ONEWAY') == 'HEDGE'
+        )
         
     def _execute_binance_request(self, method_name, *args, **kwargs):
         """
@@ -58,15 +66,20 @@ class TradeExecutor:
             raise
         
     @api_retry(retries=2)
-    def place_market_buy(self, symbol, quantity):
-        """Dat lenh mua thi truong (spot hoac futures LONG)"""
+    def place_market_buy(self, symbol, quantity, position_side=None):
+        """Dat lenh mua thi truong (spot hoac futures LONG).
+        position_side: LONG/SHORT trong hedge mode.
+        """
         try:
-            order = self._execute_binance_request(self._method('create_order'),
+            kwargs = dict(
                 symbol=symbol,
                 side=Client.SIDE_BUY,
                 type=Client.ORDER_TYPE_MARKET,
-                quantity=quantity
+                quantity=quantity,
             )
+            if position_side and self._is_hedge():
+                kwargs['positionSide'] = position_side
+            order = self._execute_binance_request(self._method('create_order'), **kwargs)
             if not order or 'orderId' not in order:
                 logger.error(f"Lenh mua khong co orderId: {order}")
                 return None
@@ -78,15 +91,20 @@ class TradeExecutor:
             raise
     
     @api_retry(retries=2)
-    def place_market_sell(self, symbol, quantity):
-        """Dat lenh ban thi truong (spot hoac futures LONG close / SHORT open)"""
+    def place_market_sell(self, symbol, quantity, position_side=None):
+        """Dat lenh ban thi truong (spot hoac futures LONG close / SHORT open).
+        position_side: LONG/SHORT trong hedge mode.
+        """
         try:
-            order = self._execute_binance_request(self._method('create_order'),
+            kwargs = dict(
                 symbol=symbol,
                 side=Client.SIDE_SELL,
                 type=Client.ORDER_TYPE_MARKET,
-                quantity=quantity
+                quantity=quantity,
             )
+            if position_side and self._is_hedge():
+                kwargs['positionSide'] = position_side
+            order = self._execute_binance_request(self._method('create_order'), **kwargs)
             if not order or 'orderId' not in order:
                 logger.error(f"Lenh ban khong co orderId: {order}")
                 return None
@@ -98,17 +116,22 @@ class TradeExecutor:
             raise
             
     @api_retry
-    def place_limit_buy(self, symbol, quantity, price):
-        """Dat lenh mua limit (spot hoac futures)"""
+    def place_limit_buy(self, symbol, quantity, price, position_side=None):
+        """Dat lenh mua limit (spot hoac futures).
+        position_side: LONG/SHORT trong hedge mode.
+        """
         try:
-            order = self._execute_binance_request(self._method('create_order'),
+            kwargs = dict(
                 symbol=symbol,
                 side=Client.SIDE_BUY,
                 type=Client.ORDER_TYPE_LIMIT,
                 timeInForce=Client.TIME_IN_FORCE_GTC,
                 quantity=quantity,
-                price=price
+                price=price,
             )
+            if position_side and self._is_hedge():
+                kwargs['positionSide'] = position_side
+            order = self._execute_binance_request(self._method('create_order'), **kwargs)
             logger.info(f"Da dat lenh mua limit: {quantity} {symbol} tai gia {price} voi ID: {order['orderId']}")
             self.last_order_time = datetime.now()
             return order
@@ -117,17 +140,22 @@ class TradeExecutor:
             raise
 
     @api_retry
-    def place_limit_sell(self, symbol, quantity, price):
-        """Dat lenh ban limit (spot hoac futures)"""
+    def place_limit_sell(self, symbol, quantity, price, position_side=None):
+        """Dat lenh ban limit (spot hoac futures).
+        position_side: LONG/SHORT trong hedge mode.
+        """
         try:
-            order = self._execute_binance_request(self._method('create_order'),
+            kwargs = dict(
                 symbol=symbol,
                 side=Client.SIDE_SELL,
                 type=Client.ORDER_TYPE_LIMIT,
                 timeInForce=Client.TIME_IN_FORCE_GTC,
                 quantity=quantity,
-                price=price
+                price=price,
             )
+            if position_side and self._is_hedge():
+                kwargs['positionSide'] = position_side
+            order = self._execute_binance_request(self._method('create_order'), **kwargs)
             logger.info(f"Da dat lenh ban limit: {quantity} {symbol} tai gia {price} voi ID: {order['orderId']}")
             self.last_order_time = datetime.now()
             return order
@@ -136,33 +164,34 @@ class TradeExecutor:
             raise
     
     @api_retry
-    def place_stop_loss(self, symbol, quantity, stop_price, side=None):
+    def place_stop_loss(self, symbol, quantity, stop_price, side=None, position_side=None):
         """Dat lenh stop loss.
         - Spot: STOP_LOSS_LIMIT
         - Futures: STOP_MARKET (don gian va tin cay hon)
         side mac dinh la SELL (close LONG). Dung BUY de close SHORT.
+        position_side: LONG/SHORT trong hedge mode.
         """
         close_side = side or Client.SIDE_SELL
 
         try:
+            kwargs = dict(
+                symbol=symbol,
+                side=close_side,
+                quantity=quantity,
+            )
+            if position_side and self._is_hedge():
+                kwargs['positionSide'] = position_side
+
             if self.is_futures():
-                order = self._execute_binance_request(self._method('create_order'),
-                    symbol=symbol,
-                    side=close_side,
-                    type='STOP_MARKET',
-                    quantity=quantity,
-                    stopPrice=stop_price
-                )
+                kwargs['type'] = 'STOP_MARKET'
+                kwargs['stopPrice'] = stop_price
+                order = self._execute_binance_request(self._method('create_order'), **kwargs)
             else:
-                order = self._execute_binance_request(self._method('create_order'),
-                    symbol=symbol,
-                    side=close_side,
-                    type=Client.ORDER_TYPE_STOP_LOSS_LIMIT,
-                    timeInForce=Client.TIME_IN_FORCE_GTC,
-                    quantity=quantity,
-                    stopPrice=stop_price,
-                    price=stop_price * 0.99
-                )
+                kwargs['type'] = Client.ORDER_TYPE_STOP_LOSS_LIMIT
+                kwargs['timeInForce'] = Client.TIME_IN_FORCE_GTC
+                kwargs['stopPrice'] = stop_price
+                kwargs['price'] = stop_price * 0.99
+                order = self._execute_binance_request(self._method('create_order'), **kwargs)
 
             if not order or 'orderId' not in order:
                 logger.error(f"Lenh stop loss khong co orderId: {order}")
@@ -174,30 +203,31 @@ class TradeExecutor:
             raise
     
     @api_retry
-    def place_take_profit(self, symbol, quantity, take_profit_price, side=None):
+    def place_take_profit(self, symbol, quantity, take_profit_price, side=None, position_side=None):
         """Dat lenh take profit.
         side mac dinh la SELL (close LONG). Dung BUY de close SHORT.
+        position_side: LONG/SHORT trong hedge mode.
         """
         close_side = side or Client.SIDE_SELL
 
         try:
+            kwargs = dict(
+                symbol=symbol,
+                side=close_side,
+                quantity=quantity,
+            )
+            if position_side and self._is_hedge():
+                kwargs['positionSide'] = position_side
+
             if self.is_futures():
-                order = self._execute_binance_request(self._method('create_order'),
-                    symbol=symbol,
-                    side=close_side,
-                    type='TAKE_PROFIT_MARKET',
-                    quantity=quantity,
-                    stopPrice=take_profit_price
-                )
+                kwargs['type'] = 'TAKE_PROFIT_MARKET'
+                kwargs['stopPrice'] = take_profit_price
+                order = self._execute_binance_request(self._method('create_order'), **kwargs)
             else:
-                order = self._execute_binance_request(self._method('create_order'),
-                    symbol=symbol,
-                    side=close_side,
-                    type=Client.ORDER_TYPE_LIMIT,
-                    timeInForce=Client.TIME_IN_FORCE_GTC,
-                    quantity=quantity,
-                    price=take_profit_price
-                )
+                kwargs['type'] = Client.ORDER_TYPE_LIMIT
+                kwargs['timeInForce'] = Client.TIME_IN_FORCE_GTC
+                kwargs['price'] = take_profit_price
+                order = self._execute_binance_request(self._method('create_order'), **kwargs)
 
             if not order or 'orderId' not in order:
                 logger.error(f"Lenh take profit khong co orderId: {order}")
@@ -294,25 +324,30 @@ class TradeExecutor:
     # ============================================================
 
     @api_retry(retries=1)
-    def place_smart_buy(self, symbol, quantity, timeout_seconds=3):
-        """Dat lenh mua thong minh: thu limit truoc, fallback market."""
+    def place_smart_buy(self, symbol, quantity, timeout_seconds=3, position_side=None):
+        """Dat lenh mua thong minh: thu limit truoc, fallback market.
+        position_side: LONG/SHORT trong hedge mode.
+        """
         try:
             current_price = self.get_current_price(symbol)
             if current_price <= 0:
                 logger.error(f"Khong lay duoc gia cho {symbol}, dung market buy")
-                return self.place_market_buy(symbol, quantity)
+                return self.place_market_buy(symbol, quantity, position_side=position_side)
 
             limit_price = round(current_price * 0.999, 8)
             logger.info(f"Smart buy: limit {quantity} {symbol} @ {limit_price} (market: {current_price})")
 
-            order = self._execute_binance_request(self._method('create_order'),
+            kwargs = dict(
                 symbol=symbol,
                 side=Client.SIDE_BUY,
                 type=Client.ORDER_TYPE_LIMIT,
                 timeInForce=Client.TIME_IN_FORCE_GTC,
                 quantity=quantity,
-                price=str(limit_price)
+                price=str(limit_price),
             )
+            if position_side and self._is_hedge():
+                kwargs['positionSide'] = position_side
+            order = self._execute_binance_request(self._method('create_order'), **kwargs)
 
             time.sleep(timeout_seconds)
             status = self.check_order_status(symbol, order['orderId'])
@@ -323,35 +358,40 @@ class TradeExecutor:
 
             logger.info(f"Smart buy khong khop sau {timeout_seconds}s, chuyen sang market")
             self.cancel_order(symbol, order['orderId'])
-            return self.place_market_buy(symbol, quantity)
+            return self.place_market_buy(symbol, quantity, position_side=position_side)
 
         except Exception as e:
             logger.error(f"Loi smart buy: {e}, fallback market")
             try:
-                return self.place_market_buy(symbol, quantity)
+                return self.place_market_buy(symbol, quantity, position_side=position_side)
             except Exception:
                 raise
 
     @api_retry(retries=1)
-    def place_smart_sell(self, symbol, quantity, timeout_seconds=3):
-        """Dat lenh ban thong minh: thu limit truoc, fallback market."""
+    def place_smart_sell(self, symbol, quantity, timeout_seconds=3, position_side=None):
+        """Dat lenh ban thong minh: thu limit truoc, fallback market.
+        position_side: LONG/SHORT trong hedge mode.
+        """
         try:
             current_price = self.get_current_price(symbol)
             if current_price <= 0:
                 logger.error(f"Khong lay duoc gia cho {symbol}, dung market sell")
-                return self.place_market_sell(symbol, quantity)
+                return self.place_market_sell(symbol, quantity, position_side=position_side)
 
             limit_price = round(current_price * 1.001, 8)
             logger.info(f"Smart sell: limit {quantity} {symbol} @ {limit_price} (market: {current_price})")
 
-            order = self._execute_binance_request(self._method('create_order'),
+            kwargs = dict(
                 symbol=symbol,
                 side=Client.SIDE_SELL,
                 type=Client.ORDER_TYPE_LIMIT,
                 timeInForce=Client.TIME_IN_FORCE_GTC,
                 quantity=quantity,
-                price=str(limit_price)
+                price=str(limit_price),
             )
+            if position_side and self._is_hedge():
+                kwargs['positionSide'] = position_side
+            order = self._execute_binance_request(self._method('create_order'), **kwargs)
 
             time.sleep(timeout_seconds)
             status = self.check_order_status(symbol, order['orderId'])
@@ -362,12 +402,12 @@ class TradeExecutor:
 
             logger.info(f"Smart sell khong khop sau {timeout_seconds}s, chuyen sang market")
             self.cancel_order(symbol, order['orderId'])
-            return self.place_market_sell(symbol, quantity)
+            return self.place_market_sell(symbol, quantity, position_side=position_side)
 
         except Exception as e:
             logger.error(f"Loi smart sell: {e}, fallback market")
             try:
-                return self.place_market_sell(symbol, quantity)
+                return self.place_market_sell(symbol, quantity, position_side=position_side)
             except Exception:
                 raise
 
@@ -407,6 +447,10 @@ class TradeExecutor:
             if '-4046' in str(e):
                 logger.info(f"Margin type {margin_type} da duoc dat cho {symbol} (khong can thay doi)")
                 return {'code': -4046, 'msg': 'No need to change margin type.'}
+            # -4067 = co open orders/positions — margin type da dung, khong the thay doi
+            if '-4067' in str(e):
+                logger.info(f"Margin type {margin_type} da duoc dat cho {symbol} (khong the thay doi do co vi the dang mo)")
+                return {'code': -4067, 'msg': 'Position side cannot be changed if there exists open orders.'}
             logger.error(f"Loi dat margin type: {e}")
             raise
 

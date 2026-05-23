@@ -78,6 +78,53 @@ class EnhancedStrategy(BaseStrategy):
         current_price = recent_data['close'].iloc[-1]
         return ((highest_price - lowest_price) / current_price) * 100.0
 
+    def _check_mtf_trend(self, symbol, mtf_timeframe='5m'):
+        """Kiem tra xu huong khung thoi gian lon hon.
+        Tra ve: 'UP' (bullish), 'DOWN' (bearish), hoac 'NEUTRAL'."""
+        try:
+            klines = self.market_data.get_historical_klines(
+                symbol, mtf_timeframe, f"{self.ma_trend + 50} candles"
+            )
+            if not klines or len(klines) < self.ma_trend:
+                logger.warning(f"MTF: khong du du lieu {mtf_timeframe}, bo qua xac nhan")
+                return 'NEUTRAL'
+
+            df_mtf = pd.DataFrame(klines, columns=[
+                'timestamp', 'open', 'high', 'low', 'close', 'volume',
+                'close_time', 'quote_volume', 'trades', 'taker_buy_base',
+                'taker_buy_quote', 'ignored'
+            ])
+            for col in ['close', 'volume']:
+                df_mtf[col] = df_mtf[col].astype(float)
+
+            # Tinh MA dai han de xac dinh trend
+            df_mtf['ma_trend'] = ti.SMA(df_mtf['close'].values, self.ma_trend)
+            df_mtf['ma_short'] = ti.SMA(df_mtf['close'].values, 20)
+            df_mtf = df_mtf.ffill().bfill()
+
+            current = df_mtf.iloc[-1]
+            prev = df_mtf.iloc[-5] if len(df_mtf) >= 5 else df_mtf.iloc[-1]
+
+            price = current['close']
+            ma_trend = current['ma_trend']
+            ma_short_slope = current['ma_short'] - prev['ma_short'] if 'ma_short' in prev else 0
+
+            # Trend UP: gia tren MA dai han + MA ngan dang tang
+            if price > ma_trend and ma_short_slope > 0:
+                return 'UP'
+            # Trend DOWN: gia duoi MA dai han + MA ngan dang giam
+            elif price < ma_trend and ma_short_slope < 0:
+                return 'DOWN'
+            elif price > ma_trend:
+                return 'UP'
+            elif price < ma_trend:
+                return 'DOWN'
+            return 'NEUTRAL'
+
+        except Exception as e:
+            logger.warning(f"MTF: loi kiem tra {mtf_timeframe}: {e}")
+            return 'NEUTRAL'
+
     def analyze(self, symbol, timeframe, sentiment_data=None):
         """Phan tich va tra ve tin hieu scalping"""
         try:
@@ -175,6 +222,25 @@ class EnhancedStrategy(BaseStrategy):
 
             # Quyet dinh giao dich - scalping: vao lenh ngay
             self._make_trading_decision(buy_signals, sell_signals, df, current)
+
+            # Multi-Timeframe Confirmation: filter tin hieu nguoc trend khung lon
+            if (self.signal != 'HOLD'
+                    and getattr(Config, 'USE_MTF_CONFIRMATION', False)):
+                mtf_tf = getattr(Config, 'MTF_TIMEFRAME', '5m')
+                mtf_trend = self._check_mtf_trend(symbol, mtf_tf)
+
+                if self.signal == 'BUY' and mtf_trend == 'DOWN':
+                    logger.info(
+                        f"MTF filter: huy BUY — {mtf_tf} trend DOWN (nguoc huong)"
+                    )
+                    self.signal = 'HOLD'
+                elif self.signal == 'SELL' and mtf_trend == 'UP':
+                    logger.info(
+                        f"MTF filter: huy SELL — {mtf_tf} trend UP (nguoc huong)"
+                    )
+                    self.signal = 'HOLD'
+                elif mtf_trend != 'NEUTRAL':
+                    logger.debug(f"MTF confirm: {self.signal} khop trend {mtf_tf} ({mtf_trend})")
 
             # Tao ket qua
             analysis_result = {

@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self.status_bar)
         
         self.status_connection = QLabel("Trạng thái kết nối: Chưa kết nối")
-        self.status_mode = QLabel("Chế độ: DEMO")
+        self.status_mode = QLabel("Chế độ: TESTNET")
         self.status_trading = QLabel("Spot")
         self.status_time = QLabel(f"Thời gian: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
@@ -147,7 +147,7 @@ class MainWindow(QMainWindow):
             
     def update_mode(self, is_demo):
         if is_demo:
-            self.status_mode.setText("Chế độ: DEMO")
+            self.status_mode.setText("Chế độ: TESTNET")
         else:
             self.status_mode.setText("Chế độ: LIVE")
         # Cap nhat trading mode
@@ -207,7 +207,7 @@ class MainWindow(QMainWindow):
             msg = QMessageBox()
             msg.setIcon(QMessageBox.Warning)
             msg.setText("Chưa cấu hình API key")
-            msg.setInformativeText("API key không hợp lệ hoặc chưa được cấu hình. Bot sẽ chạy ở chế độ DEMO.\n\nVui lòng vào tab Cài đặt -> API để cấu hình API key.")
+            msg.setInformativeText("API key không hợp lệ hoặc chưa được cấu hình. Bot sẽ chạy ở chế độ TESTNET.\n\nVui lòng vào tab Cài đặt -> API để cấu hình API key.")
             msg.setWindowTitle("Cảnh báo")
             msg.setStandardButtons(QMessageBox.Ok)
             msg.exec_()

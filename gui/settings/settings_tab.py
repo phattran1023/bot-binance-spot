@@ -61,7 +61,7 @@ class SettingsTab(QWidget):
         mode_group = QGroupBox("Chế độ giao dịch")
         mode_layout = QVBoxLayout(mode_group)
         
-        self.demo_checkbox = QCheckBox("Chế độ DEMO (không thực hiện giao dịch thật)")
+        self.demo_checkbox = QCheckBox("Chế độ TESTNET (giao dịch trên Binance Futures Testnet)")
         self.demo_checkbox.setChecked(self.bot_controller.get_mode())
         self.demo_checkbox.stateChanged.connect(self.change_mode)
         
@@ -82,7 +82,7 @@ class SettingsTab(QWidget):
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No
             )
-            
+
             if confirm == QMessageBox.Yes:
                 # Kiểm tra API key trước khi chuyển sang LIVE
                 api_config = self.bot_controller.get_api_config()
@@ -93,10 +93,10 @@ class SettingsTab(QWidget):
                         "API key không hợp lệ hoặc chưa được cấu hình.\n\n"
                         "Vui lòng cấu hình API key trước khi chuyển sang chế độ LIVE.",
                     )
-                    # Trả lại checkbox về trạng thái DEMO
+                    # Trả lại checkbox về trạng thái TESTNET
                     self.demo_checkbox.setChecked(True)
                     return
-                    
+
                 # Kiểm tra kết nối API
                 connection_test = self.bot_controller.test_connection()
                 if not connection_test:
@@ -106,10 +106,10 @@ class SettingsTab(QWidget):
                         "Không thể kết nối với Binance API.\n\n"
                         "Vui lòng kiểm tra lại API key và kết nối internet.",
                     )
-                    # Trả lại checkbox về trạng thái DEMO
+                    # Trả lại checkbox về trạng thái TESTNET
                     self.demo_checkbox.setChecked(True)
                     return
-                
+
                 # Nếu mọi thứ OK, thì thực hiện chuyển chế độ
                 self.bot_controller.set_mode(False)  # LIVE mode
                 QMessageBox.information(
@@ -118,13 +118,13 @@ class SettingsTab(QWidget):
                     "Bot đã chuyển sang chế độ LIVE.\n\nCác giao dịch sẽ được thực hiện THẬT trên Binance!"
                 )
             else:
-                # Nếu người dùng không xác nhận, trả về trạng thái DEMO
+                # Nếu người dùng không xác nhận, trả về trạng thái TESTNET
                 self.demo_checkbox.setChecked(True)
-                
-        else:  # Nếu chuyển sang DEMO
-            self.bot_controller.set_mode(True)  # DEMO mode
+
+        else:  # Nếu chuyển sang TESTNET
+            self.bot_controller.set_mode(True)  # TESTNET mode
             QMessageBox.information(
                 self,
                 "Chuyển chế độ thành công",
-                "Bot đã chuyển sang chế độ DEMO.\n\nGiao dịch sẽ chỉ được mô phỏng, không có giao dịch thật."
+                "Bot đã chuyển sang chế độ TESTNET.\n\nGiao dịch sẽ được thực hiện trên Binance Futures Testnet."
             )

@@ -6,10 +6,19 @@ from config.base_config import BaseConfig
 class RiskConfig(BaseConfig):
     # Risk Management - Scalping optimization: SL/TP hẹp, giao dịch nhiều
     RISK_PERCENT_PER_TRADE = 1.0
-    STOP_LOSS_PERCENT = 0.005      # Stop loss 0.5% (từ 2%) - cắt lỗ nhanh
-    TAKE_PROFIT_PERCENT = 0.015    # Take profit 1.5% (từ 4%) - chốt lời nhanh
+    STOP_LOSS_PERCENT = 0.025      # Stop loss 2.5% - cắt lỗ
+    TAKE_PROFIT_PERCENT = 0.05     # Take profit 5% - chốt lời
     USE_TRAILING_STOP = True
     TRAILING_STOP_OFFSET = 0.003   # Trailing 0.3% (từ 1%)
+
+    # Break-even Stop — dời SL về entry khi giá đi đúng hướng
+    BREAKEVEN_ACTIVATION_PCT = 0.015   # Kích hoạt khi lời 1.5%
+    BREAKEVEN_OFFSET_PCT = 0.0005      # SL lệch 0.05% so với entry (phí + buffer)
+
+    # Partial Take Profit — chốt 1 phần, để phần còn lại chạy trend
+    PARTIAL_TP_ENABLED = True
+    PARTIAL_TP_PERCENT = 0.025         # TP1: 2.5% — chốt 50%
+    PARTIAL_TP_RATIO = 0.5             # Tỉ lệ chốt (50%)
 
     # Drawdown Protection
     MAX_ACCOUNT_DRAWDOWN = 10.0

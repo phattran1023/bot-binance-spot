@@ -117,6 +117,7 @@ class BotController:
             if trading_mode == 'futures' and self.client.API_KEY:
                 self.trade_controller.setup_futures()
                 logger.info(f'Futures mode: leverage={getattr(Config, "LEVERAGE", 5)}x, margin={getattr(Config, "MARGIN_TYPE", "ISOLATED")}')
+                self._detect_position_mode()
 
             # Dong bo vi the voi Binance (ca DEMO/testnet lan LIVE)
             self.sync_binance_positions()
@@ -129,6 +130,17 @@ class BotController:
             self.client = BinanceClient('', '')
             Config.DEMO_MODE = True
             return False
+
+    def _detect_position_mode(self):
+        """Tu dong phat hien che do vi the (ONEWAY/HEDGE) tu Binance Futures."""
+        try:
+            result = self.client.futures_get_position_mode()
+            dual = result.get('dualSidePosition', False)
+            Config.POSITION_MODE = 'HEDGE' if dual else 'ONEWAY'
+            logger.info(f"Position mode: {Config.POSITION_MODE}")
+        except Exception as e:
+            logger.warning(f"Khong the detect position mode: {e} — mac dinh ONEWAY")
+            Config.POSITION_MODE = 'ONEWAY'
 
     # ===========================
     # BAT DAU / DUNG
@@ -317,6 +329,7 @@ class BotController:
 
             last_rest_poll = time.time()
             last_open_orders_poll = time.time()
+            last_position_sync = time.time()
             ws_reconnect_attempts = 0
             MAX_WS_RECONNECT = 5  # Sau 5 lan reconnect that bai, chi dung REST
 
@@ -372,6 +385,11 @@ class BotController:
                 if time.time() - last_open_orders_poll > orders_interval:
                     self.trade_controller.update_open_orders()
                     last_open_orders_poll = time.time()
+
+                pos_sync_interval = 30 if has_user_data else 10
+                if time.time() - last_position_sync > pos_sync_interval:
+                    self.sync_binance_positions()
+                    last_position_sync = time.time()
 
                 # Nghi 1s x 10 (de co the stop nhanh)
                 for _ in range(10):

@@ -37,10 +37,7 @@ class TradeController:
                 self.drawdown_pct = 0.0
                 return self.current_balance, self.drawdown_pct
 
-            if Config.DEMO_MODE:
-                balance_info = self.trade_tracker.simulate_account_balance()
-                total_balance = balance_info['current_balance']
-            elif self.is_futures():
+            if self.is_futures():
                 # Futures: lay so du USDT + unrealized PnL
                 total_balance = 0.0
                 balances = self.trade_executor.get_futures_balance()
@@ -124,7 +121,7 @@ class TradeController:
     def update_open_orders(self):
         """Cap nhat danh sach lenh dang mo"""
         try:
-            if not self.client or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY or Config.DEMO_MODE:
+            if not self.client or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY:
                 return
 
             from utils.api_retry import _request_with_time_sync
@@ -144,7 +141,7 @@ class TradeController:
         """Lay vi the futures dang mo"""
         symbol = symbol or Config.TRADING_SYMBOL
         try:
-            if Config.DEMO_MODE or not self.is_futures():
+            if not self.is_futures():
                 return []
             positions = self.trade_executor.get_futures_positions(symbol)
             return [p for p in positions if float(p.get('positionAmt', 0)) != 0]
@@ -259,13 +256,16 @@ class TradeController:
         return adjusted if is_valid and adjusted > 0 else quantity
 
     @api_retry
-    def execute_buy(self, quantity):
-        """Thực hiện lệnh mua với số lượng chỉ định"""
+    def execute_buy(self, quantity, direction='LONG'):
+        """Thực hiện lệnh mua với số lượng chỉ định.
+        direction='LONG' -> mo LONG (BUY + positionSide=LONG)
+        direction='SHORT' -> dong SHORT (BUY + positionSide=SHORT)
+        """
         try:
             if quantity is None or quantity <= 0:
                 logger.error("Số lượng mua không hợp lệ")
                 return {'success': False, 'error': 'Số lượng mua không hợp lệ'}
-                
+
             symbol = Config.TRADING_SYMBOL
             price = self.get_current_price()
             
@@ -273,59 +273,46 @@ class TradeController:
                 logger.error("Không thể lấy giá hiện tại để thực hiện giao dịch")
                 return {'success': False, 'error': 'Không thể lấy giá hiện tại để thực hiện giao dịch'}
             
-            # Thực hiện đặt lệnh
-            if Config.DEMO_MODE:
-                # Chế độ demo - giả lập giao dịch
-                logger.info(f"[DEMO] Mua {quantity} {symbol} với giá {price}")
-                order = {
-                    'symbol': symbol,
-                    'side': 'BUY',
-                    'quantity': quantity,
-                    'price': price,
-                    'time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
-                    'success': True
-                }
-                
-                # Thêm giao dịch vào lịch sử
-                self.trade_tracker.add_trade(symbol, 'BUY', quantity, price)
-                return order
-            else:
-                # Chế độ thực - đặt lệnh thực
-                try:
-                    # Lam tron so luong theo filters cua san
-                    quantity = self._round_quantity(quantity, symbol)
+            # Thuc hien dat lenh
+            try:
+                # Lam tron so luong theo filters cua san
+                quantity = self._round_quantity(quantity, symbol)
 
-                    # Kiem tra so luong da lam tron hop le
-                    if quantity <= 0:
-                        logger.error(f"So luong sau lam tron khong hop le: {quantity}")
-                        return {'success': False, 'error': 'So luong sau lam tron khong hop le'}
+                # Kiem tra so luong da lam tron hop le
+                if quantity <= 0:
+                    logger.error(f"So luong sau lam tron khong hop le: {quantity}")
+                    return {'success': False, 'error': 'So luong sau lam tron khong hop le'}
 
-                    # Kiem tra MIN_NOTIONAL
-                    is_valid, _, err = self._validate_order(quantity, symbol, price)
-                    if not is_valid and err:
-                        logger.error(f"Lenh mua khong hop le: {err}")
-                        return {'success': False, 'error': err}
+                # Kiem tra MIN_NOTIONAL
+                is_valid, _, err = self._validate_order(quantity, symbol, price)
+                if not is_valid and err:
+                    logger.error(f"Lenh mua khong hop le: {err}")
+                    return {'success': False, 'error': err}
 
-                    # Thuc hien dat lenh (smart limit hoac market)
-                    if getattr(Config, 'USE_LIMIT_ORDERS', False):
-                        order = self.trade_executor.place_smart_buy(symbol, quantity,
-                            getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
-                    else:
-                        order = self.trade_executor.place_market_buy(symbol, quantity)
-                    
-                    if order:
-                        # Thêm giao dịch vào lịch sử
-                        self.trade_tracker.add_trade(symbol, 'BUY', quantity, price, order.get('orderId'))
-                        
-                        logger.info(f"Đã đặt lệnh mua {quantity} {symbol} với giá {price}")
-                        return order
-                    else:
-                        logger.error("Không thể đặt lệnh mua")
-                        return {'success': False, 'error': 'Không thể đặt lệnh mua'}
-                        
-                except Exception as e:
-                    logger.error(f"Lỗi thực hiện lệnh mua: {e}")
-                    return {'success': False, 'error': f'Lỗi: {str(e)}'}
+                # Thuc hien dat lenh (smart limit hoac market)
+                if getattr(Config, 'USE_LIMIT_ORDERS', False):
+                    order = self.trade_executor.place_smart_buy(symbol, quantity,
+                        getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3),
+                        position_side=direction)
+                else:
+                    order = self.trade_executor.place_market_buy(symbol, quantity, position_side=direction)
+
+                if order:
+                    # Thêm giao dịch vào lịch sử
+                    actual_qty = sum(float(f.get('qty', 0)) for f in order.get('fills', []))
+                    actual_price = float(order['fills'][0]['price']) if order.get('fills') else price
+                    self.trade_tracker.add_trade(symbol, 'BUY', actual_qty or quantity, actual_price, order.get('orderId'))
+
+                    logger.info(f"Đã đặt lệnh mua {actual_qty or quantity} {symbol} với giá {actual_price}")
+                    return {'price': actual_price, 'quantity': actual_qty or quantity,
+                            'order_id': order['orderId'], 'success': True}
+                else:
+                    logger.error("Không thể đặt lệnh mua")
+                    return {'success': False, 'error': 'Không thể đặt lệnh mua'}
+
+            except Exception as e:
+                logger.error(f"Lỗi thực hiện lệnh mua: {e}")
+                return {'success': False, 'error': f'Lỗi: {str(e)}'}
                     
         except Exception as e:
             logger.error(f"Lỗi thực hiện lệnh mua: {e}")
@@ -351,36 +338,30 @@ class TradeController:
                     logger.error("Không thể lấy giá hiện tại để thực hiện giao dịch bán")
                     return {'success': False, 'error': 'Không thể lấy giá hiện tại để thực hiện giao dịch bán'}
             
-            if Config.DEMO_MODE:
-                # Giả lập bán trong chế độ demo
-                trade = self.trade_tracker.add_trade(symbol, 'SELL', quantity, price)
-                logger.info(f"[DEMO] Thực hiện BÁN {quantity} {symbol} tại giá {price}")
-                return {'price': price, 'quantity': quantity, 'trade_id': trade['id'], 'success': True}
+            # Thuc hien giao dich
+            quantity = self._round_quantity(quantity, symbol)
+            if quantity <= 0:
+                logger.error(f"So luong sau lam tron khong hop le: {quantity}")
+                return {'success': False, 'error': 'So luong sau lam tron khong hop le'}
+
+            # Kiem tra MIN_NOTIONAL truoc khi ban
+            is_valid, _, err = self._validate_order(quantity, symbol, price)
+            if not is_valid and err:
+                logger.warning(f"Canh bao validate order ban: {err}")
+
+            # Thuc hien dat lenh (smart limit hoac market)
+            if getattr(Config, 'USE_LIMIT_ORDERS', False):
+                order = self.trade_executor.place_smart_sell(symbol, quantity,
+                    getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
             else:
-                # Thuc hien giao dich that
-                quantity = self._round_quantity(quantity, symbol)
-                if quantity <= 0:
-                    logger.error(f"So luong sau lam tron khong hop le: {quantity}")
-                    return {'success': False, 'error': 'So luong sau lam tron khong hop le'}
+                order = self.trade_executor.place_market_sell(symbol, quantity)
 
-                # Kiem tra MIN_NOTIONAL truoc khi ban
-                is_valid, _, err = self._validate_order(quantity, symbol, price)
-                if not is_valid and err:
-                    logger.warning(f"Canh bao validate order ban: {err}")
-
-                # Thuc hien dat lenh (smart limit hoac market)
-                if getattr(Config, 'USE_LIMIT_ORDERS', False):
-                    order = self.trade_executor.place_smart_sell(symbol, quantity,
-                        getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
-                else:
-                    order = self.trade_executor.place_market_sell(symbol, quantity)
-
-                if order:
-                    executed_price = float(order['fills'][0]['price']) if 'fills' in order and len(order['fills']) > 0 else price
-                    trade = self.trade_tracker.add_trade(symbol, 'SELL', quantity, executed_price, order['orderId'])
-                    logger.info(f"[LIVE] Thuc hien BAN {quantity} {symbol} tai gia {executed_price}")
-                    return {'price': executed_price, 'quantity': quantity, 'order_id': order['orderId'], 'success': True}
-                return {'success': False, 'error': 'Khong the thuc hien lenh ban'}
+            if order:
+                executed_price = float(order['fills'][0]['price']) if 'fills' in order and len(order['fills']) > 0 else price
+                trade = self.trade_tracker.add_trade(symbol, 'SELL', quantity, executed_price, order['orderId'])
+                logger.info(f"Thuc hien BAN {quantity} {symbol} tai gia {executed_price}")
+                return {'price': executed_price, 'quantity': quantity, 'order_id': order['orderId'], 'success': True}
+            return {'success': False, 'error': 'Khong the thuc hien lenh ban'}
         except Exception as e:
             error_msg = str(e)
             logger.error(f"Lỗi thực hiện lệnh bán: {error_msg}")
@@ -448,10 +429,6 @@ class TradeController:
     def get_usdt_balance(self):
         """Lay so du USDT tu tai khoan Binance (spot hoac futures)"""
         try:
-            if Config.DEMO_MODE:
-                balance_info = self.trade_tracker.simulate_account_balance()
-                return balance_info['current_balance']
-
             if self.client is None or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY:
                 logger.warning("Khong the lay so du USDT: API key khong hop le")
                 return 0.0

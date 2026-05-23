@@ -294,22 +294,30 @@ class PositionsWidget(QGroupBox):
         if selected_row >= 0:
             position_id = self.table.item(selected_row, 0).text()
             position = self.bot_controller.position_manager.get_position_by_id(position_id)
-            
+
             if position and position.status == "OPEN":
                 dialog = ModifyPositionDialog(position, self)
                 result = dialog.exec_()
-                
+
                 if result == QDialog.Accepted:
                     values = dialog.get_values()
+                    mgr = self.bot_controller.position_manager
+
+                    # Huy SL/TP cu tren Binance
+                    mgr._cancel_sl_tp_orders(position)
+
+                    # Cap nhat gia tri moi
                     position.stop_loss = values['stop_loss']
                     position.take_profit = values['take_profit']
                     position.trailing_stop = values['trailing_stop']
                     position.trailing_stop_price = position.stop_loss if position.trailing_stop else None
-                    
-                    # Lưu thay đổi
-                    self.bot_controller.position_manager.save_positions()
+
+                    # Dat SL/TP moi len Binance
+                    mgr._place_sl_tp_orders(position)
+
+                    mgr.save_positions()
                     self.update_positions()
-                    QMessageBox.information(self, "Thành công", "Đã cập nhật thông số vị thế")
+                    QMessageBox.information(self, "Thành công", "Đã cập nhật SL/TP lên Binance")
 
 
 class PositionHistoryWidget(QGroupBox):
@@ -417,13 +425,17 @@ class PositionSummaryWidget(QGroupBox):
         self.direction_count_label = create_label("LONG: 0 | SHORT: 0")
         layout.addRow("Theo hướng:", self.direction_count_label)
 
-        # Tổng giá trị
+        # Tổng giá trị danh nghĩa
         self.total_value_label = create_label("$0.00", bold=True)
-        layout.addRow("Tổng giá trị:", self.total_value_label)
+        layout.addRow("Tổng giá trị (notional):", self.total_value_label)
+
+        # Margin su dung
+        self.total_margin_label = create_label("$0.00")
+        layout.addRow("Margin sử dụng:", self.total_margin_label)
 
         # Tổng lãi/lỗ
         self.total_pnl_label = create_label("$0.00 (0.00%)", bold=True)
-        layout.addRow("Tổng lãi/lỗ hiện tại:", self.total_pnl_label)
+        layout.addRow("Tổng lãi/lỗ (theo margin):", self.total_pnl_label)
 
     def update_summary(self):
         """Cập nhật thông tin tóm tắt về vị thế"""
@@ -436,6 +448,7 @@ class PositionSummaryWidget(QGroupBox):
         self.open_count_label.setText(str(position_data['open_count']))
         self.direction_count_label.setText(f"LONG: {long_count} | SHORT: {short_count}")
         self.total_value_label.setText(f"${position_data['total_value']:.2f}")
+        self.total_margin_label.setText(f"${position_data.get('total_margin', 0):.2f}")
 
         pnl = position_data['total_pnl']
         pnl_percent = position_data['total_pnl_percent']

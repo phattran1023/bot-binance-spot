@@ -108,7 +108,8 @@ class PositionController:
 
     def update_from_account_update(self, positions_data):
         """Cap nhat position tu ACCOUNT_UPDATE event P[] array.
-        Chi cap nhat position da ton tai, KHONG tao moi (tranh duplicate).
+        Neu position da co local → cap nhat.
+        Neu position chua co local → tao moi (phuc hoi tu WS).
         """
         return self._manager.update_from_account_update(positions_data)
 
@@ -120,13 +121,15 @@ class PositionController:
         open_positions = self._manager.get_open_positions()
         closed_positions = self._manager.get_closed_positions()
         total_value = self._manager.get_total_value()
+        total_margin = self._manager.get_total_margin()
         total_pnl = self._manager.get_total_pnl()
-        total_pnl_percent = (total_pnl / total_value * 100) if total_value > 0 else 0.0
+        total_pnl_percent = (total_pnl / total_margin * 100) if total_margin > 0 else 0.0
         return {
             'open': [p.to_dict() if hasattr(p, 'to_dict') else p for p in open_positions],
             'closed': [p.to_dict() if hasattr(p, 'to_dict') else p for p in closed_positions],
             'open_count': len(open_positions),
             'total_value': total_value,
+            'total_margin': total_margin,
             'total_pnl': total_pnl,
             'total_pnl_percent': total_pnl_percent,
         }

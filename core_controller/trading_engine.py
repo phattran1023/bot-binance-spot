@@ -245,9 +245,9 @@ class TradingEngine:
         position_size = self.bot.trade_controller._round_quantity(position_size, symbol)
 
         if direction == 'SHORT':
-            order = self.bot.trade_controller.trade_executor.place_market_sell(symbol, position_size)
+            order = self.bot.trade_controller.trade_executor.place_market_sell(symbol, position_size, position_side='SHORT')
         else:
-            order = self.bot.trade_controller.trade_executor.place_market_buy(symbol, position_size)
+            order = self.bot.trade_controller.trade_executor.place_market_buy(symbol, position_size, position_side='LONG')
 
         if order and 'orderId' in order and order.get('fills'):
             entry_price = float(order['fills'][0]['price'])
@@ -258,15 +258,16 @@ class TradingEngine:
             take_profit_pct = Config.TAKE_PROFIT_PERCENT
             use_trailing = Config.USE_TRAILING_STOP
 
+            rp = self.bot.position_controller._manager._round_price
             if direction == 'SHORT':
                 # SHORT: SL o tren, TP o duoi
-                stop_loss_price = round(entry_price * (1 + stop_loss_pct), 8)
-                take_profit_price = round(entry_price * (1 - take_profit_pct), 8)
+                stop_loss_price = rp(symbol, entry_price * (1 + stop_loss_pct))
+                take_profit_price = rp(symbol, entry_price * (1 - take_profit_pct))
                 # Mo SHORT = SELL, dong = BUY
                 side = 'SELL'
             else:
-                stop_loss_price = round(entry_price * (1 - stop_loss_pct), 8)
-                take_profit_price = round(entry_price * (1 + take_profit_pct), 8)
+                stop_loss_price = rp(symbol, entry_price * (1 - stop_loss_pct))
+                take_profit_price = rp(symbol, entry_price * (1 + take_profit_pct))
                 side = 'BUY'
 
             position = self.bot.position_controller.create_position(
@@ -346,7 +347,7 @@ class TradingEngine:
                         f"margin={pos_info.get('margin', 0):.2f} USDT"
                     )
 
-            result = self.bot.trade_controller.execute_buy(quantity)
+            result = self.bot.trade_controller.execute_buy(quantity, direction=direction)
 
             if isinstance(result, dict) and result.get('success'):
                 entry_price = result.get('price', 0)
@@ -358,12 +359,13 @@ class TradingEngine:
                 take_profit_pct = Config.TAKE_PROFIT_PERCENT
                 use_trailing = Config.USE_TRAILING_STOP
 
+                rp = self.bot.position_controller._manager._round_price
                 if direction == 'SHORT':
-                    stop_loss_price = round(entry_price * (1 + stop_loss_pct), 8)
-                    take_profit_price = round(entry_price * (1 - take_profit_pct), 8)
+                    stop_loss_price = rp(symbol, entry_price * (1 + stop_loss_pct))
+                    take_profit_price = rp(symbol, entry_price * (1 - take_profit_pct))
                 else:
-                    stop_loss_price = round(entry_price * (1 - stop_loss_pct), 8)
-                    take_profit_price = round(entry_price * (1 + take_profit_pct), 8)
+                    stop_loss_price = rp(symbol, entry_price * (1 - stop_loss_pct))
+                    take_profit_price = rp(symbol, entry_price * (1 + take_profit_pct))
 
                 position = self.bot.position_controller.create_position(
                     symbol, entry_price, actual_qty,
