@@ -1,7 +1,8 @@
-from binance.client import Client
-from binance.exceptions import BinanceAPIException
+import json
 import time
 from datetime import datetime
+from binance.client import Client
+from binance.exceptions import BinanceAPIException
 from utils.logger import logger
 from utils.api_retry import api_retry, _request_with_time_sync
 from config.settings import Config
@@ -34,16 +35,24 @@ class TradeExecutor:
     def _execute_binance_request(self, method_name, *args, **kwargs):
         """
         Thực thi request đến Binance API với xử lý lỗi timestamp
-        
+
         Args:
             method_name (str): Tên phương thức cần gọi
             *args, **kwargs: Các tham số cho phương thức
-            
+
         Returns:
             Any: Kết quả từ API call
         """
         try:
-            return _request_with_time_sync(self.client, method_name, *args, **kwargs)
+            result = _request_with_time_sync(self.client, method_name, *args, **kwargs)
+            # Binance error codes luon am (vi du: -2015, -1021). Code 200 = success.
+            if isinstance(result, dict) and isinstance(result.get('code'), int) and result['code'] < 0:
+                logger.error(f"Binance API error in {method_name}: {result['code']} - {result.get('msg', '')}")
+                raise Exception(f"Binance API error {result['code']}: {result.get('msg', '')}")
+            # Kiem tra response rong bat thuong
+            if result is None or (isinstance(result, dict) and len(result) == 0):
+                logger.warning(f"Binance API empty response in {method_name}")
+            return result
         except BinanceAPIException as e:
             logger.error(f"Binance API error in {method_name}: {e.code} - {e.message}")
             raise
@@ -51,11 +60,6 @@ class TradeExecutor:
     @api_retry(retries=2)
     def place_market_buy(self, symbol, quantity):
         """Dat lenh mua thi truong (spot hoac futures LONG)"""
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Dat lenh mua thi truong: {quantity} {symbol}")
-            return {'orderId': int(time.time()), 'status': 'FILLED', 'symbol': symbol, 'side': 'BUY',
-                    'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
-
         try:
             order = self._execute_binance_request(self._method('create_order'),
                 symbol=symbol,
@@ -63,6 +67,9 @@ class TradeExecutor:
                 type=Client.ORDER_TYPE_MARKET,
                 quantity=quantity
             )
+            if not order or 'orderId' not in order:
+                logger.error(f"Lenh mua khong co orderId: {order}")
+                return None
             logger.info(f"Da dat lenh mua thi truong: {quantity} {symbol} voi ID: {order['orderId']}")
             self.last_order_time = datetime.now()
             return order
@@ -73,11 +80,6 @@ class TradeExecutor:
     @api_retry(retries=2)
     def place_market_sell(self, symbol, quantity):
         """Dat lenh ban thi truong (spot hoac futures LONG close / SHORT open)"""
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Dat lenh ban thi truong: {quantity} {symbol}")
-            return {'orderId': int(time.time()), 'status': 'FILLED', 'symbol': symbol, 'side': 'SELL',
-                    'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
-
         try:
             order = self._execute_binance_request(self._method('create_order'),
                 symbol=symbol,
@@ -85,6 +87,9 @@ class TradeExecutor:
                 type=Client.ORDER_TYPE_MARKET,
                 quantity=quantity
             )
+            if not order or 'orderId' not in order:
+                logger.error(f"Lenh ban khong co orderId: {order}")
+                return None
             logger.info(f"Da dat lenh ban thi truong: {quantity} {symbol} voi ID: {order['orderId']}")
             self.last_order_time = datetime.now()
             return order
@@ -95,10 +100,6 @@ class TradeExecutor:
     @api_retry
     def place_limit_buy(self, symbol, quantity, price):
         """Dat lenh mua limit (spot hoac futures)"""
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Dat lenh mua limit: {quantity} {symbol} tai gia {price}")
-            return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol, 'side': 'BUY', 'price': price, 'origQty': quantity}
-
         try:
             order = self._execute_binance_request(self._method('create_order'),
                 symbol=symbol,
@@ -118,10 +119,6 @@ class TradeExecutor:
     @api_retry
     def place_limit_sell(self, symbol, quantity, price):
         """Dat lenh ban limit (spot hoac futures)"""
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Dat lenh ban limit: {quantity} {symbol} tai gia {price}")
-            return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol, 'side': 'SELL', 'price': price, 'origQty': quantity}
-
         try:
             order = self._execute_binance_request(self._method('create_order'),
                 symbol=symbol,
@@ -147,11 +144,6 @@ class TradeExecutor:
         """
         close_side = side or Client.SIDE_SELL
 
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Dat lenh stop loss: {quantity} {symbol} tai stop {stop_price}")
-            return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol,
-                    'side': close_side, 'stopPrice': stop_price, 'origQty': quantity}
-
         try:
             if self.is_futures():
                 order = self._execute_binance_request(self._method('create_order'),
@@ -172,6 +164,9 @@ class TradeExecutor:
                     price=stop_price * 0.99
                 )
 
+            if not order or 'orderId' not in order:
+                logger.error(f"Lenh stop loss khong co orderId: {order}")
+                return None
             logger.info(f"Da dat lenh stop loss: {quantity} {symbol} tai stop {stop_price} voi ID: {order['orderId']}")
             return order
         except Exception as e:
@@ -184,11 +179,6 @@ class TradeExecutor:
         side mac dinh la SELL (close LONG). Dung BUY de close SHORT.
         """
         close_side = side or Client.SIDE_SELL
-
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Dat lenh take profit: {quantity} {symbol} tai gia {take_profit_price}")
-            return {'orderId': int(time.time()), 'status': 'NEW', 'symbol': symbol,
-                    'side': close_side, 'price': take_profit_price, 'origQty': quantity}
 
         try:
             if self.is_futures():
@@ -209,6 +199,9 @@ class TradeExecutor:
                     price=take_profit_price
                 )
 
+            if not order or 'orderId' not in order:
+                logger.error(f"Lenh take profit khong co orderId: {order}")
+                return None
             logger.info(f"Da dat lenh take profit: {quantity} {symbol} tai gia {take_profit_price} voi ID: {order['orderId']}")
             return order
         except Exception as e:
@@ -218,10 +211,6 @@ class TradeExecutor:
     @api_retry
     def check_order_status(self, symbol, order_id):
         """Kiem tra trang thai cua lenh"""
-        if Config.DEMO_MODE:
-            logger.debug(f"[DEMO] Kiem tra trang thai lenh: {order_id} {symbol}")
-            return {'orderId': order_id, 'status': 'FILLED', 'symbol': symbol}
-
         try:
             return self._execute_binance_request(self._method('get_order'),
                 symbol=symbol,
@@ -239,10 +228,6 @@ class TradeExecutor:
     @api_retry
     def cancel_order(self, symbol, order_id):
         """Huy lenh dang mo"""
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Huy lenh: {order_id} {symbol}")
-            return {'orderId': order_id, 'status': 'CANCELED', 'symbol': symbol}
-
         try:
             result = self._execute_binance_request(self._method('cancel_order'),
                 symbol=symbol,
@@ -262,10 +247,6 @@ class TradeExecutor:
     @api_retry
     def get_open_orders(self, symbol=None):
         """Lay danh sach cac lenh dang mo"""
-        if Config.DEMO_MODE:
-            logger.debug(f"[DEMO] Lay danh sach lenh dang mo cho {symbol or 'tat ca cac cap'}")
-            return []
-
         try:
             if symbol:
                 return self._execute_binance_request(self._method('get_open_orders'), symbol=symbol)
@@ -277,10 +258,6 @@ class TradeExecutor:
     @api_retry
     def get_all_orders(self, symbol, limit=50):
         """Lay lich su tat ca cac lenh cua mot cap"""
-        if Config.DEMO_MODE:
-            logger.debug(f"[DEMO] Lay lich su lenh cho {symbol}")
-            return []
-
         try:
             return self._execute_binance_request(self._method('get_all_orders'),
                 symbol=symbol,
@@ -293,13 +270,6 @@ class TradeExecutor:
     @api_retry
     def get_account_info(self):
         """Lay thong tin tai khoan (spot hoac futures)"""
-        if Config.DEMO_MODE:
-            logger.debug("[DEMO] Lay thong tin tai khoan demo")
-            if self.is_futures():
-                return {'assets': [{'asset': 'USDT', 'walletBalance': '1000.0', 'unrealizedProfit': '0.0'}],
-                        'positions': []}
-            return {'balances': [{'asset': 'USDT', 'free': '1000.0', 'locked': '0.0'}]}
-
         try:
             return self._execute_binance_request(self._method('get_account'))
         except Exception as e:
@@ -326,11 +296,6 @@ class TradeExecutor:
     @api_retry(retries=1)
     def place_smart_buy(self, symbol, quantity, timeout_seconds=3):
         """Dat lenh mua thong minh: thu limit truoc, fallback market."""
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Smart buy: {quantity} {symbol}")
-            return {'orderId': int(time.time()), 'status': 'FILLED', 'symbol': symbol,
-                    'side': 'BUY', 'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
-
         try:
             current_price = self.get_current_price(symbol)
             if current_price <= 0:
@@ -370,11 +335,6 @@ class TradeExecutor:
     @api_retry(retries=1)
     def place_smart_sell(self, symbol, quantity, timeout_seconds=3):
         """Dat lenh ban thong minh: thu limit truoc, fallback market."""
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Smart sell: {quantity} {symbol}")
-            return {'orderId': int(time.time()), 'status': 'FILLED', 'symbol': symbol,
-                    'side': 'SELL', 'fills': [{'price': self.get_current_price(symbol), 'qty': quantity}]}
-
         try:
             current_price = self.get_current_price(symbol)
             if current_price <= 0:
@@ -418,10 +378,6 @@ class TradeExecutor:
     @api_retry
     def set_leverage(self, symbol, leverage):
         """Dat don bay cho futures"""
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Dat don bay {leverage}x cho {symbol}")
-            return {'symbol': symbol, 'leverage': leverage}
-
         try:
             result = self._execute_binance_request('futures_change_leverage',
                 symbol=symbol,
@@ -430,16 +386,15 @@ class TradeExecutor:
             logger.info(f"Da dat don bay {leverage}x cho {symbol}")
             return result
         except Exception as e:
+            if '-4046' in str(e):
+                logger.info(f"Don bay {leverage}x da duoc dat cho {symbol} (khong can thay doi)")
+                return {'code': -4046, 'msg': 'No need to change leverage.'}
             logger.error(f"Loi dat don bay: {e}")
             raise
 
     @api_retry
     def set_margin_type(self, symbol, margin_type='ISOLATED'):
         """Dat loai margin (ISOLATED hoac CROSSED) cho futures"""
-        if Config.DEMO_MODE:
-            logger.info(f"[DEMO] Dat margin type {margin_type} cho {symbol}")
-            return {'code': 200}
-
         try:
             result = self._execute_binance_request('futures_change_margin_type',
                 symbol=symbol,
@@ -448,15 +403,16 @@ class TradeExecutor:
             logger.info(f"Da dat margin type {margin_type} cho {symbol}")
             return result
         except Exception as e:
+            # -4046 = "No need to change margin type" — da dung roi, OK
+            if '-4046' in str(e):
+                logger.info(f"Margin type {margin_type} da duoc dat cho {symbol} (khong can thay doi)")
+                return {'code': -4046, 'msg': 'No need to change margin type.'}
             logger.error(f"Loi dat margin type: {e}")
             raise
 
     @api_retry
     def get_futures_balance(self):
         """Lay so du futures"""
-        if Config.DEMO_MODE:
-            return [{'asset': 'USDT', 'balance': '1000.0', 'availableBalance': '1000.0'}]
-
         try:
             return self._execute_binance_request('futures_account_balance')
         except Exception as e:
@@ -466,9 +422,6 @@ class TradeExecutor:
     @api_retry
     def get_futures_positions(self, symbol=None):
         """Lay vi the futures dang mo"""
-        if Config.DEMO_MODE:
-            return []
-
         try:
             kwargs = {}
             if symbol:
