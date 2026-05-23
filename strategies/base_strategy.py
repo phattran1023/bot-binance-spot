@@ -16,16 +16,6 @@ class BaseStrategy(ABC):
     def get_signal(self):
         """Return trading signal (BUY, SELL, HOLD)"""
         pass
-        
-    def execute_signal(self, symbol, quantity, signal):
-        """Execute trading signal"""
-        if signal == "BUY":
-            return self.trade_executor.place_market_buy(symbol, quantity)
-        elif signal == "SELL":
-            return self.trade_executor.place_market_sell(symbol, quantity)
-        else:
-            logger.info(f"No action for signal: {signal}")
-            return None
 
     def on_params_updated(self):
         """

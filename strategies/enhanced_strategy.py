@@ -431,11 +431,3 @@ class EnhancedStrategy(BaseStrategy):
     def get_signal(self):
         with self._lock:
             return self.signal
-
-    def get_confirmation_count(self):
-        with self._lock:
-            return self.confirmation_count
-
-    def get_last_analysis(self):
-        with self._lock:
-            return self.last_analysis

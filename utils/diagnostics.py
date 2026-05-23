@@ -158,20 +158,3 @@ class BotDiagnostics:
         except Exception as e:
             self.add_result("Strategy", False, f"Lỗi kiểm tra chiến lược: {str(e)}")
     
-    def save_report(self, filename=None):
-        """Lưu báo cáo chẩn đoán vào file"""
-        if not filename:
-            filename = f"diagnostics_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-        
-        try:
-            # Đảm bảo thư mục tồn tại
-            os.makedirs('reports', exist_ok=True)
-            filepath = os.path.join('reports', filename)
-            
-            with open(filepath, 'w') as f:
-                json.dump(self.results, f, indent=4)
-                
-            return filepath
-        except Exception as e:
-            logger.error(f"Lỗi khi lưu báo cáo chẩn đoán: {e}")
-            return None
