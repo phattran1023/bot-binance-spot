@@ -164,17 +164,23 @@ class SettingsController:
         return True
     
     def _save_config_to_file(self):
-        """Lưu cấu hình ra file"""
+        """Lưu cấu hình ra file — ghi đè giá trị hiện tại, giữ key cũ."""
         try:
-            config_data = {
+            # Doc file hien tai de giu cac key khong duoc quan ly boi hardcoded list
+            try:
+                with open(self.config_file, 'r') as f:
+                    config_data = json.load(f)
+            except Exception:
+                config_data = {}
+
+            # Cap nhat cac key duoc quan ly
+            config_data.update({
                 # API
                 'API_KEY': Config.API_KEY,
                 'API_SECRET': Config.API_SECRET,
-                
-                # Trading Parameters
+                # Trading
                 'TRADING_SYMBOL': Config.TRADING_SYMBOL,
                 'QUANTITY': Config.QUANTITY,
-                
                 # Strategy
                 'STRATEGY_NAME': Config.STRATEGY_NAME,
                 'ENHANCED_MA_SHORT': Config.ENHANCED_MA_SHORT,
@@ -190,7 +196,6 @@ class SettingsController:
                 'ENHANCED_BB_STD': Config.ENHANCED_BB_STD,
                 'ENHANCED_MIN_CONFIRMATION': Config.ENHANCED_MIN_CONFIRMATION,
                 'ENHANCED_MIN_VOLATILITY': Config.ENHANCED_MIN_VOLATILITY,
-                
                 # Risk
                 'RISK_PERCENT_PER_TRADE': Config.RISK_PERCENT_PER_TRADE,
                 'STOP_LOSS_PERCENT': Config.STOP_LOSS_PERCENT,
@@ -198,18 +203,22 @@ class SettingsController:
                 'USE_STOP_LOSS': Config.USE_STOP_LOSS,
                 'USE_TAKE_PROFIT': Config.USE_TAKE_PROFIT,
                 'USE_TRAILING_STOP': Config.USE_TRAILING_STOP,
-                
+                'BREAKEVEN_ACTIVATION_PCT': getattr(Config, 'BREAKEVEN_ACTIVATION_PCT', 0.015),
+                'PARTIAL_TP_ENABLED': getattr(Config, 'PARTIAL_TP_ENABLED', True),
+                'PARTIAL_TP_PERCENT': getattr(Config, 'PARTIAL_TP_PERCENT', 0.025),
+                'PARTIAL_TP_RATIO': getattr(Config, 'PARTIAL_TP_RATIO', 0.5),
+                'USE_MTF_CONFIRMATION': getattr(Config, 'USE_MTF_CONFIRMATION', True),
+                'MTF_TIMEFRAME': getattr(Config, 'MTF_TIMEFRAME', '5m'),
+                # Limits
                 'MAX_OPEN_TRADES': Config.MAX_OPEN_TRADES,
                 'MIN_TIME_BETWEEN_POSITIONS': Config.MIN_TIME_BETWEEN_POSITIONS,
-                
                 # Mode
                 'DEMO_MODE': Config.DEMO_MODE,
                 'TRADING_MODE': getattr(Config, 'TRADING_MODE', 'spot'),
                 'LEVERAGE': getattr(Config, 'LEVERAGE', 5),
                 'MARGIN_TYPE': getattr(Config, 'MARGIN_TYPE', 'ISOLATED'),
-            }
-            
-            # Lưu chỉ vào một file duy nhất
+            })
+
             with open(self.config_file, 'w') as f:
                 json.dump(config_data, f, indent=4)
                 

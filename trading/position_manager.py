@@ -104,13 +104,15 @@ class Position:
             )
 
         # --- Partial Take Profit ---
-        if (not self._partial_tp_hit and getattr(Config, 'PARTIAL_TP_ENABLED', False)
+        if (not self._partial_tp_hit
+                and not getattr(self, '_partial_tp_pending', False)
+                and getattr(Config, 'PARTIAL_TP_ENABLED', False)
                 and self.take_profit is not None):
             tp1_pct = getattr(Config, 'PARTIAL_TP_PERCENT', 0.025)
             if self.is_long:
                 tp1_price = self.entry_price * (1 + tp1_pct)
                 if current_price >= tp1_price:
-                    self._partial_tp_hit = True
+                    self._partial_tp_pending = True
                     self._partial_tp_quantity = self.quantity * getattr(Config, 'PARTIAL_TP_RATIO', 0.5)
                     result['partial_tp_triggered'] = True
                     logger.important(
@@ -120,7 +122,7 @@ class Position:
             else:
                 tp1_price = self.entry_price * (1 - tp1_pct)
                 if current_price <= tp1_price:
-                    self._partial_tp_hit = True
+                    self._partial_tp_pending = True
                     self._partial_tp_quantity = self.quantity * getattr(Config, 'PARTIAL_TP_RATIO', 0.5)
                     result['partial_tp_triggered'] = True
                     logger.important(
@@ -366,10 +368,6 @@ class PositionManager:
                     position_side='LONG')
             return self.trade_executor.place_market_sell(symbol, quantity, position_side='LONG')
 
-    def _sell_order(self, symbol, quantity):
-        """Dat lenh ban — giu backward compatibility (close LONG). Dung _close_order cho code moi."""
-        return self._close_order(symbol, quantity, 'LONG')
-
     def _round_price(self, symbol, price):
         """Lam tron gia theo tickSize cua symbol tren Binance."""
         tick_size = self._get_tick_size(symbol)
@@ -434,7 +432,9 @@ class PositionManager:
         """Dat lenh SL/TP that len Binance sau khi mo vi the."""
         if not self.trade_executor:
             return
-        if not Config.USE_STOP_LOSS and not Config.USE_TAKE_PROFIT:
+        # Neu position da co SL/TP set (break-even, manual) → luon place, bo qua config
+        has_existing_sl_tp = position.stop_loss or position.take_profit
+        if not Config.USE_STOP_LOSS and not Config.USE_TAKE_PROFIT and not has_existing_sl_tp:
             return
         try:
             is_long = position.direction == 'LONG'
@@ -793,24 +793,36 @@ class PositionManager:
             return closed_count
 
     def _execute_partial_tp(self, position):
-        """Thuc hien partial take profit: chot 1 phan vi the, giu phan con lai."""
+        """Thuc hien partial take profit: chot 1 phan vi the, giu phan con lai.
+        Chi cap nhat trang thai position SAU KHI order thanh cong."""
         try:
             close_qty = position._partial_tp_quantity
             remaining_qty = position.quantity - close_qty
+            symbol = position.symbol
+            direction = getattr(position, 'direction', 'LONG')
 
             logger.important(
-                f"Partial TP {position.direction} {position.position_id}: "
+                f"Partial TP {direction} {position.position_id}: "
                 f"chot {close_qty}, giu lai {remaining_qty} chay trailing"
             )
 
-            # Dat lenh dong 1 phan
-            direction = getattr(position, 'direction', 'LONG')
-            close_order = self._close_order(position.symbol, close_qty, direction)
+            # Dat lenh dong 1 phan — phai thanh cong truoc khi cap nhat position
+            close_order = self._close_order(symbol, close_qty, direction)
             if not close_order:
+                # Reset pending flag de thu lai vong sau
+                position._partial_tp_pending = False
+                position._partial_tp_quantity = 0.0
                 logger.error(f"Partial TP: khong the dong {close_qty} cho {position.position_id}")
                 return
 
-            # Cap nhat position voi so luong con lai
+            # Neu close_order co fill, lay gia thuc te
+            if 'fills' in close_order and len(close_order['fills']) > 0:
+                actual_price = float(close_order['fills'][0]['price'])
+                logger.info(f"Partial TP fill @ {actual_price:.8f}")
+
+            # Thanh cong → cap nhat trang thai position
+            position._partial_tp_hit = True
+            position._partial_tp_pending = False
             position.quantity = remaining_qty
             position.value = position.entry_price * remaining_qty
             position.take_profit = None  # Bo TP, chi con trailing stop
@@ -822,10 +834,16 @@ class PositionManager:
             self.save_positions()
             logger.important(
                 f"Partial TP hoan tat {position.position_id}: "
-                f"con lai {remaining_qty} {position.direction}"
+                f"con lai {remaining_qty} {direction}"
             )
         except Exception as e:
             logger.error(f"Loi partial TP cho {position.position_id}: {e}")
+            # Reset pending flag de thu lai
+            try:
+                position._partial_tp_pending = False
+                position._partial_tp_quantity = 0.0
+            except Exception:
+                pass
     
     def get_open_positions(self, symbol=None):
         """Lấy danh sách các vị thế đang mở"""

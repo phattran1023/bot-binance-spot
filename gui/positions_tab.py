@@ -206,10 +206,10 @@ class PositionsWidget(QGroupBox):
         selected_row = self.table.currentRow()
         if selected_row >= 0:
             position_id = self.table.item(selected_row, 0).text()
-            current_price = self.bot_controller.current_price
-            
-            if current_price > 0:
-                self.bot_controller.position_manager.close_position(position_id, current_price)
+            current_price = self.bot_controller.get_current_price()
+
+            if current_price and current_price > 0:
+                self.bot_controller.position_controller.close_position(position_id, current_price)
                 self.update_positions()
     
     def close_profitable_positions(self):
@@ -293,7 +293,8 @@ class PositionsWidget(QGroupBox):
         selected_row = self.table.currentRow()
         if selected_row >= 0:
             position_id = self.table.item(selected_row, 0).text()
-            position = self.bot_controller.position_manager.get_position_by_id(position_id)
+            pc = self.bot_controller.position_controller
+            position = pc.get_position_by_id(position_id)
 
             if position and position.status == "OPEN":
                 dialog = ModifyPositionDialog(position, self)
@@ -301,10 +302,9 @@ class PositionsWidget(QGroupBox):
 
                 if result == QDialog.Accepted:
                     values = dialog.get_values()
-                    mgr = self.bot_controller.position_manager
 
                     # Huy SL/TP cu tren Binance
-                    mgr._cancel_sl_tp_orders(position)
+                    pc.cancel_sl_tp_orders(position)
 
                     # Cap nhat gia tri moi
                     position.stop_loss = values['stop_loss']
@@ -313,9 +313,9 @@ class PositionsWidget(QGroupBox):
                     position.trailing_stop_price = position.stop_loss if position.trailing_stop else None
 
                     # Dat SL/TP moi len Binance
-                    mgr._place_sl_tp_orders(position)
+                    pc.place_sl_tp_orders(position)
 
-                    mgr.save_positions()
+                    pc._manager.save_positions()
                     self.update_positions()
                     QMessageBox.information(self, "Thành công", "Đã cập nhật SL/TP lên Binance")
 
