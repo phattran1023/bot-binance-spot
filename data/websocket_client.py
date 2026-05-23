@@ -279,13 +279,17 @@ class UserDataStreamClient:
             )
             result = _request_with_time_sync(self.client, method)
 
-            if result and 'listenKey' in result:
+            # python-binance may return dict or bare string
+            if isinstance(result, dict) and 'listenKey' in result:
                 self.listen_key = result['listenKey']
-                logger.info(f"ListenKey da duoc tao: {self.listen_key[:8]}...")
-                return True
+            elif isinstance(result, str) and len(result) > 10:
+                self.listen_key = result
+            else:
+                logger.error(f"Khong lay duoc listenKey: {result}")
+                return False
 
-            logger.error(f"Khong lay duoc listenKey: {result}")
-            return False
+            logger.info(f"ListenKey da duoc tao: {self.listen_key[:8]}...")
+            return True
         except Exception as e:
             logger.error(f"Loi tao listenKey: {e}")
             return False
