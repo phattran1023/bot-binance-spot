@@ -136,10 +136,24 @@ class SettingsController:
     def set_mode(self, is_demo):
         """Đặt chế độ (DEMO/LIVE)"""
         Config.DEMO_MODE = is_demo
-        
-        # Lưu vào file
         self._save_config_to_file()
-        
+        return True
+
+    def get_futures_config(self):
+        """Lấy cấu hình futures"""
+        return {
+            'trading_mode': getattr(Config, 'TRADING_MODE', 'spot'),
+            'leverage': getattr(Config, 'LEVERAGE', 5),
+            'margin_type': getattr(Config, 'MARGIN_TYPE', 'ISOLATED'),
+        }
+
+    def save_futures_config(self, trading_mode, leverage, margin_type):
+        """Lưu cấu hình futures"""
+        Config.TRADING_MODE = trading_mode
+        Config.LEVERAGE = int(leverage)
+        Config.MARGIN_TYPE = margin_type
+        self._save_config_to_file()
+        logger.info(f'Futures config saved: mode={trading_mode}, leverage={leverage}x, margin={margin_type}')
         return True
     
     def _save_config_to_file(self):
@@ -182,7 +196,10 @@ class SettingsController:
                 'MIN_TIME_BETWEEN_POSITIONS': Config.MIN_TIME_BETWEEN_POSITIONS,
                 
                 # Mode
-                'DEMO_MODE': Config.DEMO_MODE
+                'DEMO_MODE': Config.DEMO_MODE,
+                'TRADING_MODE': getattr(Config, 'TRADING_MODE', 'spot'),
+                'LEVERAGE': getattr(Config, 'LEVERAGE', 5),
+                'MARGIN_TYPE': getattr(Config, 'MARGIN_TYPE', 'ISOLATED'),
             }
             
             # Lưu chỉ vào một file duy nhất

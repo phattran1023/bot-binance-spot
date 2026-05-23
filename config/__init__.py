@@ -23,6 +23,9 @@ class Config:
     TRADING_SYMBOL = TradingConfig.TRADING_SYMBOL
     QUANTITY = TradingConfig.QUANTITY
     DEMO_MODE = TradingConfig.DEMO_MODE
+    TRADING_MODE = TradingConfig.TRADING_MODE
+    LEVERAGE = TradingConfig.LEVERAGE
+    MARGIN_TYPE = TradingConfig.MARGIN_TYPE
     USE_STOP_LOSS = TradingConfig.USE_STOP_LOSS
     USE_TAKE_PROFIT = TradingConfig.USE_TAKE_PROFIT
     MAX_OPEN_TRADES = TradingConfig.MAX_OPEN_TRADES

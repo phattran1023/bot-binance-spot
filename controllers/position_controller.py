@@ -18,10 +18,11 @@ class PositionController:
     # --- Delegated methods ---
 
     def create_position(self, symbol, entry_price, quantity, stop_loss=None,
-                        take_profit=None, trailing_stop=False, fee=0):
+                        take_profit=None, trailing_stop=False, fee=0, direction='LONG'):
         return self._manager.create_position(symbol, entry_price, quantity,
                                              stop_loss=stop_loss, take_profit=take_profit,
-                                             trailing_stop=trailing_stop, fee=fee)
+                                             trailing_stop=trailing_stop, fee=fee,
+                                             direction=direction)
 
     def close_position(self, position_id, current_price, reason="", close_type="Normal"):
         return self._manager.close_position(position_id, current_price, reason, close_type)
@@ -65,6 +66,9 @@ class PositionController:
 
     def load_positions(self):
         return self._manager.load_positions()
+
+    def clear_closed_positions(self):
+        return self._manager.clear_closed_positions()
 
     def reset_positions(self):
         return self._manager.reset_positions()

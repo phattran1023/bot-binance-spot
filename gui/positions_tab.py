@@ -11,46 +11,62 @@ class ModifyPositionDialog(QDialog):
         super().__init__(parent)
         self.position = position
         self.initUI()
-        
+
     def initUI(self):
-        self.setWindowTitle(f"Điều chỉnh vị thế - {self.position.symbol}")
+        is_short = self.position.direction == 'SHORT'
+        direction_text = "SHORT" if is_short else "LONG"
+        self.setWindowTitle(f"Điều chỉnh vị thế - {self.position.symbol} ({direction_text})")
         self.setMinimumWidth(400)
-        
+
         layout = QFormLayout(self)
-        
-        # Stop Loss
+
+        ep = self.position.entry_price
+
+        # Stop Loss — SHORT: SL nam tren entry, LONG: SL nam duoi entry
         self.sl_spinbox = QDoubleSpinBox()
         self.sl_spinbox.setDecimals(8)
-        self.sl_spinbox.setRange(0, self.position.entry_price * 0.99)
-        self.sl_spinbox.setSingleStep(self.position.entry_price * 0.001)
+        if is_short:
+            self.sl_spinbox.setRange(ep * 1.001, ep * 2)
+            self.sl_spinbox.setSingleStep(ep * 0.001)
+        else:
+            self.sl_spinbox.setRange(0, ep * 0.999)
+            self.sl_spinbox.setSingleStep(ep * 0.001)
         if self.position.stop_loss:
             self.sl_spinbox.setValue(self.position.stop_loss)
+        elif is_short:
+            self.sl_spinbox.setValue(ep * 1.02)  # Default 2% tren entry
         else:
-            self.sl_spinbox.setValue(self.position.entry_price * 0.98)  # Default 2%
+            self.sl_spinbox.setValue(ep * 0.98)  # Default 2% duoi entry
         layout.addRow("Stop Loss:", self.sl_spinbox)
-        
-        # Take Profit
+
+        # Take Profit — SHORT: TP nam duoi entry, LONG: TP nam tren entry
         self.tp_spinbox = QDoubleSpinBox()
         self.tp_spinbox.setDecimals(8)
-        self.tp_spinbox.setRange(self.position.entry_price * 1.01, self.position.entry_price * 2)
-        self.tp_spinbox.setSingleStep(self.position.entry_price * 0.001)
+        if is_short:
+            self.tp_spinbox.setRange(0, ep * 0.999)
+            self.tp_spinbox.setSingleStep(ep * 0.001)
+        else:
+            self.tp_spinbox.setRange(ep * 1.001, ep * 2)
+            self.tp_spinbox.setSingleStep(ep * 0.001)
         if self.position.take_profit:
             self.tp_spinbox.setValue(self.position.take_profit)
+        elif is_short:
+            self.tp_spinbox.setValue(ep * 0.96)  # Default 4% duoi entry
         else:
-            self.tp_spinbox.setValue(self.position.entry_price * 1.04)  # Default 4%
+            self.tp_spinbox.setValue(ep * 1.04)  # Default 4% tren entry
         layout.addRow("Take Profit:", self.tp_spinbox)
-        
+
         # Trailing Stop
         self.ts_checkbox = QCheckBox("Sử dụng Trailing Stop")
         self.ts_checkbox.setChecked(self.position.trailing_stop)
         layout.addRow("", self.ts_checkbox)
-        
+
         # Buttons
         self.button_box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.button_box.accepted.connect(self.accept)
         self.button_box.rejected.connect(self.reject)
         layout.addRow(self.button_box)
-        
+
     def get_values(self):
         """Trả về giá trị đã cập nhật"""
         return {
@@ -69,8 +85,8 @@ class PositionsWidget(QGroupBox):
         layout = QVBoxLayout(self)
         
         # Tạo bảng vị thế
-        self.table = QTableWidget(0, 7)
-        self.table.setHorizontalHeaderLabels(["ID", "Symbol", "Entry Price", "Quantity", "Value", "Current P&L", "Status"])
+        self.table = QTableWidget(0, 8)
+        self.table.setHorizontalHeaderLabels(["ID", "Symbol", "Hướng", "Entry Price", "Quantity", "Value", "Current P&L", "Status"])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -122,52 +138,60 @@ class PositionsWidget(QGroupBox):
         # Đổ dữ liệu mới
         for row, position in enumerate(open_positions):
             self.table.insertRow(row)
-            
+
             self.table.setItem(row, 0, QTableWidgetItem(position.position_id))
             self.table.setItem(row, 1, QTableWidgetItem(position.symbol))
-            self.table.setItem(row, 2, QTableWidgetItem(str(position.entry_price)))
-            self.table.setItem(row, 3, QTableWidgetItem(str(position.quantity)))
-            self.table.setItem(row, 4, QTableWidgetItem(f"${position.value:.2f}"))
-            
+
+            # Huong (LONG/SHORT) voi mau sac
+            direction = getattr(position, 'direction', 'LONG')
+            dir_item = QTableWidgetItem(direction)
+            if direction == 'LONG':
+                dir_item.setForeground(QBrush(QColor("#27ae60")))
+            else:
+                dir_item.setForeground(QBrush(QColor("#e74c3c")))
+            font = dir_item.font()
+            font.setBold(True)
+            dir_item.setFont(font)
+            self.table.setItem(row, 2, dir_item)
+
+            self.table.setItem(row, 3, QTableWidgetItem(str(position.entry_price)))
+            self.table.setItem(row, 4, QTableWidgetItem(str(position.quantity)))
+            self.table.setItem(row, 5, QTableWidgetItem(f"${position.value:.2f}"))
+
             # P&L với màu sắc
             pnl_item = QTableWidgetItem(f"${position.pnl:.2f} ({position.pnl_percent:.2f}%)")
-            
-            # Đơn giản: dương thì xanh, âm thì đỏ (dựa trên giá trị PnL thực tế đã trừ phí)
+
             if position.pnl > 0:
                 pnl_item.setForeground(QBrush(QColor("green")))
             elif position.pnl < 0:
                 pnl_item.setForeground(QBrush(QColor("red")))
             else:
-                # Chính xác = 0, hiển thị màu đen
                 pnl_item.setForeground(QBrush(QColor("black")))
-                
-            self.table.setItem(row, 5, pnl_item)
-            
-            status_text = f"OPEN"
-            
+
+            self.table.setItem(row, 6, pnl_item)
+
+            status_text = f"OPEN ({direction})"
+
             # Mặc định là 8 chữ số thập phân
             decimals = 8
-            
-            # Nếu giá trị cao (như BTC), giảm số chữ số thập phân
-            if position.entry_price >= 1000:  # BTC và các coin giá cao
+
+            if position.entry_price >= 1000:
                 decimals = 2
-            elif position.entry_price >= 100:  # ETH và các coin giá trung bình
+            elif position.entry_price >= 100:
                 decimals = 3
-            elif position.entry_price >= 1:  # Các coin giá thấp
+            elif position.entry_price >= 1:
                 decimals = 4
-            # Với các coin giá rất thấp như DOGE, SHIB, sử dụng 6-8 chữ số thập phân
-            
-            # Format string cho giá trị với số chữ số thập phân phù hợp
+
             price_format = f"{{:.{decimals}f}}"
-            
+
             if position.trailing_stop and position.trailing_stop_price:
                 status_text += f" (TS: {price_format.format(position.trailing_stop_price)})"
             if position.stop_loss:
                 status_text += f" (SL: {price_format.format(position.stop_loss)})"
             if position.take_profit:
                 status_text += f" (TP: {price_format.format(position.take_profit)})"
-                
-            self.table.setItem(row, 6, QTableWidgetItem(status_text))
+
+            self.table.setItem(row, 7, QTableWidgetItem(status_text))
         
         # Khôi phục lại vị thế được chọn
         if selected_position_id:
@@ -298,18 +322,42 @@ class PositionHistoryWidget(QGroupBox):
         layout = QVBoxLayout(self)
         
         # Tạo bảng vị thế đã đóng
-        self.table = QTableWidget(0, 8)
+        self.table = QTableWidget(0, 9)
         self.table.setHorizontalHeaderLabels([
-            "ID", "Symbol", "Entry Price", "Exit Price", "Quantity", 
+            "ID", "Symbol", "Hướng", "Entry Price", "Exit Price", "Quantity",
             "Entry Time", "Exit Time", "P&L"
         ])
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.setAlternatingRowColors(True)
-        
+
         layout.addWidget(self.table)
+
+        # Nút xóa lịch sử
+        button_layout = QHBoxLayout()
+        self.clear_history_btn = QPushButton("Xóa lịch sử vị thế")
+        self.clear_history_btn.setStyleSheet("background-color: #e67e22; color: white;")
+        self.clear_history_btn.clicked.connect(self.clear_history)
+        button_layout.addStretch()
+        button_layout.addWidget(self.clear_history_btn)
+        layout.addLayout(button_layout)
         
+    def clear_history(self):
+        """Xóa toàn bộ lịch sử vị thế đã đóng"""
+        msg_box = QMessageBox()
+        msg_box.setIcon(QMessageBox.Warning)
+        msg_box.setText("Bạn có chắc muốn xóa TOÀN BỘ lịch sử vị thế đã đóng?")
+        msg_box.setInformativeText("Hành động này không thể hoàn tác.")
+        msg_box.setWindowTitle("Xác nhận xóa lịch sử")
+        msg_box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        msg_box.setDefaultButton(QMessageBox.No)
+
+        if msg_box.exec() == QMessageBox.Yes:
+            removed = self.bot_controller.clear_closed_positions()
+            QMessageBox.information(self, "Thành công", f"Đã xóa {removed} vị thế khỏi lịch sử.")
+            self.update_history()
+
     def update_history(self):
         """Cập nhật lịch sử vị thế đã đóng"""
         closed_positions = self.bot_controller.get_closed_positions()
@@ -323,12 +371,25 @@ class PositionHistoryWidget(QGroupBox):
             
             self.table.setItem(row, 0, QTableWidgetItem(position.position_id))
             self.table.setItem(row, 1, QTableWidgetItem(position.symbol))
-            self.table.setItem(row, 2, QTableWidgetItem(str(position.entry_price)))
-            self.table.setItem(row, 3, QTableWidgetItem(str(position.exit_price)))
-            self.table.setItem(row, 4, QTableWidgetItem(str(position.quantity)))
-            self.table.setItem(row, 5, QTableWidgetItem(position.entry_time))
-            self.table.setItem(row, 6, QTableWidgetItem(position.exit_time))
-            
+
+            # Huong (LONG/SHORT) voi mau sac
+            direction = getattr(position, 'direction', 'LONG')
+            dir_item = QTableWidgetItem(direction)
+            if direction == 'LONG':
+                dir_item.setForeground(QBrush(QColor("#27ae60")))
+            else:
+                dir_item.setForeground(QBrush(QColor("#e74c3c")))
+            font = dir_item.font()
+            font.setBold(True)
+            dir_item.setFont(font)
+            self.table.setItem(row, 2, dir_item)
+
+            self.table.setItem(row, 3, QTableWidgetItem(str(position.entry_price)))
+            self.table.setItem(row, 4, QTableWidgetItem(str(position.exit_price)))
+            self.table.setItem(row, 5, QTableWidgetItem(str(position.quantity)))
+            self.table.setItem(row, 6, QTableWidgetItem(position.entry_time))
+            self.table.setItem(row, 7, QTableWidgetItem(position.exit_time))
+
             # P&L với màu sắc
             pnl_text = f"${position.pnl:.2f} ({position.pnl_percent:.2f}%)"
             pnl_item = QTableWidgetItem(pnl_text)
@@ -336,7 +397,7 @@ class PositionHistoryWidget(QGroupBox):
                 pnl_item.setForeground(QBrush(QColor("green")))
             elif position.pnl < 0:
                 pnl_item.setForeground(QBrush(QColor("red")))
-            self.table.setItem(row, 7, pnl_item)
+            self.table.setItem(row, 8, pnl_item)
 
 
 class PositionSummaryWidget(QGroupBox):
@@ -347,32 +408,41 @@ class PositionSummaryWidget(QGroupBox):
         
     def initUI(self):
         layout = QFormLayout(self)
-        
+
         # Số lượng vị thế mở
         self.open_count_label = create_label("0", bold=True)
         layout.addRow("Vị thế đang mở:", self.open_count_label)
-        
+
+        # LONG / SHORT count
+        self.direction_count_label = create_label("LONG: 0 | SHORT: 0")
+        layout.addRow("Theo hướng:", self.direction_count_label)
+
         # Tổng giá trị
         self.total_value_label = create_label("$0.00", bold=True)
         layout.addRow("Tổng giá trị:", self.total_value_label)
-        
+
         # Tổng lãi/lỗ
         self.total_pnl_label = create_label("$0.00 (0.00%)", bold=True)
         layout.addRow("Tổng lãi/lỗ hiện tại:", self.total_pnl_label)
-        
+
     def update_summary(self):
         """Cập nhật thông tin tóm tắt về vị thế"""
         position_data = self.bot_controller.get_position_data()
-        
+
+        open_positions = self.bot_controller.get_open_positions()
+        long_count = sum(1 for p in open_positions if getattr(p, 'direction', 'LONG') == 'LONG')
+        short_count = sum(1 for p in open_positions if getattr(p, 'direction', 'LONG') == 'SHORT')
+
         self.open_count_label.setText(str(position_data['open_count']))
+        self.direction_count_label.setText(f"LONG: {long_count} | SHORT: {short_count}")
         self.total_value_label.setText(f"${position_data['total_value']:.2f}")
-        
+
         pnl = position_data['total_pnl']
         pnl_percent = position_data['total_pnl_percent']
-        
+
         pnl_text = f"${pnl:.2f} ({pnl_percent:.2f}%)"
         self.total_pnl_label.setText(pnl_text)
-        
+
         if pnl > 0:
             self.total_pnl_label.setStyleSheet("color: green; font-weight: bold;")
         elif pnl < 0:

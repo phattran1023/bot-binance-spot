@@ -11,6 +11,9 @@ class TradingConfig(BaseConfig):
 
     # Mode settings
     DEMO_MODE = False
+    TRADING_MODE = 'spot'  # 'spot' hoac 'futures'
+    LEVERAGE = 5           # 1-125, chi ap dung cho futures
+    MARGIN_TYPE = 'ISOLATED'  # 'ISOLATED' hoac 'CROSSED'
 
     # Advanced trading settings - Scalping mode
     USE_STOP_LOSS = True

@@ -155,21 +155,52 @@ class TradingEngine:
             elif analysis['signal'] == 'SELL':
                 self.bot.market_controller.register_sell_signal(current_time, price)
 
+    def _is_futures(self):
+        return getattr(Config, 'TRADING_MODE', 'spot') == 'futures'
+
     def _execute_trade_signal(self, symbol, analysis):
-        """Thuc thi giao dich khi co tin hieu BUY/SELL"""
+        """Thuc thi giao dich khi co tin hieu BUY/SELL.
+        - Spot mode: BUY = mua, SELL = ban dong vi the
+        - Futures mode: BUY = mo LONG (hoac dong SHORT), SELL = mo SHORT (hoac dong LONG)
+        """
         try:
-            if analysis['signal'] == 'BUY':
-                self._execute_buy_signal(symbol, analysis)
-            elif analysis['signal'] == 'SELL':
-                self._execute_sell_signal(symbol, analysis)
+            signal = analysis['signal']
+
+            if signal == 'BUY':
+                if self._is_futures():
+                    # Futures: uu tien dong SHORT truoc, sau do mo LONG
+                    short_positions = self.bot.position_controller.get_open_positions(symbol)
+                    short_positions = [p for p in short_positions if getattr(p, 'direction', 'LONG') == 'SHORT']
+                    if short_positions:
+                        closed = self.bot.position_controller.smart_close_positions(
+                            symbol, self.bot.market_controller.get_current_price(),
+                            sell_strength=9.0, sell_confidence=1.0
+                        )
+                        logger.info(f"BUY signal: dong {closed} SHORT vi the")
+                    else:
+                        self._execute_buy_signal(symbol, analysis, direction='LONG')
+                else:
+                    self._execute_buy_signal(symbol, analysis)
+
+            elif signal == 'SELL':
+                if self._is_futures():
+                    # Futures: uu tien dong LONG truoc, sau do mo SHORT
+                    long_positions = self.bot.position_controller.get_open_positions(symbol)
+                    long_positions = [p for p in long_positions if getattr(p, 'direction', 'LONG') == 'LONG']
+                    if long_positions:
+                        self._execute_sell_signal(symbol, analysis)
+                    else:
+                        self._execute_sell_signal(symbol, analysis, open_short=True)
+                else:
+                    self._execute_sell_signal(symbol, analysis)
+
         except Exception as e:
             logger.error(f"Loi khi thuc thi giao dich: {e}")
             import traceback
             traceback.print_exc()
 
-    def _execute_buy_signal(self, symbol, analysis):
-        """Thuc thi tin hieu MUA"""
-        # Kiem so luong vi the mo
+    def _execute_buy_signal(self, symbol, analysis, direction='LONG'):
+        """Thuc thi tin hieu MUA — mo LONG (spot hoac futures)"""
         open_positions = self.bot.position_controller.get_open_positions(symbol)
         if len(open_positions) >= Config.MAX_OPEN_TRADES:
             logger.warning(
@@ -178,7 +209,6 @@ class TradingEngine:
             )
             return
 
-        # Kiem thoi gian tu vi the cuoi
         current_time = datetime.now()
         if symbol in self.bot.position_controller.last_position_time:
             last_time = self.bot.position_controller.last_position_time[symbol]
@@ -190,7 +220,6 @@ class TradingEngine:
                 )
                 return
 
-        # Tinh kich thuoc vi the
         pos_info = self.calculate_position_size_with_timing(symbol, Config.RISK_PERCENT_PER_TRADE)
         position_size = pos_info['adjusted_size']
 
@@ -200,7 +229,6 @@ class TradingEngine:
                 f"{position_size:.4f} (he so: {pos_info['factor']:.2f})"
             )
 
-        # Kiem thanh khoan
         if Config.CHECK_LIQUIDITY:
             if not self.bot.market_controller.is_liquidity_sufficient(symbol, position_size):
                 logger.warning(f"Bo qua giao dich - Thanh khoan khong du cho {symbol}")
@@ -209,45 +237,60 @@ class TradingEngine:
         if not position_size:
             return
 
-        # Thuc hien lenh mua
         order = self.bot.trade_controller.trade_executor.place_market_buy(symbol, position_size)
         if order:
             entry_price = float(order['fills'][0]['price'])
             fee_amount = sum(float(fill.get('commission', 0)) for fill in order.get('fills', []))
             actual_qty = sum(float(fill.get('qty', 0)) for fill in order.get('fills', []))
 
-            # Lay tham so SL/TP tu Config
             stop_loss_pct = Config.STOP_LOSS_PERCENT
             take_profit_pct = Config.TAKE_PROFIT_PERCENT
             use_trailing = Config.USE_TRAILING_STOP
 
-            stop_loss_price = round(entry_price * (1 - stop_loss_pct), 8)
-            take_profit_price = round(entry_price * (1 + take_profit_pct), 8)
+            if direction == 'SHORT':
+                # SHORT: SL o tren, TP o duoi
+                stop_loss_price = round(entry_price * (1 + stop_loss_pct), 8)
+                take_profit_price = round(entry_price * (1 - take_profit_pct), 8)
+                # Mo SHORT = SELL, dong = BUY
+                side = 'SELL'
+            else:
+                stop_loss_price = round(entry_price * (1 - stop_loss_pct), 8)
+                take_profit_price = round(entry_price * (1 + take_profit_pct), 8)
+                side = 'BUY'
 
             position = self.bot.position_controller.create_position(
                 symbol, entry_price, actual_qty,
                 stop_loss=stop_loss_price,
                 take_profit=take_profit_price,
                 trailing_stop=use_trailing,
-                fee=fee_amount
+                fee=fee_amount,
+                direction=direction
             )
 
             self.bot.trade_controller.trade_tracker.add_trade(
-                symbol, 'BUY', actual_qty, entry_price,
+                symbol, side, actual_qty, entry_price,
                 order['orderId'], fee=fee_amount
             )
 
             logger.info(
-                f"Gia vao lenh: {entry_price}, "
-                f"Stop Loss: {position.stop_loss} ({stop_loss_pct*100:.1f}%), "
-                f"Take Profit: {position.take_profit} ({take_profit_pct*100:.1f}%), "
+                f"[{direction}] Gia vao lenh: {entry_price}, "
+                f"SL: {position.stop_loss} ({stop_loss_pct*100:.1f}%), "
+                f"TP: {position.take_profit} ({take_profit_pct*100:.1f}%), "
                 f"Trailing: {use_trailing}, "
                 f"Phi: {fee_amount}"
             )
 
-    def _execute_sell_signal(self, symbol, analysis):
-        """Thuc thi tin hieu BAN"""
-        # Tinh do manh tin hieu ban
+    def _execute_sell_signal(self, symbol, analysis, open_short=False):
+        """Thuc thi tin hieu BAN.
+        - Spot / close LONG: dong vi the
+        - Futures open_short: mo SHORT moi
+        """
+        if open_short and self._is_futures():
+            # Mo SHORT position
+            self._execute_buy_signal(symbol, analysis, direction='SHORT')
+            return
+
+        # Dong vi the LONG (spot hoac futures)
         if hasattr(self.bot.strategy, 'sell_signal_strength'):
             sell_strength = self.bot.strategy.sell_signal_strength
             sell_confidence = self.bot.strategy.sell_signal_confidence
@@ -275,8 +318,8 @@ class TradingEngine:
 
     # --- Giao dich thu cong ---
 
-    def execute_buy(self, quantity=None):
-        """Thuc hien lenh mua thu cong"""
+    def execute_buy(self, quantity=None, direction='LONG'):
+        """Thuc hien lenh mua thu cong (mo LONG hoac dong SHORT)"""
         try:
             symbol = Config.TRADING_SYMBOL
             if quantity is None:
@@ -296,24 +339,28 @@ class TradingEngine:
                 if entry_price <= 0:
                     entry_price = self.bot.market_controller.get_current_price()
 
-                # Tao Position de theo doi SL/TP
                 stop_loss_pct = Config.STOP_LOSS_PERCENT
                 take_profit_pct = Config.TAKE_PROFIT_PERCENT
                 use_trailing = Config.USE_TRAILING_STOP
 
-                stop_loss_price = round(entry_price * (1 - stop_loss_pct), 8)
-                take_profit_price = round(entry_price * (1 + take_profit_pct), 8)
+                if direction == 'SHORT':
+                    stop_loss_price = round(entry_price * (1 + stop_loss_pct), 8)
+                    take_profit_price = round(entry_price * (1 - take_profit_pct), 8)
+                else:
+                    stop_loss_price = round(entry_price * (1 - stop_loss_pct), 8)
+                    take_profit_price = round(entry_price * (1 + take_profit_pct), 8)
 
                 self.bot.position_controller.create_position(
                     symbol, entry_price, quantity,
                     stop_loss=stop_loss_price,
                     take_profit=take_profit_price,
                     trailing_stop=use_trailing,
-                    fee=0
+                    fee=0,
+                    direction=direction
                 )
 
                 logger.info(
-                    f"{self._get_mode_indicator()} Mua thu cong {quantity} "
+                    f"{self._get_mode_indicator()} [{direction}] Mua thu cong {quantity} "
                     f"{symbol} tai gia {entry_price}, "
                     f"SL: {stop_loss_price}, TP: {take_profit_price}"
                 )
@@ -340,13 +387,14 @@ class TradingEngine:
     # --- Position sizing ---
 
     def calculate_position_size_with_timing(self, symbol, risk_percent):
-        """Tinh kich thuoc vi the cho scalping"""
+        """Tinh kich thuoc vi the cho scalping.
+        Trong futures, leverage cho phep khuych dai vi the.
+        """
         try:
             current_price = self.bot.market_controller.get_current_price()
-            # Lay balance thuc tu TradeController
             balance = self.bot.trade_controller.get_usdt_balance()
             if balance <= 0:
-                balance = 1000.0  # fallback DEMO
+                balance = 1000.0
 
             base_size = self.bot.position_controller.calculate_position_size(
                 symbol, risk_percent, account_balance=balance, current_price=current_price
@@ -354,6 +402,12 @@ class TradingEngine:
             if base_size is None or base_size <= 0:
                 base_size = 0.001
                 logger.warning(f"Su dung kich thuoc mac dinh: {base_size}")
+
+            # Futures: leverage khuych dai vi the
+            if self._is_futures():
+                leverage = getattr(Config, 'LEVERAGE', 5)
+                adjusted = base_size * leverage
+                return {'base_size': base_size, 'adjusted_size': adjusted, 'factor': float(leverage)}
 
             return {'base_size': base_size, 'adjusted_size': base_size, 'factor': 1.0}
         except Exception as e:

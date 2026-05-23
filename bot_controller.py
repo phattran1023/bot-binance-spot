@@ -88,6 +88,14 @@ class BotController:
                 self.trade_controller.trade_executor,
                 **ConfigManager.get_strategy_params_dict()
             )
+
+            # Thiet lap futures neu dang o che do futures
+            trading_mode = getattr(Config, 'TRADING_MODE', 'spot')
+            if trading_mode == 'futures' and not Config.DEMO_MODE:
+                self.trade_controller.setup_futures()
+                logger.info(f'Futures mode: leverage={getattr(Config, "LEVERAGE", 5)}x, margin={getattr(Config, "MARGIN_TYPE", "ISOLATED")}')
+
+            logger.info(f'Bot san sang — {trading_mode.upper()} | {"DEMO" if Config.DEMO_MODE else "LIVE"}')
             return True
         except Exception as e:
             logger.error(f'Loi ket noi den Binance: {e}')
@@ -114,7 +122,8 @@ class BotController:
         self.thread = Thread(target=self._run_bot, daemon=True)
         self.thread.start()
 
-        logger.info(f"Bot da khoi dong o che do {'DEMO' if Config.DEMO_MODE else 'LIVE'}")
+        trading_mode = getattr(Config, 'TRADING_MODE', 'spot')
+        logger.info(f"Bot da khoi dong o che do {'DEMO' if Config.DEMO_MODE else 'LIVE'} ({trading_mode})")
         return True
 
     def stop(self):
@@ -143,6 +152,62 @@ class BotController:
     # VONG LAP CHINH
     # ===========================
 
+    def _poll_klines_rest(self):
+        """Fallback: goi REST API de lay kline moi nhat thay vi WebSocket.
+        Chi xu ly nen dong 1 lan, tranh trung lap signal.
+        Tra ve True neu co data, False neu khong."""
+        try:
+            trading_mode = getattr(Config, 'TRADING_MODE', 'spot')
+            if trading_mode == 'futures':
+                klines = self.client.futures_klines(
+                    symbol=Config.TRADING_SYMBOL, interval='1m', limit=2
+                )
+            else:
+                klines = self.client.get_klines(
+                    symbol=Config.TRADING_SYMBOL, interval='1m', limit=2
+                )
+
+            if not klines or len(klines) < 2:
+                return False
+
+            # Kline hien tai (dang mo) va kline truoc do (da dong)
+            cur_open_time = klines[-1][0]
+            prev_open_time = klines[-2][0]
+
+            # Gui kline dang mo de cap nhat gia
+            self.trading_engine.process_kline_message({
+                'e': 'kline',
+                'k': {
+                    't': cur_open_time, 'T': klines[-1][6],
+                    's': Config.TRADING_SYMBOL,
+                    'o': klines[-1][1], 'h': klines[-1][2],
+                    'l': klines[-1][3], 'c': klines[-1][4],
+                    'v': klines[-1][5], 'x': klines[-1][8],
+                }
+            })
+            self.state.update_ws_message_time()
+
+            # Chi xu ly nen da dong neu chua tung xu ly (tranh trung lap)
+            if hasattr(self, '_last_rest_candle_time') and self._last_rest_candle_time == prev_open_time:
+                return True
+
+            self._last_rest_candle_time = prev_open_time
+            self.trading_engine.process_kline_message({
+                'e': 'kline',
+                'k': {
+                    't': prev_open_time, 'T': klines[-2][6],
+                    's': Config.TRADING_SYMBOL,
+                    'o': klines[-2][1], 'h': klines[-2][2],
+                    'l': klines[-2][3], 'c': klines[-2][4],
+                    'v': klines[-2][5], 'x': True,
+                }
+            })
+
+            return True
+        except Exception as e:
+            logger.warning(f'REST polling fallback error: {e}')
+            return False
+
     def _run_bot(self):
         """Ham chinh cua bot, chay trong thread rieng"""
         try:
@@ -154,34 +219,54 @@ class BotController:
                 Config.TRADING_SYMBOL, '1m',
                 self.trading_engine.process_kline_message
             )
-            if not socket_started:
-                logger.error('Khong the khoi dong WebSocket. Bot se dung.')
-                self.state.stop()
-                return
 
-            logger.info(f'WebSocket da duoc khoi dong cho {Config.TRADING_SYMBOL}')
+            ws_failed = not socket_started
+            if ws_failed:
+                logger.warning('WebSocket khong the ket noi, chuyen sang REST polling...')
+            else:
+                logger.info(f'WebSocket da duoc khoi dong cho {Config.TRADING_SYMBOL}')
 
             # Phan tich lan dau
             self.trading_engine.analyze_and_trade(Config.TRADING_SYMBOL)
             self.state.update_ws_message_time()
 
+            last_rest_poll = time.time()
+            ws_reconnect_attempts = 0
+            MAX_WS_RECONNECT = 5  # Sau 5 lan reconnect that bai, chi dung REST
+
             # Loop chinh
             while self.state.is_running():
-                # Kiem tra WS timeout > 3 phut
+                # Kiem tra WS stale > 3 phut
                 if self.state.is_ws_stale(180):
                     logger.warning('WebSocket mat du lieu > 3 phut, dang reconnect...')
                     self._stop_websocket()
                     self.state.increment_ws_reconnect()
+                    ws_reconnect_attempts += 1
 
-                    self.ws_client = BinanceWebsocket(self.client)
-                    if self.ws_client.start_kline_socket(
-                        Config.TRADING_SYMBOL, '1m',
-                        self.trading_engine.process_kline_message
-                    ):
-                        logger.info('Da reconnect WebSocket thanh cong.')
-                        self.state.update_ws_message_time()
+                    if ws_reconnect_attempts <= MAX_WS_RECONNECT:
+                        self.ws_client = BinanceWebsocket(self.client)
+                        if self.ws_client.start_kline_socket(
+                            Config.TRADING_SYMBOL, '1m',
+                            self.trading_engine.process_kline_message
+                        ):
+                            logger.info('Da reconnect WebSocket thanh cong.')
+                            self.state.update_ws_message_time()
+                            ws_failed = False
+                            ws_reconnect_attempts = 0
+                        else:
+                            logger.error('Khong the reconnect WebSocket.')
+                            ws_failed = True
                     else:
-                        logger.error('Khong the reconnect WebSocket.')
+                        logger.warning(
+                            f'Da thu reconnect {MAX_WS_RECONNECT} lan khong thanh cong, '
+                            'chuyen sang REST polling vinh vien'
+                        )
+                        ws_failed = True
+
+                # REST polling fallback: cu 30s goi 1 lan khi WS khong hoat dong
+                if ws_failed and time.time() - last_rest_poll > 30:
+                    self._poll_klines_rest()
+                    last_rest_poll = time.time()
 
                 # Cap nhat thi truong & lenh mo
                 self.market_controller.update_market_data()
@@ -277,6 +362,39 @@ class BotController:
     def set_mode(self, is_demo):
         return self.settings_controller.set_mode(is_demo)
 
+    def get_trading_mode(self):
+        """Lay che do giao dich (spot/futures)"""
+        return getattr(Config, 'TRADING_MODE', 'spot')
+
+    def set_trading_mode(self, mode):
+        """Dat che do giao dich (spot/futures)"""
+        Config.TRADING_MODE = mode
+        Config.update_config('TRADING_MODE', mode)
+        return True
+
+    def get_futures_config(self):
+        """Lay cau hinh futures"""
+        return {
+            'trading_mode': getattr(Config, 'TRADING_MODE', 'spot'),
+            'leverage': getattr(Config, 'LEVERAGE', 5),
+            'margin_type': getattr(Config, 'MARGIN_TYPE', 'ISOLATED'),
+        }
+
+    def save_futures_config(self, trading_mode, leverage, margin_type):
+        """Luu cau hinh futures"""
+        Config.TRADING_MODE = trading_mode
+        Config.LEVERAGE = int(leverage)
+        Config.MARGIN_TYPE = margin_type
+        Config.update_config('TRADING_MODE', trading_mode)
+        Config.update_config('LEVERAGE', int(leverage))
+        Config.update_config('MARGIN_TYPE', margin_type)
+        logger.info(f'Futures config saved: mode={trading_mode}, leverage={leverage}x, margin={margin_type}')
+        return True
+
+    def get_futures_positions(self, symbol=None):
+        """Lay vi the futures dang mo"""
+        return self.trade_controller.get_futures_positions(symbol)
+
     def get_current_price(self):
         """Lay gia hien tai"""
         # Thu tu uu tien: market_data -> market_controller -> API
@@ -289,7 +407,10 @@ class BotController:
         if price and price > 0:
             return float(price)
         try:
-            ticker = self.client.get_symbol_ticker(symbol=Config.TRADING_SYMBOL)
+            if getattr(Config, 'TRADING_MODE', 'spot') == 'futures':
+                ticker = self.client.futures_symbol_ticker(symbol=Config.TRADING_SYMBOL)
+            else:
+                ticker = self.client.get_symbol_ticker(symbol=Config.TRADING_SYMBOL)
             if ticker and ticker.get('price'):
                 return float(ticker['price'])
         except Exception as e:
@@ -331,6 +452,9 @@ class BotController:
 
     def reset_trade_history(self):
         return self.trade_controller.reset_trades()
+
+    def clear_closed_positions(self):
+        return self.position_controller.clear_closed_positions()
 
     def reset_positions(self):
         return self.position_controller.reset_positions()

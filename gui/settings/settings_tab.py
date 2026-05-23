@@ -10,6 +10,7 @@ from .api_settings import APISettingsWidget
 from .trading_params import TradingParamsWidget
 from .strategy_settings import StrategySettingsWidget
 from .risk_settings import RiskSettingsWidget
+from .futures_settings import FuturesSettingsWidget
 
 class SettingsTab(QWidget):
     def __init__(self, bot_controller):
@@ -49,7 +50,11 @@ class SettingsTab(QWidget):
         # Tab Risk Management
         self.risk_settings = RiskSettingsWidget(self.bot_controller)
         settings_tabs.addTab(self.risk_settings, "Quản lý rủi ro")
-        
+
+        # Tab Futures Settings
+        self.futures_settings = FuturesSettingsWidget(self.bot_controller)
+        settings_tabs.addTab(self.futures_settings, "Futures")
+
         layout.addWidget(settings_tabs)
         
         # Chế độ Demo/Live

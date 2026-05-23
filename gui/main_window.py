@@ -54,10 +54,12 @@ class MainWindow(QMainWindow):
         
         self.status_connection = QLabel("Trạng thái kết nối: Chưa kết nối")
         self.status_mode = QLabel("Chế độ: DEMO")
+        self.status_trading = QLabel("Spot")
         self.status_time = QLabel(f"Thời gian: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-        
+
         self.status_bar.addPermanentWidget(self.status_connection)
         self.status_bar.addPermanentWidget(self.status_mode)
+        self.status_bar.addPermanentWidget(self.status_trading)
         self.status_bar.addPermanentWidget(self.status_time)
         
         # Tạo widget trung tâm và layout
@@ -148,6 +150,9 @@ class MainWindow(QMainWindow):
             self.status_mode.setText("Chế độ: DEMO")
         else:
             self.status_mode.setText("Chế độ: LIVE")
+        # Cap nhat trading mode
+        trading_mode = self.bot_controller.get_trading_mode()
+        self.status_trading.setText(trading_mode.upper())
             
     def toggle_bot(self):
         """Bật/tắt bot với một nút duy nhất"""

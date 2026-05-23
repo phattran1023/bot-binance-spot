@@ -6,109 +6,131 @@ from utils.logger import logger
 from config.settings import Config
 
 class Position:
-    def __init__(self, symbol, entry_price, quantity, position_id=None, 
-                stop_loss=None, take_profit=None, trailing_stop=False, fee=0):
-        # Thông tin cơ bản về vị thế
+    def __init__(self, symbol, entry_price, quantity, position_id=None,
+                stop_loss=None, take_profit=None, trailing_stop=False, fee=0,
+                direction='LONG'):
+        # Thong tin co ban ve vi the
         self.position_id = position_id or str(uuid.uuid4())[:8]
         self.symbol = symbol
         self.entry_price = entry_price
         self.quantity = quantity
         self.value = entry_price * quantity
-        self.fee = fee  # Thêm phí giao dịch
-        
-        # Thông tin quản lý rủi ro
+        self.fee = fee
+        self.direction = direction  # LONG hoac SHORT
+
+        # Thong tin quan ly rui ro
         self.stop_loss = stop_loss
         self.take_profit = take_profit
         self.trailing_stop = trailing_stop
         self.trailing_stop_price = stop_loss if trailing_stop else None
-        
-        # Thông tin theo dõi
+
+        # Thong tin theo doi
         self.entry_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         self.exit_time = None
         self.exit_price = None
-        self.status = "OPEN"  # OPEN, CLOSED
-        
-        # Thông tin hiệu suất
+        self.status = "OPEN"
+
+        # Thong tin hieu suat
         self.current_price = entry_price
         self.pnl = 0.0
         self.pnl_percent = 0.0
-        self.exit_reason = None  # SL, TP, TRAILING_STOP, MANUAL, SIGNAL
-    
+        self.exit_reason = None
+
+    @property
+    def is_long(self):
+        return self.direction == 'LONG'
+
+    @property
+    def is_short(self):
+        return self.direction == 'SHORT'
+
     def update(self, current_price):
-        """Cập nhật trạng thái vị thế với giá hiện tại"""
+        """Cap nhat trang thai vi the voi gia hien tai"""
         self.current_price = current_price
-        
-        # Tính P&L với độ chính xác cao hơn
-        raw_pnl = (current_price - self.entry_price) * self.quantity
-        self.pnl = round(raw_pnl - self.fee, 8)  # Làm tròn 8 chữ số thập phân
-        
-        # Tính P&L Percent chính xác hơn
-        self.pnl_percent = round((current_price / self.entry_price - 1) * 100, 4)  # Làm tròn 4 chữ số thập phân
-        
-        # Kiểm tra nếu trailing stop đang bật và cần cập nhật
+
+        if self.is_long:
+            raw_pnl = (current_price - self.entry_price) * self.quantity
+        else:
+            raw_pnl = (self.entry_price - current_price) * self.quantity
+
+        self.pnl = round(raw_pnl - self.fee, 8)
+        self.pnl_percent = round((self.pnl / self.value) * 100, 4) if self.value > 0 else 0.0
+
+        # Trailing stop
         if self.trailing_stop and self.trailing_stop_price is not None:
-            if current_price > self.entry_price:  # Trong vị thế lãi
-                # Tính giá stop loss mới dựa trên giá hiện tại
-                trailing_offset = 0.02  # Mặc định 2%
-                if hasattr(Config, 'TRAILING_STOP_OFFSET'):
-                    trailing_offset = Config.TRAILING_STOP_OFFSET
-                    
+            trailing_offset = getattr(Config, 'TRAILING_STOP_OFFSET', 0.003)
+
+            if self.is_long and current_price > self.entry_price:
                 new_stop = current_price * (1 - trailing_offset)
-                
-                # Chỉ cập nhật nếu stop mới cao hơn stop cũ (đối với vị thế mua)
                 if new_stop > self.trailing_stop_price:
-                    self.trailing_stop_price = round(new_stop, 8)  # Làm tròn 8 chữ số thập phân
-                    logger.info(f"Trailing stop được cập nhật cho {self.position_id}: {self.trailing_stop_price:.8f}")
-        
-        # Kiểm tra các điều kiện đóng vị thế
+                    self.trailing_stop_price = round(new_stop, 8)
+                    logger.info(f"Trailing stop duoc cap nhat LONG {self.position_id}: {self.trailing_stop_price:.8f}")
+
+            elif self.is_short and current_price < self.entry_price:
+                new_stop = current_price * (1 + trailing_offset)
+                if new_stop < self.trailing_stop_price:
+                    self.trailing_stop_price = round(new_stop, 8)
+                    logger.info(f"Trailing stop duoc cap nhat SHORT {self.position_id}: {self.trailing_stop_price:.8f}")
+
         return self._check_close_conditions()
-    
+
     def _check_close_conditions(self):
-        """Kiểm tra các điều kiện để đóng vị thế, trả về True nếu nên đóng"""
-        # Kiểm tra stop loss
-        if self.stop_loss and self.current_price <= self.stop_loss:
-            self.exit_reason = "SL"
-            logger.important(f"Kích hoạt Stop Loss cho vị thế {self.position_id} tại {self.current_price}")
-            return True
-            
-        # Kiểm tra trailing stop
-        if self.trailing_stop and self.trailing_stop_price and self.current_price <= self.trailing_stop_price:
-            self.exit_reason = "TRAILING_STOP"
-            logger.important(f"Kích hoạt Trailing Stop cho vị thế {self.position_id} tại {self.current_price}")
-            return True
-            
-        # Kiểm tra take profit
-        if self.take_profit and self.current_price >= self.take_profit:
-            self.exit_reason = "TP"
-            logger.important(f"Kích hoạt Take Profit cho vị thế {self.position_id} tại {self.current_price}")
-            return True
-            
+        """Kiem tra cac dieu kien de dong vi the"""
+        if self.is_long:
+            if self.stop_loss and self.current_price <= self.stop_loss:
+                self.exit_reason = "SL"
+                logger.important(f"Kich hoat Stop Loss LONG {self.position_id} tai {self.current_price}")
+                return True
+            if self.trailing_stop and self.trailing_stop_price and self.current_price <= self.trailing_stop_price:
+                self.exit_reason = "TRAILING_STOP"
+                logger.important(f"Kich hoat Trailing Stop LONG {self.position_id} tai {self.current_price}")
+                return True
+            if self.take_profit and self.current_price >= self.take_profit:
+                self.exit_reason = "TP"
+                logger.important(f"Kich hoat Take Profit LONG {self.position_id} tai {self.current_price}")
+                return True
+        else:  # SHORT — dao nguoc SL/TP
+            if self.stop_loss and self.current_price >= self.stop_loss:
+                self.exit_reason = "SL"
+                logger.important(f"Kich hoat Stop Loss SHORT {self.position_id} tai {self.current_price}")
+                return True
+            if self.trailing_stop and self.trailing_stop_price and self.current_price >= self.trailing_stop_price:
+                self.exit_reason = "TRAILING_STOP"
+                logger.important(f"Kich hoat Trailing Stop SHORT {self.position_id} tai {self.current_price}")
+                return True
+            if self.take_profit and self.current_price <= self.take_profit:
+                self.exit_reason = "TP"
+                logger.important(f"Kich hoat Take Profit SHORT {self.position_id} tai {self.current_price}")
+                return True
+
         return False
-    
+
     def close(self, exit_price, reason="MANUAL"):
-        """Đóng vị thế với giá thoát"""
+        """Dong vi the voi gia thoat"""
         self.exit_price = exit_price
         self.exit_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         self.status = "CLOSED"
-        
-        # Cập nhật P&L cuối cùng
-        self.pnl = (exit_price - self.entry_price) * self.quantity - self.fee
-        self.pnl_percent = (exit_price / self.entry_price - 1) * 100
-        
-        # Ghi nhận lý do đóng nếu chưa có
+
+        if self.is_long:
+            self.pnl = (exit_price - self.entry_price) * self.quantity - self.fee
+        else:
+            self.pnl = (self.entry_price - exit_price) * self.quantity - self.fee
+        self.pnl_percent = (self.pnl / self.value) * 100 if self.value > 0 else 0
+
         if not self.exit_reason:
             self.exit_reason = reason
-        
-        logger.important(f"Đóng vị thế {self.position_id}: {self.symbol} với P&L {self.pnl:.2f} ({self.pnl_percent:.2f}%)")
-    
+
+        logger.important(f"Dong vi the {self.position_id} ({self.direction}): {self.symbol} P&L {self.pnl:.2f} ({self.pnl_percent:.2f}%)")
+
     def to_dict(self):
-        """Chuyển đổi position thành dictionary để lưu trữ"""
+        """Chuyen doi position thanh dictionary de luu tru"""
         return {
             'position_id': self.position_id,
             'symbol': self.symbol,
             'entry_price': self.entry_price,
             'quantity': self.quantity,
             'value': self.value,
+            'direction': self.direction,
             'stop_loss': self.stop_loss,
             'take_profit': self.take_profit,
             'trailing_stop': self.trailing_stop,
@@ -120,12 +142,12 @@ class Position:
             'pnl': self.pnl,
             'pnl_percent': self.pnl_percent,
             'exit_reason': self.exit_reason,
-            'fee': self.fee
+            'fee': self.fee,
         }
-    
+
     @staticmethod
     def from_dict(data):
-        """Tạo position từ dictionary"""
+        """Tao position tu dictionary"""
         position = Position(
             symbol=data['symbol'],
             entry_price=data['entry_price'],
@@ -134,10 +156,9 @@ class Position:
             stop_loss=data.get('stop_loss'),
             take_profit=data.get('take_profit'),
             trailing_stop=data.get('trailing_stop', False),
-            fee=data.get('fee', 0)
+            fee=data.get('fee', 0),
+            direction=data.get('direction', 'LONG'),
         )
-        
-        # Cập nhật các trường bổ sung
         position.trailing_stop_price = data.get('trailing_stop_price')
         position.entry_time = data.get('entry_time')
         position.exit_time = data.get('exit_time')
@@ -146,7 +167,6 @@ class Position:
         position.pnl = data.get('pnl', 0.0)
         position.pnl_percent = data.get('pnl_percent', 0.0)
         position.exit_reason = data.get('exit_reason')
-        
         return position
 
 
@@ -168,45 +188,38 @@ class PositionManager:
         self.total_pnl = 0.0
         self.daily_tracker = None  # Se duoc set tu BotController
 
-    def _sell_order(self, symbol, quantity):
-        """Dat lenh ban — smart limit hoac market tuy theo config"""
-        if getattr(Config, 'USE_LIMIT_ORDERS', False) and hasattr(self.trade_executor, 'place_smart_sell'):
-            return self.trade_executor.place_smart_sell(symbol, quantity,
-                getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
-        return self.trade_executor.place_market_sell(symbol, quantity)
+    def _close_order(self, symbol, quantity, direction='LONG'):
+        """Dat lenh dong vi the — sell (LONG) hoac buy (SHORT)"""
+        if direction == 'SHORT':
+            # Close SHORT = BUY
+            if getattr(Config, 'USE_LIMIT_ORDERS', False) and hasattr(self.trade_executor, 'place_smart_buy'):
+                return self.trade_executor.place_smart_buy(symbol, quantity,
+                    getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
+            return self.trade_executor.place_market_buy(symbol, quantity)
+        else:
+            # Close LONG = SELL
+            if getattr(Config, 'USE_LIMIT_ORDERS', False) and hasattr(self.trade_executor, 'place_smart_sell'):
+                return self.trade_executor.place_smart_sell(symbol, quantity,
+                    getattr(Config, 'LIMIT_ORDER_TIMEOUT_SECONDS', 3))
+            return self.trade_executor.place_market_sell(symbol, quantity)
 
-    def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=False, fee=0):
-        """Tạo vị thế mới"""
-        position = Position(symbol, entry_price, quantity, stop_loss=stop_loss, 
-                            take_profit=take_profit, trailing_stop=trailing_stop, fee=fee)
+    def _sell_order(self, symbol, quantity):
+        """Dat lenh ban — giu backward compatibility (close LONG). Dung _close_order cho code moi."""
+        return self._close_order(symbol, quantity, 'LONG')
+
+    def create_position(self, symbol, entry_price, quantity, stop_loss=None, take_profit=None, trailing_stop=False, fee=0, direction='LONG'):
+        """Tao vi the moi"""
+        position = Position(symbol, entry_price, quantity, stop_loss=stop_loss,
+                            take_profit=take_profit, trailing_stop=trailing_stop, fee=fee,
+                            direction=direction)
         self.positions.append(position)
         self.save_positions()
-        
-        logger.info(f"Vị thế mới được tạo cho {symbol}: {position.position_id}")
-        
+        logger.info(f"Vi the {direction} moi duoc tao cho {symbol}: {position.position_id}")
         return position
     
     def close_position(self, position_id, current_price, reason="", close_type="Normal"):
-        """Close a position by ID and calculate profit/loss
-
-        Parameters:
-        -----------
-        position_id : str
-            The ID of the position to close
-        current_price : float
-            The current market price to close at
-        reason : str, optional
-            The reason for closing the position
-        close_type : str, optional
-            Type of closure: "Normal", "Stop Loss", "Take Profit", etc.
-
-        Returns:
-        --------
-        dict
-            Position information with profit/loss data
-        """
+        """Close a position by ID and calculate profit/loss"""
         try:
-            # Validate inputs
             if not position_id or not isinstance(position_id, str):
                 logger.error(f"Invalid position_id: {position_id}")
                 return None
@@ -216,29 +229,28 @@ class PositionManager:
                 return None
 
             with self.lock:
-                # Tìm vị thế theo position_id
                 position = self.get_position_by_id(position_id)
 
                 if not position:
                     logger.warning(f"Position {position_id} not found - cannot close")
                     return None
 
-                # Thuc thi lenh ban that tren Binance TRUOC khi dong vi the
+                direction = getattr(position, 'direction', 'LONG')
+
+                # Thuc thi lenh dong tren Binance TRUOC khi dong vi the
                 if not Config.DEMO_MODE and self.trade_executor:
                     logger.info(
-                        f"[LIVE] Ban {position.quantity} {position.symbol} "
+                        f"[LIVE] Dong {direction} {position.quantity} {position.symbol} "
                         f"(position {position_id}, reason={reason or close_type})"
                     )
-                    sell_order = self._sell_order(
-                        position.symbol, position.quantity
-                    )
-                    if not sell_order:
-                        logger.error(f"[LIVE] Khong the ban {position.symbol} cho position {position_id}")
+                    close_order = self._close_order(position.symbol, position.quantity, direction)
+                    if not close_order:
+                        logger.error(f"[LIVE] Khong the dong {position.symbol} position {position_id}")
                         return None
-                    if 'fills' in sell_order and len(sell_order['fills']) > 0:
-                        actual_price = float(sell_order['fills'][0]['price'])
+                    if 'fills' in close_order and len(close_order['fills']) > 0:
+                        actual_price = float(close_order['fills'][0]['price'])
                         current_price = actual_price
-                        logger.info(f"[LIVE] Da ban thuc te tai gia {actual_price}")
+                        logger.info(f"[LIVE] Da dong thuc te tai gia {actual_price}")
 
                 # Set closed price and time
                 position.exit_price = current_price
@@ -247,99 +259,81 @@ class PositionManager:
                 position.status = "CLOSED"
 
                 # Calculate profit/loss
-                profit_loss = (current_price - position.entry_price) * position.quantity - (position.fee or 0)
-                
-                # Lưu vị thế đã đóng
+                if direction == 'SHORT':
+                    profit_loss = (position.entry_price - current_price) * position.quantity - (position.fee or 0)
+                else:
+                    profit_loss = (current_price - position.entry_price) * position.quantity - (position.fee or 0)
+
+                position.pnl = profit_loss
+                entry_cost = position.entry_price * position.quantity
+                profit_percent = (profit_loss / entry_cost) * 100 if entry_cost > 0 else 0
+                position.pnl_percent = profit_percent
+
                 position_dict = position.to_dict()
                 self.closed_positions[position_id] = position_dict
                 symbol = position.symbol
-                
-                # Update last trade time for the symbol
+
                 self.last_position_time[symbol] = datetime.now()
-                
-                # Remove from open positions
                 self.positions = [p for p in self.positions if p.position_id != position_id]
-                
-                # Update trade count and total P/L
+
                 self.trade_count += 1
                 self.total_pnl += profit_loss
-                
-                # Update win/loss stats
+
                 if profit_loss > 0:
                     self.win_count += 1
                 else:
                     self.loss_count += 1
-                
-                # Calculate net profit percentage
-                entry_cost = position.entry_price * position.quantity
-                if entry_cost > 0:
-                    profit_percent = (profit_loss / entry_cost) * 100
-                else:
-                    profit_percent = 0
-                    
-                # Format log message
+
                 if profit_loss > 0:
-                    emoji = "🟢"
-                    logger.important(f"{emoji} Closed position with PROFIT: {profit_loss:.5f} USDT ({profit_percent:.2f}%)")
+                    logger.important(f"Loi nhuan: {profit_loss:.5f} USDT ({profit_percent:.2f}%) [{direction}]")
                 else:
-                    emoji = "🔴"
-                    logger.important(f"{emoji} Closed position with LOSS: {profit_loss:.5f} USDT ({profit_percent:.2f}%)")
-                    
-                # Ghi nhan vao daily loss tracker
+                    logger.important(f"Thua lo: {profit_loss:.5f} USDT ({profit_percent:.2f}%) [{direction}]")
+
                 if self.daily_tracker:
                     self.daily_tracker.record_trade(profit_loss)
 
-                # Luu thay doi
                 self.save_positions()
-
-                # Return position details
                 return position_dict
         except Exception as e:
             logger.error(f"Error closing position {position_id}: {str(e)}")
             return None
     
     def close_all_positions(self, symbol, exit_price, reason="SIGNAL"):
-        """Đóng tất cả vị thế mở của một symbol"""
+        """Dong tat ca vi the mo cua mot symbol"""
         closed_count = 0
         for position in self.positions:
             if position.symbol == symbol and position.status == "OPEN":
-                # Kiểm tra nếu đang ở chế độ LIVE và có trade_executor
+                direction = getattr(position, 'direction', 'LONG')
                 if not Config.DEMO_MODE and self.trade_executor:
-                    # Thực hiện lệnh bán trên Binance trước khi đóng vị thế trong hệ thống
-                    logger.info(f"[LIVE] Đang thực hiện lệnh bán trên Binance cho vị thế {position.position_id}: {symbol}, số lượng {position.quantity}")
-                    sell_order = self._sell_order(symbol, position.quantity)
-                    
-                    if not sell_order:
-                        logger.error(f"[LIVE] Không thể thực hiện lệnh bán trên Binance cho vị thế {position.position_id}")
+                    logger.info(f"[LIVE] Dong {direction} {position.quantity} {symbol} (vi the {position.position_id})")
+                    close_order = self._close_order(symbol, position.quantity, direction)
+                    if not close_order:
+                        logger.error(f"[LIVE] Khong the dong vi the {position.position_id}")
                         continue
-                    
-                    # Lấy giá thực tế từ kết quả lệnh bán nếu có
-                    if 'fills' in sell_order and len(sell_order['fills']) > 0:
-                        actual_price = float(sell_order['fills'][0]['price'])
-                        exit_price = actual_price
-                        logger.info(f"[LIVE] Đã bán thực tế với giá {actual_price} trên Binance")
-                
-                # Đóng vị thế trong hệ thống
+                    if 'fills' in close_order and len(close_order['fills']) > 0:
+                        exit_price = float(close_order['fills'][0]['price'])
+                        logger.info(f"[LIVE] Da dong thuc te voi gia {exit_price}")
+
                 position.close(exit_price, reason)
                 closed_count += 1
-        
+
         if closed_count > 0:
             self.save_positions()
-            logger.info(f"Đã đóng {closed_count} vị thế cho {symbol}")
+            logger.info(f"Da dong {closed_count} vi the cho {symbol}")
 
         return closed_count
 
     def smart_close_positions(self, symbol, current_price, sell_strength=5.0, sell_confidence=0.5):
-        """Đóng vị thế thông minh dựa trên độ mạnh tín hiệu bán
+        """Dong vi the thong minh dua tren do manh tin hieu ban
 
         Args:
-            symbol: Cặp giao dịch
-            current_price: Giá hiện tại
-            sell_strength: Độ mạnh tín hiệu (0-10), càng cao càng đóng nhiều
-            sell_confidence: Độ tin cậy (0-1)
+            symbol: Cap giao dich
+            current_price: Gia hien tai
+            sell_strength: Do manh tin hieu (0-10), cang cao cang dong nhieu
+            sell_confidence: Do tin cay (0-1)
 
         Returns:
-            int: Số vị thế đã đóng
+            int: So vi the da dong
         """
         with self.lock:
             open_positions = self.get_open_positions(symbol)
@@ -349,21 +343,21 @@ class PositionManager:
             positions_to_close = []
 
             for position in open_positions:
-                pnl_pct = (current_price / position.entry_price - 1) * 100
+                direction = getattr(position, 'direction', 'LONG')
+                if direction == 'SHORT':
+                    pnl_pct = (position.entry_price / current_price - 1) * 100
+                else:
+                    pnl_pct = (current_price / position.entry_price - 1) * 100
 
                 if sell_strength >= 8.0:
-                    # Tín hiệu rất mạnh: đóng tất cả
                     positions_to_close.append(position)
                 elif sell_strength >= 6.0:
-                    # Tín hiệu trung bình: đóng nếu không lỗ quá 0.3%
                     if pnl_pct >= -0.3:
                         positions_to_close.append(position)
                 elif sell_strength >= 4.0:
-                    # Tín hiệu yếu: chỉ đóng vị thế có lời > 0.5%
                     if pnl_pct >= 0.5:
                         positions_to_close.append(position)
                 else:
-                    # Tín hiệu rất yếu: chỉ đóng vị thế lời cao > 1%
                     if pnl_pct >= 1.0:
                         positions_to_close.append(position)
 
@@ -378,47 +372,39 @@ class PositionManager:
                     closed_count += 1
 
             if closed_count > 0:
-                logger.info(f"Smart close: đã đóng {closed_count}/{len(open_positions)} vị thế {symbol} (strength={sell_strength:.1f})")
+                logger.info(f"Smart close: da dong {closed_count}/{len(open_positions)} vi the {symbol} (strength={sell_strength:.1f})")
 
             return closed_count
 
     def update_positions(self, symbol, current_price):
-        """Cập nhật trạng thái các vị thế của một symbol"""
+        """Cap nhat trang thai cac vi the cua mot symbol"""
         positions_to_close = []
-        
+
         for position in self.positions:
             if position.symbol == symbol and position.status == "OPEN":
                 should_close = position.update(current_price)
-                
                 if should_close:
                     positions_to_close.append(position)
-        
+
         closed_count = 0
-        # Đóng các vị thế cần đóng
         for position in positions_to_close:
-            # Kiểm tra nếu đang ở chế độ LIVE và có trade_executor
+            direction = getattr(position, 'direction', 'LONG')
             if not Config.DEMO_MODE and self.trade_executor:
-                # Thực hiện lệnh bán trên Binance trước khi đóng vị thế trong hệ thống
-                logger.info(f"[LIVE] Đang thực hiện lệnh bán tự động ({position.exit_reason}) trên Binance cho vị thế {position.position_id}: {position.symbol}, số lượng {position.quantity}")
-                sell_order = self._sell_order(position.symbol, position.quantity)
-                
-                if not sell_order:
-                    logger.error(f"[LIVE] Không thể thực hiện lệnh bán tự động trên Binance cho vị thế {position.position_id}")
+                logger.info(f"[LIVE] Dong tu dong {direction} ({position.exit_reason}) vi the {position.position_id}: {position.symbol}, sl={position.quantity}")
+                close_order = self._close_order(position.symbol, position.quantity, direction)
+                if not close_order:
+                    logger.error(f"[LIVE] Khong the dong tu dong vi the {position.position_id}")
                     continue
-                
-                # Lấy giá thực tế từ kết quả lệnh bán nếu có
-                if 'fills' in sell_order and len(sell_order['fills']) > 0:
-                    actual_price = float(sell_order['fills'][0]['price'])
-                    current_price = actual_price
-                    logger.info(f"[LIVE] Đã bán tự động với giá {actual_price} trên Binance")
-            
-            # Đóng vị thế trong hệ thống
+                if 'fills' in close_order and len(close_order['fills']) > 0:
+                    current_price = float(close_order['fills'][0]['price'])
+                    logger.info(f"[LIVE] Da dong tu dong voi gia {current_price}")
+
             position.close(current_price, position.exit_reason)
             closed_count += 1
-        
+
         if closed_count > 0:
             self.save_positions()
-            
+
         return closed_count
     
     def get_open_positions(self, symbol=None):
@@ -516,10 +502,20 @@ class PositionManager:
             logger.error(f"Lỗi khi tải vị thế: {e}")
             self.positions = []
     
+    def clear_closed_positions(self):
+        """Xóa tất cả vị thế đã đóng khỏi danh sách"""
+        with self.lock:
+            before = len(self.positions)
+            self.positions = [p for p in self.positions if p.status != "CLOSED"]
+            removed = before - len(self.positions)
+            self.save_positions()
+            logger.important(f"Đã xóa {removed} vị thế đã đóng khỏi lịch sử")
+            return removed
+
     def reset_positions(self):
         """Xóa tất cả vị thế"""
         self.positions = []
-        
+
         # Xóa file nếu tồn tại
         if os.path.exists(self.positions_file):
             try:
@@ -527,6 +523,6 @@ class PositionManager:
             except Exception as e:
                 logger.error(f"Lỗi khi xóa file vị thế: {e}")
                 return False
-        
+
         logger.important("Tất cả vị thế đã được reset")
         return True

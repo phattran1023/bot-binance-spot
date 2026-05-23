@@ -25,87 +25,69 @@ class TradeController:
     
     @api_retry(retries=3)
     def _update_account_balance(self):
-        """Cập nhật số dư tài khoản và tính toán drawdown"""
+        """Cap nhat so du tai khoan va tinh toan drawdown (spot + futures)"""
         try:
-            # Kiểm tra xem đã update trong vòng 5 phút chưa
             now = datetime.now()
-            if (self.last_balance_update is not None and 
+            if (self.last_balance_update is not None and
                 (now - self.last_balance_update) < timedelta(minutes=5)):
                 return self.current_balance, self.drawdown_pct
-            
+
             if self.client is None or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY:
-                # Nếu không có API, sử dụng giá trị giả lập
                 self.current_balance = 1000.0
                 self.drawdown_pct = 0.0
                 return self.current_balance, self.drawdown_pct
-                
-            # Lấy thông tin tài khoản
-            if not Config.DEMO_MODE:
-                account_info = self.client.get_account()
-                
-                # Tính toán tổng giá trị tài khoản (quy đổi ra USDT)
+
+            if Config.DEMO_MODE:
+                balance_info = self.trade_tracker.simulate_account_balance()
+                total_balance = balance_info['current_balance']
+            elif self.is_futures():
+                # Futures: lay so du USDT + unrealized PnL
                 total_balance = 0.0
-                
-                # Ưu tiên lấy USDT
+                balances = self.trade_executor.get_futures_balance()
+                for b in balances:
+                    if b['asset'] == 'USDT':
+                        total_balance = float(b.get('balance', 0))
+                        break
+                # Them unrealized profit
+                try:
+                    account = self.client.futures_account()
+                    total_balance += float(account.get('totalUnrealizedProfit', 0))
+                except Exception:
+                    pass
+            else:
+                account_info = self.client.get_account()
+                total_balance = 0.0
                 for balance in account_info['balances']:
                     if balance['asset'] == 'USDT':
                         total_balance += float(balance['free']) + float(balance['locked'])
-                
-                # Thêm các tài sản khác (có số dư > 0)
                 for balance in account_info['balances']:
                     if balance['asset'] != 'USDT' and (float(balance['free']) > 0 or float(balance['locked']) > 0):
                         asset_amount = float(balance['free']) + float(balance['locked'])
-                        
-                        # Tính giá trị quy đổi sang USDT
                         try:
                             symbol = f"{balance['asset']}USDT"
                             price = float(self.client.get_symbol_ticker(symbol=symbol)['price'])
-                            asset_value = asset_amount * price
-                            total_balance += asset_value
-                        except:
-                            # Nếu không tìm thấy cặp với USDT, thử với BTC
+                            total_balance += asset_amount * price
+                        except Exception:
                             try:
                                 symbol = f"{balance['asset']}BTC"
                                 price = float(self.client.get_symbol_ticker(symbol=symbol)['price'])
                                 btc_price = float(self.client.get_symbol_ticker(symbol='BTCUSDT')['price'])
-                                asset_value = asset_amount * price * btc_price
-                                total_balance += asset_value
-                            except:
-                                # Bỏ qua nếu không thể quy đổi
+                                total_balance += asset_amount * price * btc_price
+                            except Exception:
                                 pass
-            else:
-                # Trong chế độ DEMO, sử dụng giá trị mô phỏng
-                balance_info = self.trade_tracker.simulate_account_balance()
-                total_balance = balance_info['current_balance']
-            
-            # Cập nhật balance history
-            self.balance_history.append({
-                'timestamp': now,
-                'balance': total_balance
-            })
-            
-            # Giới hạn lịch sử số dư trong khoảng thời gian cấu hình
+
+            self.balance_history.append({'timestamp': now, 'balance': total_balance})
             cutoff_date = now - timedelta(days=Config.DRAWDOWN_CALCULATION_DAYS)
             self.balance_history = [entry for entry in self.balance_history if entry['timestamp'] >= cutoff_date]
-            
-            # Tìm giá trị cao nhất trong lịch sử
             max_balance_entry = max(self.balance_history, key=lambda x: x['balance']) if self.balance_history else {'balance': total_balance}
             self.max_balance = max_balance_entry['balance']
-            
-            # Tính drawdown
-            if self.max_balance > 0:
-                self.drawdown_pct = ((self.max_balance - total_balance) / self.max_balance) * 100
-            else:
-                self.drawdown_pct = 0
-                
-            # Cập nhật giá trị hiện tại
+            self.drawdown_pct = ((self.max_balance - total_balance) / self.max_balance) * 100 if self.max_balance > 0 else 0
             self.current_balance = total_balance
             self.last_balance_update = now
-            
             return total_balance, self.drawdown_pct
-            
+
         except Exception as e:
-            logger.error(f"Lỗi khi cập nhật số dư tài khoản: {e}")
+            logger.error(f"Loi khi cap nhat so du tai khoan: {e}")
             return self.current_balance, self.drawdown_pct
     
     def get_account_drawdown(self):
@@ -140,27 +122,35 @@ class TradeController:
         return True
     
     def update_open_orders(self):
-        """Cập nhật danh sách lệnh đang mở"""
+        """Cap nhat danh sach lenh dang mo"""
         try:
             if not self.client or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY or Config.DEMO_MODE:
-                # Bỏ qua nếu không có API key hoặc đang trong chế độ demo
                 return
-            
-            # Sử dụng _request_with_time_sync để tự động xử lý lỗi timestamp
+
             from utils.api_retry import _request_with_time_sync
-            orders = _request_with_time_sync(self.client, 'get_open_orders', symbol=Config.TRADING_SYMBOL)
+            method = 'futures_get_open_orders' if self.is_futures() else 'get_open_orders'
+            orders = _request_with_time_sync(self.client, method, symbol=Config.TRADING_SYMBOL)
             self.open_orders = orders
-            
-            # Log nếu có lệnh đang mở
             if orders:
-                logger.info(f"Có {len(orders)} lệnh đang mở cho {Config.TRADING_SYMBOL}")
+                logger.info(f"Co {len(orders)} lenh dang mo cho {Config.TRADING_SYMBOL}")
         except Exception as e:
-            logger.error(f"Lỗi cập nhật lệnh đang mở: {e}")
-            # Thử đồng bộ hóa thời gian nếu gặp lỗi
+            logger.error(f"Loi cap nhat lenh dang mo: {e}")
             if isinstance(e, Exception) and "Timestamp for this request" in str(e):
                 from gui.utils import sync_binance_time
                 if sync_binance_time(self.client):
-                    logger.info("Đã đồng bộ hóa thời gian với Binance sau lỗi timestamp")
+                    logger.info("Da dong bo hoa thoi gian voi Binance sau loi timestamp")
+
+    def get_futures_positions(self, symbol=None):
+        """Lay vi the futures dang mo"""
+        symbol = symbol or Config.TRADING_SYMBOL
+        try:
+            if Config.DEMO_MODE or not self.is_futures():
+                return []
+            positions = self.trade_executor.get_futures_positions(symbol)
+            return [p for p in positions if float(p.get('positionAmt', 0)) != 0]
+        except Exception as e:
+            logger.error(f"Loi lay vi the futures: {e}")
+            return []
     
     def get_current_price(self):
         """Lấy giá hiện tại thông qua market_controller"""
@@ -177,24 +167,35 @@ class TradeController:
             self._exchange_cache_time = {}
 
     def _get_symbol_filters(self, symbol):
-        """Lay va cache symbol filters tu Binance exchange info"""
+        """Lay va cache symbol filters tu Binance exchange info (spot hoac futures)"""
         self.__init_exchange_cache()
         now = datetime.now()
-        cache_ttl = 300  # Cache 5 phut
+        cache_ttl = 300
 
         if symbol in self._exchange_cache and symbol in self._exchange_cache_time:
             if (now - self._exchange_cache_time[symbol]).seconds < cache_ttl:
                 return self._exchange_cache[symbol]
 
         try:
-            info = self.client.get_symbol_info(symbol)
-            if info and 'filters' in info:
-                filters = {}
-                for f in info['filters']:
-                    filters[f['filterType']] = f
-                self._exchange_cache[symbol] = filters
-                self._exchange_cache_time[symbol] = now
-                return filters
+            if self.is_futures():
+                info = self.trade_executor.get_futures_exchange_info()
+                for s in info.get('symbols', []):
+                    if s['symbol'] == symbol and 'filters' in s:
+                        filters = {}
+                        for f in s['filters']:
+                            filters[f['filterType']] = f
+                        self._exchange_cache[symbol] = filters
+                        self._exchange_cache_time[symbol] = now
+                        return filters
+            else:
+                info = self.client.get_symbol_info(symbol)
+                if info and 'filters' in info:
+                    filters = {}
+                    for f in info['filters']:
+                        filters[f['filterType']] = f
+                    self._exchange_cache[symbol] = filters
+                    self._exchange_cache_time[symbol] = now
+                    return filters
         except Exception as e:
             logger.warning(f"Khong the lay symbol info cho {symbol}: {e}")
         return self._exchange_cache.get(symbol, {})
@@ -440,40 +441,55 @@ class TradeController:
         """Alias cho reset_trades để giữ tính nhất quán API"""
         return self.reset_trades()
 
+    def is_futures(self):
+        """Kiem tra dang o che do futures"""
+        return getattr(Config, 'TRADING_MODE', 'spot') == 'futures'
+
     def get_usdt_balance(self):
-        """Lấy số dư USDT từ tài khoản Binance
-        
-        Returns:
-        --------
-        float
-            Số dư USDT có sẵn
-        """
+        """Lay so du USDT tu tai khoan Binance (spot hoac futures)"""
         try:
-            # Nếu là chế độ demo, trả về giá trị mô phỏng
             if Config.DEMO_MODE:
                 balance_info = self.trade_tracker.simulate_account_balance()
                 return balance_info['current_balance']
-                
-            # Nếu không có API hoặc không hợp lệ, trả về 0
+
             if self.client is None or not hasattr(self.client, 'API_KEY') or not self.client.API_KEY:
-                logger.warning("Không thể lấy số dư USDT: API key không hợp lệ")
+                logger.warning("Khong the lay so du USDT: API key khong hop le")
                 return 0.0
-                
-            # Lấy thông tin tài khoản từ Binance
-            account_info = self.client.get_account()
-            
-            # Tìm USDT trong danh sách tài sản
-            usdt_balance = 0.0
-            for balance in account_info['balances']:
-                if balance['asset'] == 'USDT':
-                    usdt_balance = float(balance['free'])
-                    break
-                    
-            return usdt_balance
-            
+
+            if self.is_futures():
+                balances = self.trade_executor.get_futures_balance()
+                for b in balances:
+                    if b['asset'] == 'USDT':
+                        return float(b.get('balance', b.get('availableBalance', 0)))
+                return 0.0
+            else:
+                account_info = self.client.get_account()
+                for balance in account_info['balances']:
+                    if balance['asset'] == 'USDT':
+                        return float(balance['free'])
+                return 0.0
+
         except Exception as e:
-            logger.error(f"Lỗi khi lấy số dư USDT: {e}")
+            logger.error(f"Loi khi lay so du USDT: {e}")
             return 0.0
+
+    def setup_futures(self, symbol=None):
+        """Thiet lap futures: don bay + margin type"""
+        if not self.is_futures():
+            return True
+
+        symbol = symbol or Config.TRADING_SYMBOL
+        try:
+            leverage = getattr(Config, 'LEVERAGE', 5)
+            margin_type = getattr(Config, 'MARGIN_TYPE', 'ISOLATED')
+
+            self.trade_executor.set_margin_type(symbol, margin_type)
+            self.trade_executor.set_leverage(symbol, leverage)
+            logger.info(f"Futures setup: {symbol} leverage={leverage}x margin={margin_type}")
+            return True
+        except Exception as e:
+            logger.error(f"Loi thiet lap futures: {e}")
+            return False
             
     def get_signals(self):
         """
