@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QComboBox,
-                             QLabel, QGroupBox, QRadioButton, QButtonGroup, QCheckBox,
-                             QPushButton, QSplitter)
+                            QLabel, QGroupBox, QRadioButton, QButtonGroup, QCheckBox,
+                            QPushButton, QSplitter)
 from PyQt5.QtCore import Qt, pyqtSignal, QPointF, QTimer
 from pyqtgraph import PlotWidget, mkPen, mkBrush, InfiniteLine, DateAxisItem, AxisItem
 import pyqtgraph as pg
@@ -18,9 +18,9 @@ class TimeAxisItem(pg.AxisItem):
     
     def update_time_formats(self):
         """Cập nhật định dạng thời gian dựa trên khoảng zoom"""
-        self.format_detailed = '%H:%M:%S'  # khi zoom vào
-        self.format_normal = '%H:%M'       # mức zoom mặc định
-        self.format_date = '%d/%m %H:%M'   # khi có ngày
+        self.format_detailed = '%H:%M:%S'
+        self.format_normal = '%H:%M'
+        self.format_date = '%d/%m %H:%M'
 
     def tickStrings(self, values, scale, spacing):
         """Trả về chuỗi thời gian cho các mốc trên trục X"""
@@ -45,11 +45,9 @@ class TimeAxisItem(pg.AxisItem):
                             dt = datetime.strptime(timestamp_str, "%Y-%m-%d %H:%M:%S")
                             s = dt.strftime(self.format_date)
                         else:
-                            # Chỉ giờ:phút
                             dt = datetime.strptime(timestamp_str, "%H:%M:%S" if ":" in timestamp_str else "%H:%M")
                             s = dt.strftime(fmt)
                     except:
-                        # Nếu không parse được, hiển thị timestamp gốc
                         s = timestamp_str
                 else:
                     s = ""
@@ -217,11 +215,11 @@ class ChartWidget(QGroupBox):
 
                 if len(self.short_mas) > 0:
                     self.short_ma_line.setData(x=x_values[-len(self.short_mas):],
-                                               y=self.short_mas)
+                                                y=self.short_mas)
 
                 if len(self.long_mas) > 0:
                     self.long_ma_line.setData(x=x_values[-len(self.long_mas):],
-                                              y=self.long_mas)
+                                                y=self.long_mas)
 
             if self.chart_mode in ["candle", "both"] and self.ohlc_data:
                 # Vẽ biểu đồ nến
@@ -315,15 +313,15 @@ class SignalMarker(QWidget):
         for i, price in enumerate(buys):
             if price > 0:  # Nếu có tín hiệu mua
                 self.plot_widget.plot([i], [price], pen=None,
-                                      symbol='t', symbolPen=None,
-                                      symbolBrush='g', symbolSize=10)
+                                        symbol='t', symbolPen=None,
+                                        symbolBrush='g', symbolSize=10)
 
         # Vẽ các điểm bán
         for i, price in enumerate(sells):
             if price > 0:  # Nếu có tín hiệu bán
                 self.plot_widget.plot([i], [price], pen=None,
-                                      symbol='t1', symbolPen=None,
-                                      symbolBrush='r', symbolSize=10)
+                                        symbol='t1', symbolPen=None,
+                                        symbolBrush='r', symbolSize=10)
 
         # AutoRange để hiển thị toàn bộ dữ liệu
         self.plot_widget.autoRange()
@@ -338,6 +336,35 @@ class ChartTab(QWidget):
 
     def initUI(self):
         layout = QVBoxLayout(self)
+
+        # === Market Info Bar (compact) ===
+        market_bar = QHBoxLayout()
+
+        self.price_display = QLabel("--")
+        self.price_display.setStyleSheet("font-size: 22px; font-weight: bold; color: #2980b9;")
+        market_bar.addWidget(self.price_display)
+
+        self.change_display = QLabel("--")
+        self.change_display.setStyleSheet("font-size: 14px; font-weight: bold;")
+        market_bar.addWidget(self.change_display)
+
+        self.volume_display = QLabel("Vol: --")
+        self.volume_display.setStyleSheet("font-size: 12px; color: #666;")
+        market_bar.addWidget(self.volume_display)
+
+        self.spread_display = QLabel("Spread: --")
+        self.spread_display.setStyleSheet("font-size: 12px; color: #e67e22;")
+        market_bar.addWidget(self.spread_display)
+
+        self.signal_badge = QLabel("HOLD")
+        self.signal_badge.setStyleSheet("""
+            font-size: 14px; font-weight: bold; color: white;
+            background-color: #95a5a6; padding: 4px 12px; border-radius: 4px;
+        """)
+        market_bar.addWidget(self.signal_badge)
+
+        market_bar.addStretch(1)
+        layout.addLayout(market_bar)
 
         # Tạo controls cho biểu đồ
         controls_layout = QHBoxLayout()
@@ -404,6 +431,57 @@ class ChartTab(QWidget):
 
         signal_data = self.bot_controller.get_signal_data(timeframe, candle_count)
         self.signal_marker.update_signals(signal_data)
+
+        # Cập nhật market info bar
+        self._update_market_bar()
+
+    def _update_market_bar(self):
+        """Cập nhật thanh thông tin thị trường compact"""
+        try:
+            md = self.bot_controller.get_market_data()
+            ad = self.bot_controller.get_analysis_data()
+
+            if md:
+                price = md.get('price', 0)
+                self.price_display.setText(f"${price:.6f}")
+
+                change = md.get('price_change_percent', 0)
+                if change > 0:
+                    self.change_display.setText(f"+{change:.2f}%")
+                    self.change_display.setStyleSheet("font-size: 14px; font-weight: bold; color: #27ae60;")
+                elif change < 0:
+                    self.change_display.setText(f"{change:.2f}%")
+                    self.change_display.setStyleSheet("font-size: 14px; font-weight: bold; color: #e74c3c;")
+                else:
+                    self.change_display.setText("0.00%")
+
+                vol = md.get('volume', 0)
+                self.volume_display.setText(f"Vol: {vol:.1f}")
+
+                # Spread estimate from high-low range
+                high = md.get('high', price)
+                low = md.get('low', price)
+                if price > 0:
+                    spread_est = (high - low) / price * 100
+                    self.spread_display.setText(f"Spread~: {spread_est:.3f}%")
+
+            if ad:
+                signal = ad.get('signal', 'HOLD')
+                self.signal_badge.setText(signal)
+                if signal == 'BUY':
+                    self.signal_badge.setStyleSheet(
+                        "font-size: 14px; font-weight: bold; color: white; "
+                        "background-color: #27ae60; padding: 4px 12px; border-radius: 4px;")
+                elif signal == 'SELL':
+                    self.signal_badge.setStyleSheet(
+                        "font-size: 14px; font-weight: bold; color: white; "
+                        "background-color: #e74c3c; padding: 4px 12px; border-radius: 4px;")
+                else:
+                    self.signal_badge.setStyleSheet(
+                        "font-size: 14px; font-weight: bold; color: white; "
+                        "background-color: #95a5a6; padding: 4px 12px; border-radius: 4px;")
+        except Exception:
+            pass
 
     def change_timeframe(self, index):
         self.update_chart()

@@ -17,7 +17,7 @@ def show_splash_screen(app, image_path, version_text=""):
         
         # Thêm text version vào splash screen
         splash.showMessage(f"Đang khởi động {version_text}...", 
-                          Qt.AlignBottom | Qt.AlignCenter, Qt.white)
+                        Qt.AlignBottom | Qt.AlignCenter, Qt.white)
         
         # Hiển thị splash screen
         splash.show()

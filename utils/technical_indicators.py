@@ -15,13 +15,6 @@ class TechnicalIndicators:
         return pd.Series(values).rolling(window=period).mean().values
     
     @staticmethod
-    def EMA(values, period):
-        """
-        Exponential Moving Average (EMA)
-        """
-        return pd.Series(values).ewm(span=period, adjust=False).mean().values
-    
-    @staticmethod
     def RSI(values, period=14):
         """
         Relative Strength Index (RSI)
@@ -86,88 +79,6 @@ class TechnicalIndicators:
         return upper.values, middle.values, lower.values
     
     @staticmethod
-    def STOCH(high_values, low_values, close_values, k_period=14, d_period=3, slowing=3):
-        """
-        Stochastic Oscillator
-        """
-        # Tạo DataFrame để tính toán dễ dàng hơn
-        df = pd.DataFrame({
-            'high': high_values,
-            'low': low_values,
-            'close': close_values
-        })
-        
-        # Tính %K
-        # Công thức: %K = (Giá đóng cửa hiện tại - Giá thấp nhất trong k_period) / 
-        #            (Giá cao nhất trong k_period - Giá thấp nhất trong k_period) * 100
-        lowest_low = df['low'].rolling(window=k_period).min()
-        highest_high = df['high'].rolling(window=k_period).max()
-        
-        # Tránh chia cho 0
-        denominator = highest_high - lowest_low
-        denominator = np.where(denominator == 0, 0.001, denominator)
-        
-        k = 100 * ((df['close'] - lowest_low) / denominator)
-        
-        # Tính %D (SMA của %K với độ trễ d_period)
-        d = k.rolling(window=d_period).mean()
-        
-        return k.values, d.values
-    
-    @staticmethod
-    def ADX(high_values, low_values, close_values, period=14):
-        """
-        Average Directional Index (ADX)
-        """
-        # Tạo DataFrame để tính toán
-        df = pd.DataFrame({
-            'high': high_values,
-            'low': low_values,
-            'close': close_values
-        })
-        
-        # Tính +DM và -DM
-        df['high_shift'] = df['high'].shift(1)
-        df['low_shift'] = df['low'].shift(1)
-        
-        df['up_move'] = df['high'] - df['high_shift']
-        df['down_move'] = df['low_shift'] - df['low']
-        
-        df['+DM'] = np.where((df['up_move'] > df['down_move']) & (df['up_move'] > 0), df['up_move'], 0)
-        df['-DM'] = np.where((df['down_move'] > df['up_move']) & (df['down_move'] > 0), df['down_move'], 0)
-        
-        # Tính True Range (TR)
-        df['tr1'] = df['high'] - df['low']
-        df['tr2'] = abs(df['high'] - df['close'].shift(1))
-        df['tr3'] = abs(df['low'] - df['close'].shift(1))
-        df['tr'] = df[['tr1', 'tr2', 'tr3']].max(axis=1)
-        
-        # Tính +DI và -DI sử dụng Wilder's smoothing
-        df['smoothed_tr'] = df['tr'].rolling(window=period).sum()
-        df['smoothed_+DM'] = df['+DM'].rolling(window=period).sum()
-        df['smoothed_-DM'] = df['-DM'].rolling(window=period).sum()
-        
-        # Tránh chia cho 0
-        df['smoothed_tr'] = np.where(df['smoothed_tr'] == 0, 0.001, df['smoothed_tr'])
-        
-        df['+DI'] = 100 * df['smoothed_+DM'] / df['smoothed_tr']
-        df['-DI'] = 100 * df['smoothed_-DM'] / df['smoothed_tr']
-        
-        # Tính DX
-        df['DI_diff'] = abs(df['+DI'] - df['-DI'])
-        df['DI_sum'] = df['+DI'] + df['-DI']
-        
-        # Tránh chia cho 0
-        df['DI_sum'] = np.where(df['DI_sum'] == 0, 0.001, df['DI_sum'])
-        
-        df['DX'] = 100 * df['DI_diff'] / df['DI_sum']
-        
-        # Tính ADX (SMA của DX)
-        df['ADX'] = df['DX'].rolling(window=period).mean()
-        
-        return df['ADX'].values, df['+DI'].values, df['-DI'].values
-    
-    @staticmethod
     def HAMMER(open_values, high_values, low_values, close_values):
         """
         Hammer candlestick pattern
@@ -224,49 +135,10 @@ class TechnicalIndicators:
             
             # Bearish Engulfing
             elif (open_values[i-1] < close_values[i-1] and  # Nến trước xanh
-                  close_values[i] < open_values[i] and      # Nến hiện tại đỏ
-                  open_values[i] >= close_values[i-1] and   # Thân nến hiện tại bao phủ
-                  close_values[i] <= open_values[i-1]):     # thân nến trước
+                close_values[i] < open_values[i] and      # Nến hiện tại đỏ
+                open_values[i] >= close_values[i-1] and   # Thân nến hiện tại bao phủ
+                close_values[i] <= open_values[i-1]):     # thân nến trước
                 result[i] = -100
-        
-        return result
-    
-    @staticmethod
-    def CDLMORNINGSTAR(open_values, high_values, low_values, close_values):
-        """
-        Morning Star candlestick pattern (đơn giản hóa)
-        Returns 100 if pattern is found, 0 otherwise
-        """
-        result = np.zeros(len(close_values))
-        for i in range(2, len(close_values)):
-            # Cần ít nhất 3 nến
-            if i < 2:
-                continue
-                
-            # Nến 1: Nến đỏ lớn
-            is_first_bearish = open_values[i-2] > close_values[i-2]
-            first_body_size = abs(open_values[i-2] - close_values[i-2])
-            first_range_size = high_values[i-2] - low_values[i-2]
-            is_first_large = first_body_size > 0.6 * first_range_size
-            
-            # Nến 2: Nến nhỏ (đỏ hoặc xanh)
-            second_body_size = abs(open_values[i-1] - close_values[i-1])
-            second_range_size = high_values[i-1] - low_values[i-1]
-            is_second_small = second_body_size < 0.3 * second_range_size
-            is_gap_down = max(open_values[i-1], close_values[i-1]) < close_values[i-2]
-            
-            # Nến 3: Nến xanh lớn
-            is_third_bullish = close_values[i] > open_values[i]
-            third_body_size = abs(open_values[i] - close_values[i])
-            third_range_size = high_values[i] - low_values[i]
-            is_third_large = third_body_size > 0.6 * third_range_size
-            is_close_above_first = close_values[i] > (open_values[i-2] + close_values[i-2])/2
-            
-            # Xác định mẫu Morning Star
-            if (is_first_bearish and is_first_large and 
-                is_second_small and is_gap_down and
-                is_third_bullish and is_third_large and is_close_above_first):
-                result[i] = 100
         
         return result
     
@@ -307,40 +179,22 @@ class TechnicalIndicators:
         return result
     
     @staticmethod
-    def CDLEVENINGSTAR(open_values, high_values, low_values, close_values):
+    def VWAP(high, low, close, volume):
         """
-        Evening Star candlestick pattern (đơn giản hóa)
-        Returns -100 if pattern is found, 0 otherwise
+        Volume Weighted Average Price (VWAP)
+
+        Args:
+            high (np.array): Gia cao
+            low (np.array): Gia thap
+            close (np.array): Gia dong cua
+            volume (np.array): Khoi luong
+
+        Returns:
+            np.array: VWAP
         """
-        result = np.zeros(len(close_values))
-        for i in range(2, len(close_values)):
-            # Cần ít nhất 3 nến
-            if i < 2:
-                continue
-                
-            # Nến 1: Nến xanh lớn
-            is_first_bullish = close_values[i-2] > open_values[i-2]
-            first_body_size = abs(open_values[i-2] - close_values[i-2])
-            first_range_size = high_values[i-2] - low_values[i-2]
-            is_first_large = first_body_size > 0.6 * first_range_size
-            
-            # Nến 2: Nến nhỏ (đỏ hoặc xanh)
-            second_body_size = abs(open_values[i-1] - close_values[i-1])
-            second_range_size = high_values[i-1] - low_values[i-1]
-            is_second_small = second_body_size < 0.3 * second_range_size
-            is_gap_up = min(open_values[i-1], close_values[i-1]) > close_values[i-2]
-            
-            # Nến 3: Nến đỏ lớn
-            is_third_bearish = close_values[i] < open_values[i]
-            third_body_size = abs(open_values[i] - close_values[i])
-            third_range_size = high_values[i] - low_values[i]
-            is_third_large = third_body_size > 0.6 * third_range_size
-            is_close_below_first = close_values[i] < (open_values[i-2] + close_values[i-2])/2
-            
-            # Xác định mẫu Evening Star
-            if (is_first_bullish and is_first_large and 
-                is_second_small and is_gap_up and
-                is_third_bearish and is_third_large and is_close_below_first):
-                result[i] = -100
-        
-        return result
+        typical_price = (high + low + close) / 3.0
+        cum_vp = np.cumsum(typical_price * volume)
+        cum_vol = np.cumsum(volume)
+        cum_vol = np.where(cum_vol == 0, 1, cum_vol)
+        return cum_vp / cum_vol
+

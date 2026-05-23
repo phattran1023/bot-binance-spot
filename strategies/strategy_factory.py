@@ -1,5 +1,3 @@
-from strategies.moving_average_strategy import MovingAverageStrategy
-from strategies.rsi_strategy import RSIStrategy
 from strategies.enhanced_strategy import EnhancedStrategy
 from utils.logger import logger
 
@@ -31,31 +29,7 @@ class StrategyFactory:
             # Log các tham số được truyền vào để debug
             logger.debug(f"Creating strategy: {strategy_name} with params: {kwargs}")
             
-            if strategy_name.lower() == "moving_average":
-                # Mặc định nếu không có tham số
-                short_window = kwargs.get('short_window', 9)
-                long_window = kwargs.get('long_window', 21)
-                
-                return MovingAverageStrategy(
-                    market_data, 
-                    trade_executor, 
-                    short_window=short_window, 
-                    long_window=long_window
-                )
-            elif strategy_name.lower() == "rsi":
-                # Mặc định nếu không có tham số
-                period = kwargs.get('period', 14)
-                overbought = kwargs.get('overbought', 70)
-                oversold = kwargs.get('oversold', 30)
-                
-                return RSIStrategy(
-                    market_data, 
-                    trade_executor,
-                    period=period,
-                    overbought=overbought,
-                    oversold=oversold
-                )
-            elif strategy_name.lower() == "enhanced":
+            if strategy_name.lower() == "enhanced":
                 # Truyền tất cả các tham số được cung cấp
                 return EnhancedStrategy(market_data, trade_executor, **kwargs)
             else:

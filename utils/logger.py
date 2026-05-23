@@ -5,10 +5,8 @@ from datetime import datetime
 import colorama
 from colorama import Fore, Style
 
-# Khởi tạo colorama để hỗ trợ màu sắc trong Windows
 colorama.init()
 
-# Định nghĩa thêm mức độ LOG_IMPORTANT (giữa WARNING và ERROR)
 LOG_IMPORTANT = 35
 logging.addLevelName(LOG_IMPORTANT, "IMPORTANT")
 
@@ -19,7 +17,7 @@ class ColoredFormatter(logging.Formatter):
         'DEBUG': Fore.CYAN,
         'INFO': Fore.WHITE,
         'WARNING': Fore.YELLOW,
-        'IMPORTANT': Fore.LIGHTMAGENTA_EX,
+        'IMPORTANT': Fore.LIGHTGREEN_EX,
         'ERROR': Fore.RED,
         'CRITICAL': Fore.RED + Style.BRIGHT
     }
@@ -57,6 +55,11 @@ class Logger(logging.Logger):
         file_handler.setFormatter(file_formatter)
         
         # Tạo console handler với màu sắc
+        # Reconfigure stdout de ho tro UTF-8 tren Windows
+        try:
+            sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+        except Exception:
+            pass
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(logging.INFO)
         console_formatter = ColoredFormatter(log_format, date_format)

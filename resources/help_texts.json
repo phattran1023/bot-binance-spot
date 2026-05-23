@@ -62,7 +62,7 @@
         "### Giao dịch thủ công",
         "Khu vực này cho phép bạn thực hiện giao dịch thủ công:",
         "- **Giá hiện tại**: Hiển thị giá hiện tại của cặp tiền đang được giao dịch.",
-        "- **Chế độ**: Hiển thị chế độ giao dịch (DEMO hoặc LIVE).",
+        "- **Chế độ**: Hiển thị chế độ giao dịch (TESTNET hoặc LIVE).",
         "- **Số lượng**: Cho phép bạn nhập số lượng muốn mua/bán.",
         "- **Tổng tiền**: Hiển thị tổng giá trị của giao dịch dựa trên số lượng và giá hiện tại.",
         "- **Nút MUA/BÁN**: Cho phép thực hiện giao dịch mua hoặc bán với số lượng đã nhập.",
@@ -74,7 +74,7 @@
         
         "### Lưu ý khi sử dụng",
         "- Giao dịch thủ công chỉ nên được thực hiện khi bạn hiểu rõ thị trường hiện tại.",
-        "- Luôn kiểm tra chế độ (DEMO/LIVE) trước khi thực hiện giao dịch.",
+        "- Luôn kiểm tra chế độ (TESTNET/LIVE) trước khi thực hiện giao dịch.",
         "- Nên xuất và phân tích tín hiệu định kỳ để đánh giá hiệu suất của chiến lược.",
         "- Số lượng giao dịch nên được tính toán dựa trên quản lý vốn hợp lý, không nên sử dụng quá nhiều vốn cho một giao dịch."
       ]
@@ -304,12 +304,12 @@
         "- **Sử dụng Trailing Stop**: Bật/tắt Trailing Stop để bảo vệ lợi nhuận trong xu hướng tăng.",
         
         "### Chế độ giao dịch",
-        "- **Chế độ DEMO**: Khi bật, bot chỉ mô phỏng giao dịch mà không thực sự đặt lệnh.",
-        "- **Chế độ LIVE**: Khi tắt chế độ DEMO, bot sẽ thực hiện giao dịch thật trên tài khoản Binance của bạn.",
-        "- **Cảnh báo**: Luôn đảm bảo chiến lược của bạn đã được kiểm tra kỹ lưỡng trong chế độ DEMO trước khi chuyển sang chế độ LIVE.",
+        "- **Chế độ TESTNET**: Khi bật, bot giao dịch trên Binance Futures Testnet (môi trường giả lập có API thật).",
+        "- **Chế độ LIVE**: Khi tắt chế độ TESTNET, bot sẽ thực hiện giao dịch thật trên tài khoản Binance của bạn.",
+        "- **Cảnh báo**: Luôn đảm bảo chiến lược của bạn đã được kiểm tra kỹ lưỡng trong chế độ TESTNET trước khi chuyển sang chế độ LIVE.",
         
         "### Lời khuyên",
-        "- Bắt đầu với chế độ DEMO để hiểu cách hoạt động của bot và chiến lược giao dịch.",
+        "- Bắt đầu với chế độ TESTNET để hiểu cách hoạt động của bot và chiến lược giao dịch.",
         "- Thiết lập mức Stop Loss phù hợp để giới hạn tổn thất cho mỗi giao dịch.",
         "- Điều chỉnh tham số chiến lược dựa trên cặp tiền và khung thời gian giao dịch của bạn.",
         "- Lưu ý đến biến động thị trường khi thiết lập ngưỡng biến động tối thiểu."

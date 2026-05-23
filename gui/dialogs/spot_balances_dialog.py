@@ -1,6 +1,6 @@
 from PyQt5.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QTableWidget, 
-                           QTableWidgetItem, QPushButton, QLabel, QHeaderView,
-                           QMessageBox, QApplication, QProgressBar)
+                            QTableWidgetItem, QPushButton, QLabel, QHeaderView,
+                            QMessageBox, QApplication, QProgressBar)
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QColor, QBrush
 from utils.logger import logger
@@ -163,7 +163,7 @@ class SpotBalancesDialog(QDialog):
         
         if not selected_rows:
             QMessageBox.warning(self, "Chưa chọn cặp giao dịch", 
-                              "Vui lòng chọn một cặp giao dịch từ danh sách.")
+                                "Vui lòng chọn một cặp giao dịch từ danh sách.")
             return
             
         selected_row = selected_rows[0].row()
@@ -185,9 +185,9 @@ class SpotBalancesDialog(QDialog):
             
             if success:
                 QMessageBox.information(self, "Thành công", 
-                                      f"Đã cập nhật cặp giao dịch thành {symbol}.\nBot sẽ tự động tính toán số lượng giao dịch dựa trên cài đặt quản lý rủi ro.")
+                                        f"Đã cập nhật cặp giao dịch thành {symbol}.\nBot sẽ tự động tính toán số lượng giao dịch dựa trên cài đặt quản lý rủi ro.")
                 self.selected_pair = symbol
                 self.accept()  # Đóng dialog với kết quả thành công
             else:
                 QMessageBox.warning(self, "Lỗi",
-                                  f"Không thể cập nhật cặp giao dịch. Vui lòng thử lại.")
+                                f"Không thể cập nhật cặp giao dịch. Vui lòng thử lại.")

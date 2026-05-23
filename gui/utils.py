@@ -1,8 +1,10 @@
-from PyQt5.QtWidgets import QLabel, QHBoxLayout, QPushButton, QWidget, QSizePolicy, QMessageBox
-from PyQt5.QtGui import QFont, QIcon, QPixmap
-from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import QLabel, QHBoxLayout, QPushButton, QWidget, QMessageBox
+from PyQt5.QtWidgets import QGroupBox, QVBoxLayout, QFrame
+from PyQt5.QtGui import QIcon
 import os
 import logging
+import time
+from binance.exceptions import BinanceAPIException
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +33,95 @@ def create_button(text, icon_path=None, callback=None):
     if callback:
         button.clicked.connect(callback)
     return button
+
+def create_separator(horizontal=True):
+    """
+    Tạo một đường phân cách trong giao diện
+    
+    Parameters:
+    -----------
+    horizontal : bool, default=True
+        True để tạo đường phân cách ngang, False để tạo đường phân cách dọc
+        
+    Returns:
+    --------
+    QFrame
+        Widget đường phân cách
+    """
+    separator = QFrame()
+    if horizontal:
+        separator.setFrameShape(QFrame.HLine)
+    else:
+        separator.setFrameShape(QFrame.VLine)
+    separator.setFrameShadow(QFrame.Sunken)
+    separator.setLineWidth(1)
+    return separator
+
+def create_group(title, layout=None):
+    """
+    Tạo một group box với tiêu đề
+    
+    Parameters:
+    -----------
+    title : str
+        Tiêu đề của group box
+    layout : QLayout, optional
+        Layout đã tạo sẵn để đặt vào group box
+        
+    Returns:
+    --------
+    QGroupBox
+        Group box đã tạo
+    """
+    group = QGroupBox(title)
+    if layout is None:
+        layout = QVBoxLayout()
+    group.setLayout(layout)
+    return group
+
+def sync_binance_time(client):
+    """
+    Đồng bộ hóa thời gian hệ thống với thời gian máy chủ Binance.
+    Giải quyết lỗi 'Timestamp for this request was ahead of the server's time'
+    
+    Parameters:
+    -----------
+    client : binance.client.Client
+        Đối tượng client của Binance API
+        
+    Returns:
+    --------
+    bool
+        True nếu đồng bộ hóa thành công, False nếu có lỗi
+    """
+    try:
+        # Lấy thời gian của máy chủ Binance
+        server_time = client.get_server_time()
+        if not server_time or 'serverTime' not in server_time:
+            logger.error("Không thể lấy thời gian máy chủ từ Binance API")
+            return False
+            
+        # Tính toán độ lệch giữa thời gian máy chủ và thời gian máy tính
+        server_time_ms = server_time['serverTime']
+        local_time_ms = int(time.time() * 1000)
+        time_offset = server_time_ms - local_time_ms
+        
+        # Lưu độ lệch thời gian vào client để sử dụng trong các request
+        client.timestamp_offset = time_offset
+        
+        logger.info(f"Đã đồng bộ hóa thời gian với Binance: offset = {time_offset}ms")
+        
+        # Nếu độ lệch lớn hơn 1 giây, cảnh báo người dùng
+        if abs(time_offset) > 1000:
+            logger.warning(f"Thời gian hệ thống lệch {time_offset}ms so với máy chủ Binance. Đã điều chỉnh tự động.")
+        
+        return True
+    except BinanceAPIException as e:
+        logger.error(f"Lỗi khi đồng bộ hóa thời gian: {e}")
+        return False
+    except Exception as e:
+        logger.error(f"Lỗi không xác định khi đồng bộ hóa thời gian: {e}")
+        return False
 
 def add_help_button(parent, layout, help_id):
     """

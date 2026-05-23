@@ -17,11 +17,13 @@ class TradingBotApp(QApplication):
         self._check_directory_structure()
         
         # Show splash screen
-        splash_img = QPixmap('resources/splash.png')
+        splash_path = os.path.join('gui', 'resources', 'splash.png')
+        splash_img = QPixmap(splash_path)
         if not splash_img.isNull():
             self.splash = QSplashScreen(splash_img)
             self.splash.show()
         else:
+            logger.warning(f"Không thể tải splash image từ {splash_path}")
             self.splash = None
             
         # Initialize bot controller

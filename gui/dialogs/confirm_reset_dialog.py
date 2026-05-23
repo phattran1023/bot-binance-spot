@@ -1,5 +1,5 @@
 from PyQt5.QtWidgets import (QDialog, QVBoxLayout, QCheckBox, QDialogButtonBox, 
-                           QLabel, QGroupBox)
+                            QLabel, QGroupBox)
 from PyQt5.QtCore import Qt
 
 class ConfirmResetDialog(QDialog):
