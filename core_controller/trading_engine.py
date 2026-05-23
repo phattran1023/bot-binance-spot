@@ -205,7 +205,7 @@ class TradingEngine:
 
     def _execute_buy_signal(self, symbol, analysis, direction='LONG'):
         """Thuc thi tin hieu MUA — mo LONG (spot hoac futures)"""
-        open_positions = self.bot.position_controller.get_open_positions(symbol)
+        open_positions = self.bot.position_controller.get_open_positions()
         if len(open_positions) >= Config.MAX_OPEN_TRADES:
             logger.warning(
                 f"Bo qua tin hieu MUA - Da dat gioi han vi the mo "
@@ -336,6 +336,14 @@ class TradingEngine:
     def execute_buy(self, quantity=None, direction='LONG'):
         """Thuc hien lenh mua thu cong (mo LONG hoac dong SHORT)"""
         try:
+            open_positions = self.bot.position_controller.get_open_positions()
+            if len(open_positions) >= Config.MAX_OPEN_TRADES:
+                logger.warning(
+                    f"Bo qua lenh mua thu cong - Da dat gioi han vi the mo "
+                    f"({len(open_positions)}/{Config.MAX_OPEN_TRADES})"
+                )
+                return {'success': False, 'error': 'Da dat gioi han vi the mo'}
+
             symbol = Config.TRADING_SYMBOL
             if quantity is None:
                 pos_info = self.calculate_position_size_with_timing(symbol, Config.RISK_PERCENT_PER_TRADE)
